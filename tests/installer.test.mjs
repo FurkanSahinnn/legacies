@@ -207,6 +207,25 @@ test('the analysis flags ECC and same-named skills before anything is installed'
   assert.match(r.stdout, /araç çağrılarını denetliyor/);
 });
 
+test("the analysis skips Claude Code's built-in plugins, which have no folder", () => {
+  const s = sandbox({ plugins: [{ id: 'cc-plugin-privacy@builtin', scope: 'user', enabled: true }] });
+  const r = s.setup(['install', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Başka etkin plugin yok/);
+});
+
+test('the analysis lists the projects of repeated installs under one row and warns about a marketplace registered elsewhere', () => {
+  const other = tempDir('other-checkout-');
+  const entry = (projectPath) => ({ id: 'legacies@legacies', scope: 'local', enabled: false, projectEnabled: false, installPath: other, readFromFolder: other, projectPath });
+  const s = sandbox({ plugins: [entry('/work/web'), entry('/work/mobil')], marketplaces: [{ name: 'legacies', source: 'directory', path: other }] });
+  const r = s.setup(['install', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.match(/legacies zaten kurulu/g).length, 1);
+  assert.match(r.stdout, /2 projede/);
+  assert.match(r.stdout, /\/work\/mobil/);
+  assert.match(r.stdout, /Marketplace başka bir klasörden kayıtlı/);
+});
+
 test('--disable-ecc turns ECC off and uninstall turns it back on', () => {
   const ecc = tempDir('fake-ecc-');
   write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));

@@ -263,8 +263,10 @@ export async function analyzeClaude({ pluginRoot, cwd = os.homedir() }) {
   const seen = new Set();
   for (const p of listed) {
     if (p.id === PLUGIN_ID || !(p.enabled || p.projectEnabled) || seen.has(p.id)) continue;
-    seen.add(p.id);
     const root = p.readFromFolder || p.installPath;
+    // Claude Code lists the plugins built into it too; they have no folder, and nothing to compare.
+    if (!root) continue;
+    seen.add(p.id);
     const events = Object.keys((readJson(path.join(root, 'hooks', 'hooks.json'), {}) || {}).hooks || {});
     const skills = skillNames(root);
     report.plugins.push({ id: p.id, scope: p.scope, events, skills: skills.length });
