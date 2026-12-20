@@ -6,8 +6,8 @@ import { claudeConfigDir, readJson, writeAtomic } from './util.mjs';
 // a balance or set each role themselves, per project or as this computer's default for every project.
 export const ROLES = ['inceleme', 'tasarim', 'uygulama', 'arama'];
 export const ROLE_LABEL = { inceleme: 'İnceleme', tasarim: 'Tasarım ve teşhis', uygulama: 'Uygulama', arama: 'Arama' };
-export const MODELS = ['inherit', 'opus', 'sonnet', 'haiku'];
-export const MODEL_LABEL = { inherit: 'senin modelin', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
+export const MODELS = ['inherit', 'fable', 'opus', 'sonnet', 'haiku'];
+export const MODEL_LABEL = { inherit: 'senin modelin', fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const PROFILE_LABEL = { dengeli: 'Dengeli', kalite: 'Kalite', maliyet: 'Maliyet', ozel: 'Özel' };
 export const PROFILES = {

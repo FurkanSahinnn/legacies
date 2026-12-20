@@ -193,9 +193,10 @@ export function removeLaunchers(scriptPath) {
   }
 }
 
+// Codex runs hooks unless config.toml turns the feature off; codex_hooks is the older name of the same key.
 export function codexHooksEnabled() {
   const config = readText(path.join(codexHome(), 'config.toml'), '');
-  return /^\s*hooks\s*=\s*true\b/m.test(config);
+  return !/^\s*(?:codex_)?hooks\s*=\s*false\b/m.test(config);
 }
 
 export function onPath(dir) {

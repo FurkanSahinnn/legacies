@@ -63,7 +63,16 @@ test('codex status reports the project hooks', () => {
   cli(root, ['codex', 'install'], { env });
   const status = cli(root, ['codex', 'status'], { env });
   assert.match(status.stdout, /legacies hook'ları \(\.codex\/hooks\.json\): var/);
-  assert.match(status.stdout, /hooks = true: evet/);
+  assert.match(status.stdout, /hook'ları açık: evet/);
+});
+
+test('codex status counts hooks as on by default and off only when config.toml says so', () => {
+  const root = gitRepo();
+  const home = tempDir('codex-home-');
+  const env = { CODEX_HOME: home, LEGACIES_BIN_DIR: tempDir('legacies-bin-') };
+  assert.match(cli(root, ['codex', 'status'], { env }).stdout, /hook'ları açık: evet/);
+  write(home, 'config.toml', '[features]\nhooks = false\n');
+  assert.match(cli(root, ['codex', 'status'], { env }).stdout, /hook'ları açık: HAYIR/);
 });
 
 test("codex uninstall removes legacies' hooks and keeps another tool's", () => {

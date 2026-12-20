@@ -461,7 +461,7 @@ function cmdCodex(args) {
   if (action === 'status') {
     const s = codexStatus();
     out(`Codex klasörü: ${s.home}${s.exists ? '' : ' (yok)'}`);
-    out(`config.toml [features] hooks = true: ${s.hooksEnabled ? 'evet' : 'HAYIR ⚠ Codex hook çalıştırmaz'}`);
+    out(`Codex hook'ları açık: ${s.hooksEnabled ? 'evet' : 'HAYIR ⚠ config.toml içinde hooks = false; Codex hook çalıştırmaz'}`);
     out(root ? `Bu projede legacies hook'ları (${PROJECT_CODEX_HOOKS}): ${hasProjectCodex(root) ? 'var' : 'yok; kurmak için legacies codex install'}` : 'Proje kökü bulunamadı (.git ya da .legacies olan bir klasörde çalıştır).');
     if (s.ourHooks || s.agentsBlock) out('⚠ Eski sürümün global adaptörü hâlâ ~/.codex içinde; kaldırmak için bir projede: legacies setup');
     const launcher = path.join(launcherDir(), process.platform === 'win32' ? 'legacies.cmd' : 'legacies');
@@ -478,7 +478,7 @@ function cmdCodex(args) {
   const r = installProjectCodex(SCRIPT_PATH, root);
   out(`Codex hook'ları yazıldı: ${r.file}`);
   if (r.git) out(`Git: ${r.git}`);
-  if (!codexHooksEnabled()) out('⚠ ~/.codex/config.toml içinde [features] altında hooks = true yok; Codex hook çalıştırmaz.');
+  if (!codexHooksEnabled()) out('⚠ ~/.codex/config.toml içinde hooks = false var; Codex hook çalıştırmaz.');
   out("Sıradaki adım: Codex'i bu projede aç, projeye güven ve /hooks ekranında legacies hook'larını onayla.");
 }
 
