@@ -67,7 +67,7 @@ Kurulum programı animasyonlu ve etkileşimli bir terminal arayüzüyle şu sır
 6. **Paket seçimi:** Proje bazlı kurulumda proje taranır ve [seçim ekranı](#teknoloji-paketleri) açılır.
 7. **Doğrulama ve özet:** Sıradaki adımları bir kutuda gösterir. `legacies` komutunun klasörü PATH'te değilse kabuğuna (zsh, bash, fish, PowerShell) uygun komutu kutunun altında tek satır olarak verir, böylece kopyalayıp yapıştırabilirsin.
 
-Claude Code'un ayarları **yalnızca resmi `claude plugin ...` komutlarıyla** değiştirilir; kurulum programı `settings.json` dosyasını kendisi düzenlemez. Kurulumdan sonra plugin klasörünü silme ya da taşıma, çünkü plugin oradan yüklenir. Güncellemek için plugin klasöründe `git pull` çalıştır, sonra legacies kullandığın her projede bir kez `legacies setup` çalıştır: projelere kopyalanan kurallar ve graphify sürümü böyle tazelenir. Açık oturumlarda `/reload-plugins`.
+Claude Code'un ayarları **yalnızca resmi `claude plugin ...` komutlarıyla** değiştirilir; kurulum programı `settings.json` dosyasını kendisi düzenlemez. Kurulumdan sonra plugin klasörünü silme ya da taşıma, çünkü plugin oradan yüklenir. Güncellemek için `legacies update` çalıştır (bkz. [Güncelleme](#güncelleme)).
 
 Etkileşimsiz kullanım:
 
@@ -80,6 +80,25 @@ legacies setup --yes --scope local --multiagent  # çoklu ajan düzeni açık
 ```
 
 Plugin zaten kuruluysa `legacies setup` aynı programı açar; bileşen eklemek ya da çıkarmak için de kullanılır. Tekrar çalıştırmak güvenlidir: yapılmış adımlar atlanır, kurallar güncel sürümle yeniden yazılır, hafızaya dokunulmaz. Paket ekranında projede tespit edilip kapalı olan paketler öneri olarak işaretli gelir; bilerek kapattığın bir paket varsa işaretini kaldır.
+
+## Güncelleme
+
+```sh
+legacies update             # planı gösterir, onay sorar
+legacies update --dry-run   # yalnızca plan; hiçbir şey değişmez
+legacies update --yes       # sormadan
+```
+
+`legacies update` elle yapılan iki adımı tek komutta yapar: plugin klasörünü günceller, sonra projelere kopyalananları yeni sürümle tazeler.
+
+- **Hangi kopya:** Claude Code'un legacies'i yüklediği klasör, yani marketplace'in kayıtlı olduğu klasör güncellenir. Komut başka bir kopyadan çalıştırılırsa (örneğin geliştirme için ikinci bir clone) bu söylenir ve o kopyaya dokunulmaz. Claude Code'un hangi klasörü yüklediğini ve o klasörün bu kopyanın kaç commit gerisinde olduğunu `legacies doctor` da gösterir. Claude Code yoksa (yalnız OpenCode ya da Codex) komutun çalıştığı kopya güncellenir. Claude Code legacies'i bir git adresinden yüklüyorsa o kopyayı kendisi yönetir: `claude plugin marketplace update legacies`.
+- **Çekme:** Yalnızca fast-forward yapılır (`git pull --ff-only`). Commit'lenmemiş değişiklik, ayrık HEAD (detached), upstream'i olmayan bir dal ya da ayrışmış bir geçmiş varsa nedeni gösterilir ve hiçbir şey değişmez. legacies stash, reset ya da zorlama yapmaz.
+- **Tazeleme:** Çekilen kod ayrı bir süreçte çalışır ve yalnızca zaten var olanı yeniler: projelere kopyalanan kurallar (`.claude/rules/legacies-*.md`, paket kuralları dahil), projenin Codex hook'ları ve OpenCode adaptörü, `legacies` komutu ve legacies'in kendi graphify'ı (sabitlenen sürüm değiştiyse).
+- **Dokunulmayanlar:** Projede olmayan bir bileşen eklenmez. Hafızaya (`.legacies/`), plugin'lerin ve paketlerin açık/kapalı durumuna ve git'te takip edilen dosyalara dokunulmaz. Başka bir kopyayı çalıştıran hook'lar ve takip edilen kurallar özette "Elle bakılacaklar" altında, ne yapılacağıyla birlikte listelenir.
+- **Hatalar:** Klasörü silinmiş bir proje not düşülerek atlanır. Bir projede hata olsa da diğerleri tazelenir; özet hangisinin başarısız olduğunu söyler.
+- **Yalnız tazelemek:** `--no-pull` çekmeden yalnızca tazeler (örneğin `git pull`'u elle yaptıysan).
+
+Bitince açık oturumlarda `/reload-plugins` çalıştır; yeni oturumlar kendiliğinden yükler.
 
 ## Kaldırma
 
@@ -245,7 +264,7 @@ Kapsamı kurulum programı sorar. Elle yapmak istersen önce marketplace'i bir k
 
   Kaldırma proje kurulumundan sonra yapılır ve hafızalara dokunmaz. Bırakmak için `--keep-global` ver. legacies'i kullandığın diğer projelerde de bir kez `legacies setup` çalıştır.
 - **Ekiple paylaşım:** `--scope project` başka bilgisayarlarda çalışsın diye marketplace'in herkesin erişebileceği bir yerde olması gerekir, örneğin `claude plugin marketplace add https://github.com/FurkanSahinnn/legacies.git`. Şu anki yerel klasör yolu yalnızca bu bilgisayarda geçerlidir.
-- **Değişiklikleri yüklemek:** Ardından Claude Code'u yeniden başlat ya da `/reload-plugins` çalıştır. Plugin klasörden doğrudan yüklendiği için kod değişiklikleri sürüm artırmadan devreye girer.
+- **Değişiklikleri yüklemek:** Ardından Claude Code'u yeniden başlat ya da `/reload-plugins` çalıştır. Plugin klasörden doğrudan yüklendiği için kod değişiklikleri sürüm artırmadan devreye girer. Hangi klasörden yüklendiğini `legacies doctor` gösterir; başka bir clone'daki değişiklikler devreye girmez.
 
 ## Bir projede kullanmak
 
@@ -337,7 +356,8 @@ Plugin etkinken `legacies` komutu Bash aracının PATH'inde bulunur.
 | `legacies packs` | Bu projenin teknoloji paketleri: tespit, seçim ekranı, `suggest`, `list`, `add`, `remove` |
 | `legacies catalog add\|list\|remove` | Kendi skill'lerini kişisel kataloğa ekler; projelerde paket gibi açılır |
 | `legacies multiagent` | Çoklu ajan düzeni: ayar ekranı, `on`/`off`, `set`, `role`, `reset`, `status`; `default` ile bilgisayar varsayılanı |
-| `legacies doctor` | Sağlık kontrolü yapar: eklenti bu projede açık mı (hangi ayar dosyasından), hafıza, son hook hataları |
+| `legacies doctor` | Sağlık kontrolü yapar: Claude Code'un legacies'i hangi klasörden yüklediği (komutun çalıştığı kopya değilse ve geride kaldıysa uyarır), eklenti bu projede açık mı (hangi ayar dosyasından), hafıza, son hook hataları |
+| `legacies update` | Claude Code'un yüklediği kopyayı `git pull --ff-only` ile günceller, projelerde zaten olan kuralları ve adaptörleri yeni sürümle tazeler. `--dry-run` yalnızca plan, `--yes` sormadan, `--no-pull` yalnızca tazeleme ([Güncelleme](#güncelleme)) |
 
 **Arama nasıl çalışıyor:**
 - camelCase, snake_case ve yolları böler (`getUserSession` → `get user session`).

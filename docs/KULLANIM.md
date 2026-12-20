@@ -132,7 +132,8 @@ legacies map "<ad ya da konu>"   # kodun yerini bul
 legacies graph affected "<ad>"   # bu değişirse neyi etkiler
 legacies graph status            # kod haritasının durumu
 legacies multiagent              # çoklu ajan düzeni: aç/kapat, ayar ekranı
-legacies doctor                  # bu projede eklenti açık mı, hafıza ve hook sağlığı
+legacies doctor                  # bu projede eklenti açık mı, Claude Code hangi kopyayı yüklüyor, hafıza ve hook sağlığı
+legacies update                  # legacies'i güncelle, projelerdeki kuralları ve adaptörleri tazele
 legacies help                    # tüm komutlar
 ```
 
@@ -142,6 +143,7 @@ legacies help                    # tüm komutlar
 |---|---|
 | legacies hiç görünmüyor | Ajanı projenin kök klasöründe aç. Kurulu olup olmadığını o klasörde `legacies doctor` söyler; Claude için `Eklenti (bu proje)`, OpenCode için `OpenCode adaptörü` satırına bak. Yoksa `legacies setup` çalıştır |
 | Paket ya da ayar değişikliği yansımadı | Açık oturumda `/reload-plugins` çalıştır ya da Claude Code'u yeniden başlat |
+| legacies klasöründeki değişiklik Claude Code'da çalışmıyor | `legacies doctor` çıktısında `Claude Code'un yüklediği kopya` satırına bak. Başka bir klasör yazıyorsa Claude Code o klasördekini çalıştırır; onu güncellemek için `legacies update` |
 | Bir hook hata veriyor gibi | `legacies doctor` son hataları gösterir. Hook'lar hata verse bile oturumu bozmaz |
 | Hatırlatmalar ya da öneriler fazla | `.legacies/config.json` dosyasını düzenle ya da `LEGACIES_STOP_REMINDER=off` / `LEGACIES_PROMPT_CONTEXT=off` kullan (README → Ayarlar) |
 | legacies'i geçici olarak kapatmak | Claude Code'u `LEGACIES_DISABLED=1` ile başlat |
@@ -149,7 +151,11 @@ legacies help                    # tüm komutlar
 
 ## 11. Güncelleme ve kurulumu tekrar çalıştırmak
 
-- **Güncellemek:** legacies klasöründe `git pull` çalıştır. Sonra legacies kullandığın her projede bir kez `legacies setup` çalıştır: projeye kopyalanan kurallar ve graphify sürümü böyle tazelenir. Açık oturumda `/reload-plugins`.
+- **Güncellemek:** `legacies update` çalıştır. Claude Code'un legacies'i yüklediği klasörü `git pull --ff-only` ile günceller, sonra projelere kopyalanan kuralları, projelerin Codex ve OpenCode adaptörlerini, `legacies` komutunu ve graphify'ı yeni sürümle tazeler. Açık oturumda ardından `/reload-plugins`.
+  - Yalnız zaten var olanı tazeler: projede olmayan bir bileşen eklenmez, hafızaya (`.legacies/`), paketlerin açık/kapalı durumuna ve git'te takip edilen dosyalara dokunulmaz.
+  - Önce planı gösterir ve onay sorar. Yalnız planı görmek için: `legacies update --dry-run`.
+  - Klasörde commit'lenmemiş değişiklik varsa ya da geçmiş ayrışmışsa hiçbir şeyi değiştirmeden nedenini söyler; stash, reset ya da zorlama yapmaz.
+  - Komutu başka bir clone'dan çalıştırırsan Claude Code'un yüklediği klasör güncellenir, o clone değil; bunu planda söyler.
 - **Tekrar çalıştırmak güvenli:**
   - Yapılmış adımlar "zaten kurulu" diye atlanır.
   - Kurallar güncel sürümle yeniden yazılır; senin kendi kural dosyalarına dokunulmaz.

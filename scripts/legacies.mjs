@@ -31,6 +31,7 @@ import { commitsSince, excludePattern, findProjectRoot, git, gitHead, hasMemory,
 import { bundledRules, installedRuleName, installRules, projectRulesDir, uninstallRules, unscopedBytes } from './lib/rules.mjs';
 import { currentSessionFile, logError, pluginDataDir, record, registerProject } from './lib/runtime.mjs';
 import { listCards, writeCard } from './lib/sessions.mjs';
+import { cliCommand, compareCopies, copyInfo, loadedCopy, runUpdate } from './lib/update.mjs';
 import { claudeConfigDir, dateStamp, ensureDir, exists, readJson, readText, samePath, slugify, toPosix, writeAtomic } from './lib/util.mjs';
 import { addToWorkspace, deleteWorkspace, listWorkspaces, readWorkspace, removeFromWorkspace, WORKSPACE_ENV, workspacePaths, workspacesOf } from './lib/workspace.mjs';
 
@@ -476,6 +477,8 @@ function cmdCodex(args) {
   }
   if (!fs.existsSync(codexHome())) throw new UsageError(`Codex klasörü bulunamadı: ${codexHome()}`);
   const r = installProjectCodex(SCRIPT_PATH, root);
+  // Recorded like the other adapters, so `legacies update` and the uninstaller find the project.
+  registerProject(root, { codex: true });
   out(`Codex hook'ları yazıldı: ${r.file}`);
   if (r.git) out(`Git: ${r.git}`);
   if (!codexHooksEnabled()) out('⚠ ~/.codex/config.toml içinde hooks = false var; Codex hook çalıştırmaz.');
@@ -713,9 +716,47 @@ function pluginLine(root) {
   return 'kurulu değil (kurmak için bu klasörde: legacies setup)';
 }
 
+const commitOf = (info) => `${info.version || '?'}${info.head ? ` @ ${info.head.slice(0, 8)}` : ''}`;
+
+function copyDistance(cmp) {
+  const { behind, ahead } = cmp;
+  if (behind > 0 && ahead === 0) return `yüklenen kopya ${behind} commit geride ⚠`;
+  if (ahead > 0 && behind === 0) return `yüklenen kopya ${ahead} commit ileride`;
+  if (behind > 0 && ahead > 0) return `yollar ayrışmış: yüklenen kopyada ${ahead}, bu kopyada ${behind} ayrı commit ⚠`;
+  if (behind === 0 && ahead === 0) return 'aynı commit';
+  if (cmp.version < 0) return 'yüklenen sürüm daha eski ⚠';
+  if (cmp.version > 0) return 'yüklenen sürüm daha yeni';
+  return cmp.here.head && cmp.loaded.head ? "commit'ler karşılaştırılamadı" : null;
+}
+
+// Which copy Claude Code runs. With two checkouts on one machine, edits in the one this command runs
+// from do nothing in Claude Code until the loaded one is updated, and nothing else says so.
+function loadedCopyLines() {
+  const label = "Claude Code'un yüklediği kopya";
+  const loaded = loadedCopy();
+  if (loaded.kind === 'none') return [`${label}: ${loaded.claude ? "yok; legacies marketplace'i kayıtlı değil (kaydetmek için: legacies setup)" : 'Claude Code bulunamadı'}`];
+  if (loaded.kind === 'unreadable') return [`${label}: bilinmiyor; marketplace kaydı okunamadı (${loaded.file})`];
+  if (loaded.kind === 'remote') {
+    const lines = [`${label}: ${loaded.url || loaded.source} kaynağından, Claude Code'un kendi klasöründe${loaded.location ? ` (${loaded.location})` : ''}`];
+    if (!PLUGIN_ROOT.startsWith(path.join(claudeConfigDir(), 'plugins'))) lines.push(`  Bu kopyadaki (${PLUGIN_ROOT}) değişiklikler Claude Code'da çalışmaz. Claude Code'un kopyasını güncellemek için: claude plugin marketplace update legacies`);
+    return lines;
+  }
+  if (!loaded.exists) return [`${label}: ${loaded.path} ⚠ klasör yok; Claude Code legacies'i yükleyemez. Klasörü geri getir ya da oraya yeniden git clone et.`];
+  if (samePath(loaded.path, PLUGIN_ROOT)) return [`${label}: bu kopya (${PLUGIN_ROOT}) · ${commitOf(copyInfo(PLUGIN_ROOT))}`];
+  const cmp = compareCopies(PLUGIN_ROOT, loaded.path);
+  const distance = copyDistance(cmp);
+  return [
+    `${label}: ${loaded.path} ⚠ bu komut başka bir kopyadan çalışıyor: ${PLUGIN_ROOT}`,
+    "  Bu kopyadaki değişiklikler Claude Code'da çalışmaz; Claude Code yukarıdaki klasördekini çalıştırır.",
+    `  Sürüm: yüklenen ${commitOf(cmp.loaded)} · bu kopya ${commitOf(cmp.here)}${distance ? ` · ${distance}` : ''}`,
+    `  Yüklenen kopyayı güncellemek için: ${cliCommand(SCRIPT_PATH, 'update')}`,
+  ];
+}
+
 function cmdDoctor(args) {
   const [major] = process.versions.node.split('.').map(Number);
   out(`Node: ${process.versions.node}${major < 18 ? ' ⚠ en az 18 gerekli' : ''}`);
+  for (const line of loadedCopyLines()) out(line);
   const root = findProjectRoot(args.root || process.cwd());
   out(`Proje kökü: ${root || 'bulunamadı (.git ya da .legacies olan bir klasörde çalıştır)'}`);
   if (root) {
@@ -740,6 +781,26 @@ function cmdDoctor(args) {
   const errors = readText(path.join(pluginDataDir(), 'errors.log'), '').trim().split('\n').filter(Boolean);
   out(errors.length ? `Son hatalar:\n  ${errors.slice(-3).join('\n  ')}` : 'Hook hatası kaydı yok.');
   if (process.env.LEGACIES_DISABLED === '1') out('⚠ LEGACIES_DISABLED=1: hook\'lar devre dışı.');
+}
+
+const UPDATE_FLAGS = ['dry-run', 'yes', 'no-pull', 'no-anim', 'approved'];
+
+// A typo in a flag of a command that pulls and rewrites files is refused, not ignored. `--approved` is
+// how the update starts the pulled copy for the refresh, after the user approved the plan.
+function cmdUpdate(args) {
+  const flags = Object.keys(args).filter((k) => k !== '_');
+  if (args._.length > 1 || flags.some((k) => !UPDATE_FLAGS.includes(k) || args[k] !== true)) {
+    throw new UsageError('Kullanım: legacies update [--dry-run] [--yes] [--no-pull] [--no-anim]');
+  }
+  return runUpdate({
+    pluginRoot: PLUGIN_ROOT,
+    scriptPath: SCRIPT_PATH,
+    dryRun: Boolean(args['dry-run']),
+    yes: Boolean(args.yes),
+    pull: !args['no-pull'],
+    approved: Boolean(args.approved),
+    anim: !args['no-anim'],
+  });
 }
 
 const HELP = `legacies — projeye özel yerel hafıza
@@ -777,7 +838,10 @@ Kullanım:
   legacies packs [suggest|list|on|off|remove]  bu projenin teknoloji paketleri (tespit + seçim ekranı)
   legacies catalog [add|list|remove]  kendi skill'lerin: projelerde paket gibi açılır
   legacies multiagent [on [denge]|off|set|role|reset]  çoklu ajan düzeni (ayar ekranı; default: bilgisayar varsayılanı)
-  legacies doctor                  kurulum ve hafıza sağlık kontrolü
+  legacies doctor                  kurulum ve hafıza sağlık kontrolü (Claude Code'un hangi kopyayı yüklediği dahil)
+  legacies update [--dry-run] [--yes]  Claude Code'un yüklediği kopyayı git pull --ff-only ile günceller,
+                                   projelerde zaten olan kuralları ve adaptörleri yeni sürümle tazeler
+                                   (--no-pull: yalnız tazele)
   legacies setup                   kurulum programını aç (bileşen ekle/çıkar, yeniden kur)
   legacies uninstall               legacies'i tamamen kaldır (hafızaları silmek isteğe bağlı)
 `;
@@ -801,6 +865,7 @@ const COMMANDS = {
   open: cmdOpen,
   migrate: cmdMigrate,
   doctor: cmdDoctor,
+  update: cmdUpdate,
   setup: () => runScript('setup.mjs', 'install', process.argv.slice(3)),
   uninstall: () => runScript('setup.mjs', 'uninstall', process.argv.slice(3)),
   packs: () => runScript('packs.mjs', 'packs', process.argv.slice(3)),

@@ -1,0 +1,357 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { planCodexHooks } from '../scripts/lib/codex.mjs';
+import { GRAPHIFY_SPEC, GRAPHIFY_VERSION } from '../scripts/lib/graphify.mjs';
+import { installRules, projectRulesDir, syncPackRules } from '../scripts/lib/rules.mjs';
+import { cli, commit, gitRepo, run, tempDir, write } from './helpers.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI = path.join(ROOT, 'scripts', 'legacies.mjs');
+const FAKE = path.join(ROOT, 'tests', 'fixtures', 'fake-claude.mjs');
+const FAKE_UV = path.join(ROOT, 'tests', 'fixtures', 'fake-uv.mjs');
+const FAKE_GRAPHIFY = path.join(ROOT, 'tests', 'fixtures', 'fake-graphify.mjs');
+// What a copy of legacies needs for its CLI, its rules, one pack's rules and the OpenCode entry.
+const COPIED = ['.gitattributes', '.claude-plugin', 'scripts', 'rules', 'opencode', 'packs/react/rules'];
+const CORE_RULE = '.claude/rules/legacies-common-core.md';
+
+const git = (cwd, ...args) => run(cwd, 'git', args);
+const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+const newRule = (text) => `${text}\nNEW RULE FROM UPSTREAM\n`;
+
+function identity(dir) {
+  git(dir, 'config', 'user.email', 'test@example.com');
+  git(dir, 'config', 'user.name', 'Test');
+}
+
+function copyOfThisCheckout(dir) {
+  for (const rel of COPIED) fs.cpSync(path.join(ROOT, rel), path.join(dir, rel), { recursive: true });
+  return dir;
+}
+
+// The first published commit, made once from this checkout's files; every test clones it.
+let seedRepo = null;
+function seed() {
+  if (seedRepo) return seedRepo;
+  const dir = tempDir('legacies-seed-');
+  git(dir, 'init', '-q', '-b', 'main');
+  identity(dir);
+  commit(copyOfThisCheckout(dir), 'v1');
+  seedRepo = dir;
+  return dir;
+}
+
+// A published legacies: a bare repository stands in for GitHub, one clone publishes to it, and `loaded`
+// is the clone Claude Code loads. Nothing leaves this machine.
+function published() {
+  const base = tempDir('legacies-published-');
+  const remote = path.join(base, 'remote.git');
+  git(base, 'clone', '-q', '--bare', seed(), remote);
+  const [publisher, loaded] = ['publisher', 'legacies'].map((name) => {
+    const dir = path.join(base, name);
+    git(base, 'clone', '-q', remote, dir);
+    identity(dir);
+    return dir;
+  });
+  return {
+    publisher,
+    loaded,
+    script: path.join(loaded, 'scripts', 'legacies.mjs'),
+    head: (dir = loaded) => git(dir, 'rev-parse', 'HEAD'),
+    publish(rel, change, message = 'update') {
+      write(publisher, rel, change(fs.readFileSync(path.join(publisher, rel), 'utf8')));
+      commit(publisher, message);
+      git(publisher, 'push', '-q');
+    },
+  };
+}
+
+// A throwaway home whose Claude Code loads legacies from `loaded`. `claude` is a fake that records every
+// call, so a test can prove the update never ran one.
+function sandbox(loaded) {
+  const home = tempDir('legacies-home-');
+  const config = path.join(home, '.claude');
+  const stateFile = path.join(home, 'fake-claude.json');
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(stateFile, JSON.stringify({ plugins: [], marketplaces: [], calls: [] }));
+  if (loaded) write(config, 'plugins/known_marketplaces.json', JSON.stringify({ legacies: { source: { source: 'directory', path: loaded }, installLocation: loaded } }));
+  const env = {
+    ...process.env,
+    CLAUDE_CONFIG_DIR: config,
+    CLAUDE_PLUGIN_DATA: path.join(config, 'plugins', 'data', 'legacies-legacies'),
+    CLAUDE_CODE_SESSION_ID: 'test-session-0001',
+    CODEX_HOME: path.join(home, '.codex'),
+    LEGACIES_BIN_DIR: path.join(home, 'bin'),
+    LEGACIES_CLAUDE_BIN: FAKE,
+    LEGACIES_CODEX_BIN: '__none__',
+    LEGACIES_OPENCODE_BIN: '__none__',
+    LEGACIES_UV_BIN: FAKE_UV,
+    LEGACIES_GRAPHIFY_BIN: '__none__',
+    FAKE_UV_LOG: path.join(home, 'uv-calls.jsonl'),
+    FAKE_CLAUDE_STATE: stateFile,
+    NO_COLOR: '1',
+  };
+  const scopes = [];
+  return {
+    home,
+    env,
+    // This checkout's CLI by default: the copy the command runs from is not the copy Claude Code loads.
+    update: (args, script = CLI) => spawnSync(process.execPath, [script, 'update', ...args, '--no-anim'], { cwd: home, env, encoding: 'utf8' }),
+    legacies: (script, args, cwd) => {
+      const res = spawnSync(process.execPath, [script, ...args], { cwd, env, encoding: 'utf8' });
+      if (res.status !== 0) throw new Error(`legacies ${args.join(' ')}: ${res.stdout}${res.stderr}`);
+      return res;
+    },
+    // The installer's manifest, as setup leaves it for each project it installed into.
+    register: (root) => {
+      scopes.push({ scope: 'local', projectRoot: root });
+      write(config, 'legacies-install.json', JSON.stringify({ scopes }));
+    },
+    claudeCalls: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')).calls,
+    uvCalls: () => (fs.existsSync(env.FAKE_UV_LOG) ? fs.readFileSync(env.FAKE_UV_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),
+  };
+}
+
+// A registered project with memory and the core rules from `pluginRoot`, both hidden from git as
+// legacies hides them.
+function project(s, pluginRoot) {
+  const root = gitRepo();
+  write(root, '.legacies/PROJECT.md', '# demo\n');
+  fs.appendFileSync(path.join(root, '.git', 'info', 'exclude'), '/.legacies/\n');
+  if (pluginRoot) installRules(pluginRoot, projectRulesDir(root), { projectRoot: root });
+  s.register(root);
+  return root;
+}
+
+// The summary box wraps long lines; this reads its text as one paragraph.
+const boxed = (stdout) =>
+  stdout
+    .split('\n')
+    .map((line) => /^\s+[│|] (.*?)\s*[│|]$/.exec(line)?.[1])
+    .filter((line) => line != null)
+    .join(' ')
+    .replace(/\s+/g, ' ');
+
+test('update pulls the copy Claude Code loads, not the one it runs from, and refreshes the rules with the pulled text', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  syncPackRules(p.loaded, root, ['react']);
+  const memory = read(root, '.legacies/PROJECT.md');
+  // A launcher of the loaded copy in an older form: the refresh writes the current one.
+  const forward = p.script.replace(/\\/g, '/');
+  write(s.env.LEGACIES_BIN_DIR, 'legacies', `#!/bin/sh\nnode "${forward}" "$@"\n`);
+  if (process.platform === 'win32') write(s.env.LEGACIES_BIN_DIR, 'legacies.cmd', `node "${p.script}" %*\r\n`);
+  p.publish('rules/common/core.md', newRule);
+  p.publish('packs/react/rules/react-react.md', newRule);
+
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Bu komut başka bir kopyadan çalışıyor/);
+  assert.match(r.stdout, /git pull --ff-only: main ← origin\/main · 2 commit/);
+  assert.equal(p.head(), p.head(p.publisher), 'the loaded copy is fast-forwarded to the published commit');
+  assert.match(read(root, CORE_RULE), /NEW RULE FROM UPSTREAM/);
+  assert.match(read(root, '.claude/rules/legacies-react-react.md'), /NEW RULE FROM UPSTREAM/, 'the pack rules too');
+  assert.match(read(s.env.LEGACIES_BIN_DIR, 'legacies'), /^#!\/bin\/sh\nexec node /);
+  if (process.platform === 'win32') assert.match(read(s.env.LEGACIES_BIN_DIR, 'legacies.cmd'), /^@echo off/);
+  assert.equal(git(root, 'status', '--porcelain'), '', 'the refreshed rules stay out of git');
+  assert.equal(read(root, '.legacies/PROJECT.md'), memory, 'project memory is untouched');
+  assert.deepEqual(s.claudeCalls(), [], 'no plugin is installed, enabled or disabled');
+  assert.match(r.stdout.trimEnd().split('\n').slice(-3).join('\n'), /\/reload-plugins/, 'it ends with the reload reminder');
+});
+
+test('the refresh runs the pulled code, not the code the update started with', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  // legacies' own graphify is at the version this code pins; the published commit pins another one.
+  Object.assign(s.env, { LEGACIES_GRAPHIFY_BIN: FAKE_GRAPHIFY, FAKE_GRAPHIFY_VERSION: GRAPHIFY_VERSION });
+  p.publish('scripts/lib/graphify.mjs', (text) => text.replace(`GRAPHIFY_VERSION = '${GRAPHIFY_VERSION}'`, "GRAPHIFY_VERSION = '9.9.9'"));
+
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const spec = GRAPHIFY_SPEC.replace(GRAPHIFY_VERSION, '9.9.9');
+  assert.deepEqual(s.uvCalls().map((c) => c.args), [['tool', 'install', '--force', spec]]);
+  assert.equal(path.resolve(s.uvCalls()[0].toolDir), path.join(s.env.CLAUDE_PLUGIN_DATA, 'graphify', 'tools'));
+});
+
+test('--dry-run, and a run without --yes and without a keyboard, show the plan and change nothing', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  const before = p.head();
+  p.publish('rules/common/core.md', newRule);
+
+  const dry = s.update(['--dry-run']);
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /git pull --ff-only/);
+  assert.ok(dry.stdout.includes(`${root} · kodlama kuralları`), dry.stdout);
+  assert.match(dry.stdout, /Deneme modu/);
+  const unasked = s.update([]);
+  assert.equal(unasked.status, 1, unasked.stdout + unasked.stderr);
+  assert.match(unasked.stdout, /Vazgeçildi; hiçbir şey değiştirilmedi\. Sormadan uygulamak için --yes ekle/);
+  assert.equal(p.head(), before);
+  assert.doesNotMatch(read(root, CORE_RULE), /NEW RULE FROM UPSTREAM/);
+});
+
+test('update refuses a dirty tree, a detached HEAD, a branch without upstream and a diverged branch, and changes nothing', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  p.publish('rules/common/core.md', newRule);
+  const rule = read(root, CORE_RULE);
+  const cases = [
+    {
+      why: /commit'lenmemiş değişiklikler var: M rules\/common\/testing\.md/,
+      setup: () => fs.appendFileSync(path.join(p.loaded, 'rules', 'common', 'testing.md'), 'local edit\n'),
+      after: () => {
+        assert.match(read(p.loaded, 'rules/common/testing.md'), /local edit/, 'the local edit is kept');
+        git(p.loaded, 'checkout', '--', 'rules/common/testing.md');
+      },
+    },
+    { why: /detached HEAD/, setup: () => git(p.loaded, 'checkout', '-q', '--detach'), after: () => git(p.loaded, 'checkout', '-q', 'main') },
+    { why: /"main" dalının upstream'i yok/, setup: () => git(p.loaded, 'branch', '-q', '--unset-upstream'), after: () => git(p.loaded, 'branch', '-q', '--set-upstream-to', 'origin/main') },
+    {
+      why: /main ile origin\/main ayrışmış: 1 yerel, 1 uzak commit/,
+      setup: () => {
+        write(p.loaded, 'LOCAL.md', 'mine\n');
+        commit(p.loaded, 'local work');
+      },
+      after: () => assert.equal(git(p.loaded, 'log', '-1', '--format=%s'), 'local work', 'the local commit stays where it was'),
+    },
+  ];
+  for (const c of cases) {
+    c.setup();
+    const before = p.head();
+    const r = s.update(['--yes']);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, c.why);
+    assert.match(r.stdout, /Hiçbir şey değiştirilmedi/);
+    assert.equal(p.head(), before);
+    assert.equal(read(root, CORE_RULE), rule, 'no project is refreshed');
+    c.after();
+  }
+  assert.equal(git(p.loaded, 'stash', 'list'), '', 'nothing is stashed');
+});
+
+test('update refreshes only what each project has, and leaves committed rules and hooks of another copy alone', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  fs.mkdirSync(s.env.CODEX_HOME, { recursive: true });
+  const rulesOnly = project(s, p.loaded);
+  const memoryOnly = project(s, null);
+  // Codex hooks set up by the loaded copy's own command, then made stale: one event's hook is gone.
+  const withCodex = gitRepo();
+  s.legacies(p.script, ['codex', 'install'], withCodex);
+  const hooksFile = path.join(withCodex, '.codex', 'hooks.json');
+  const stale = JSON.parse(fs.readFileSync(hooksFile, 'utf8'));
+  delete stale.hooks.SessionEnd;
+  fs.writeFileSync(hooksFile, JSON.stringify(stale));
+  const withOpenCode = gitRepo();
+  s.legacies(p.script, ['opencode', 'install'], withOpenCode);
+  const committed = project(s, p.loaded);
+  git(committed, 'add', '-f', '.claude/rules');
+  commit(committed, 'share the rules with the team');
+  const committedRule = read(committed, CORE_RULE);
+  const otherCopy = project(s, null);
+  const elsewhere = path.join(tempDir(), 'other', 'scripts', 'legacies.mjs');
+  const otherHooks = `${JSON.stringify(planCodexHooks({}, elsewhere), null, 2)}\n`;
+  write(otherCopy, '.codex/hooks.json', otherHooks);
+  const gone = path.join(tempDir(), 'deleted-project');
+  s.register(gone);
+  p.publish('rules/common/core.md', newRule);
+
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(read(rulesOnly, CORE_RULE), /NEW RULE FROM UPSTREAM/);
+  assert.ok(JSON.parse(fs.readFileSync(hooksFile, 'utf8')).hooks.SessionEnd, 'the stale Codex hooks are refreshed');
+  assert.match(r.stdout, new RegExp(`✔ \\d/3 ${withOpenCode.replace(/\\/g, '\\\\')} · OpenCode adaptörü · tazelendi`));
+  assert.ok(!fs.existsSync(path.join(withOpenCode, '.codex')) && !fs.existsSync(path.join(withOpenCode, '.claude')), 'only its adapter');
+  assert.ok(!fs.existsSync(path.join(rulesOnly, '.codex')), 'no Codex hooks where there were none');
+  assert.ok(!fs.existsSync(path.join(rulesOnly, '.opencode')), 'no OpenCode adapter where there was none');
+  assert.ok(!fs.existsSync(path.join(withCodex, '.claude')), 'no rules where there were none');
+  assert.ok(!fs.existsSync(path.join(memoryOnly, '.claude')), 'nothing added to a project with memory only');
+  assert.ok(!fs.existsSync(path.join(s.home, 'bin')), 'no launcher where there was none');
+  assert.deepEqual(s.uvCalls(), [], 'no graphify where there was none');
+  assert.equal(read(committed, CORE_RULE), committedRule, 'a tracked file is never written');
+  assert.equal(read(otherCopy, '.codex/hooks.json'), otherHooks, 'hooks that run another copy are not moved');
+  for (const root of [rulesOnly, memoryOnly, withCodex, committed]) assert.equal(git(root, 'status', '--porcelain'), '', root);
+  assert.ok(r.stdout.includes(`${otherCopy} · Codex hook'ları: dokunulmaz · başka bir kopyayı çalıştırıyor: ${elsewhere}`), r.stdout);
+  const summary = boxed(r.stdout);
+  assert.ok(summary.includes(`Elle bakılacaklar (legacies bunlara dokunmadı): - ${committed} · kodlama kuralları: git'te takip ediliyor: .claude/rules/legacies-common`), summary);
+  assert.ok(summary.includes(`- ${otherCopy} · Codex hook'ları: başka bir kopyayı çalıştırıyor:`), summary);
+  assert.match(summary, /codex install/);
+  assert.ok(summary.includes(`Klasörü olmayan 1 proje atlandı: ${gone}`), summary);
+  assert.deepEqual(s.claudeCalls(), []);
+});
+
+test('one project failing does not stop the others, and the summary says which failed', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const broken = project(s, p.loaded);
+  // A folder where a rule file should be: writing that rule fails.
+  fs.rmSync(path.join(broken, CORE_RULE));
+  fs.mkdirSync(path.join(broken, CORE_RULE));
+  const healthy = project(s, p.loaded);
+  p.publish('rules/common/core.md', newRule);
+
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(read(healthy, CORE_RULE), /NEW RULE FROM UPSTREAM/);
+  const summary = boxed(r.stdout);
+  assert.match(summary, /Güncelleme kısmen tamamlandı|1\/2 adım tamamlandı/);
+  assert.ok(summary.includes(`Başarısız (diğerleri yine de yapıldı): - ${broken} · kodlama kuralları:`), summary);
+  assert.match(summary, /\/reload-plugins/);
+});
+
+test('a pulled copy older than legacies update leaves the projects to legacies setup and says which', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  fs.rmSync(path.join(p.publisher, 'scripts', 'lib', 'update.mjs'));
+  p.publish('rules/common/core.md', newRule, 'an old release');
+
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(p.head(), p.head(p.publisher));
+  const summary = boxed(r.stdout);
+  assert.ok(summary.includes(`legacies setup çalıştır: - ${root}`), summary);
+  assert.match(summary, /\/reload-plugins/);
+  assert.doesNotMatch(read(root, CORE_RULE), /NEW RULE FROM UPSTREAM/);
+});
+
+test('without a marketplace entry the update takes the copy it runs from, and an up-to-date copy is only refreshed', () => {
+  const p = published();
+  const s = sandbox(null);
+  const root = project(s, p.loaded);
+  fs.appendFileSync(path.join(root, CORE_RULE), 'edited by hand\n');
+
+  const r = s.update(['--yes'], p.script);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Claude Code'da legacies marketplace kaydı yok/);
+  assert.match(r.stdout, /Kopya güncel: main = origin\/main/);
+  assert.equal(read(root, CORE_RULE), read(p.loaded, 'rules/common/core.md'), 'the rule is rewritten from the copy');
+});
+
+test('a copy that is not a git checkout is not pulled; --no-pull only refreshes', () => {
+  const copy = copyOfThisCheckout(path.join(tempDir('legacies-plain-'), 'legacies'));
+  const s = sandbox(copy);
+  const root = project(s, copy);
+  fs.appendFileSync(path.join(copy, 'rules', 'common', 'core.md'), 'NEW RULE FROM UPSTREAM\n');
+
+  const refused = s.update(['--yes']);
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stdout, /git deposu değil/);
+  assert.doesNotMatch(read(root, CORE_RULE), /NEW RULE FROM UPSTREAM/);
+  const r = s.update(['--yes', '--no-pull']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(read(root, CORE_RULE), /NEW RULE FROM UPSTREAM/);
+});
+
+test('update refuses an unknown flag instead of ignoring it', () => {
+  const res = cli(gitRepo(), ['update', '--dryrun']);
+  assert.equal(res.status, 2);
+  assert.match(res.stderr, /Kullanım: legacies update/);
+});

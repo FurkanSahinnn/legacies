@@ -69,7 +69,7 @@ The setup program runs in an animated, interactive terminal interface, in this o
 6. **Pack selection:** in a per-project install the project is scanned and the [selection screen](#technology-packs) opens.
 7. **Verification and summary:** shows the next steps in a box. If the folder of the `legacies` command is not on PATH, it prints the command for your shell (zsh, bash, fish, PowerShell) as a single line below the box, so you can copy and paste it.
 
-Claude Code's settings are changed **only through the official `claude plugin ...` commands**; the setup program never edits `settings.json` itself. Do not delete or move the plugin folder after setup, because the plugin is loaded from there. To update, run `git pull` in the plugin folder, then run `legacies setup` once in every project where you use legacies: this refreshes the rules copied into the projects and the graphify version. In open sessions, run `/reload-plugins`.
+Claude Code's settings are changed **only through the official `claude plugin ...` commands**; the setup program never edits `settings.json` itself. Do not delete or move the plugin folder after setup, because the plugin is loaded from there. To update, run `legacies update` (see [Updating](#updating)).
 
 Non-interactive use:
 
@@ -82,6 +82,25 @@ legacies setup --yes --scope local --multiagent  # multi-agent setup on
 ```
 
 If the plugin is already installed, `legacies setup` opens the same program; it is also how you add or remove components. Running it again is safe: completed steps are skipped, rules are rewritten with the current version, the memory is not touched. On the pack screen, packs detected in the project but turned off come pre-selected as suggestions; if you turned a pack off on purpose, clear its mark.
+
+## Updating
+
+```sh
+legacies update             # shows the plan, asks for confirmation
+legacies update --dry-run   # plan only; nothing changes
+legacies update --yes       # without asking
+```
+
+`legacies update` does the two manual steps in one command: it updates the plugin folder, then refreshes what was copied into the projects with the new version.
+
+- **Which copy:** the folder Claude Code loads legacies from, that is, the folder the marketplace is registered from, is updated. If the command runs from another copy (for example a second clone for development), it says so and leaves that copy alone. `legacies doctor` also shows which folder Claude Code loads and how many commits that folder is behind this copy. Without Claude Code (OpenCode or Codex only), the copy the command runs from is updated. If Claude Code loads legacies from a git address, it manages that copy itself: `claude plugin marketplace update legacies`.
+- **Pulling:** only a fast-forward is done (`git pull --ff-only`). If there are uncommitted changes, a detached HEAD, a branch without an upstream or a diverged history, the reason is shown and nothing changes. legacies does not stash, reset or force anything.
+- **Refreshing:** the pulled code runs in a separate process and renews only what is already there: the rules copied into the projects (`.claude/rules/legacies-*.md`, pack rules included), the project's Codex hooks and OpenCode adapter, the `legacies` command, and legacies' own graphify (if the pinned version changed).
+- **What is not touched:** a component a project does not have is not added. The memory (`.legacies/`), whether plugins and packs are on or off, and files tracked in git are not touched. Hooks that run another copy and tracked rules are listed in the summary under "Elle bakılacaklar" ("to check by hand"), together with what to do.
+- **Errors:** a project whose folder was deleted is skipped with a note. If one project fails, the others are still refreshed; the summary says which one failed.
+- **Refresh only:** `--no-pull` only refreshes, without pulling (for example if you ran `git pull` by hand).
+
+When it finishes, run `/reload-plugins` in open sessions; new sessions load it on their own.
 
 ## Uninstalling
 
@@ -247,7 +266,7 @@ The setup program asks for the scope. To do it by hand, first add the marketplac
 
   The removal happens after the project install and does not touch the memories. To leave it in place, pass `--keep-global`. Run `legacies setup` once in the other projects where you use legacies as well.
 - **Sharing with the team:** for `--scope project` to work on other computers, the marketplace has to be somewhere everyone can reach, for example `claude plugin marketplace add https://github.com/FurkanSahinnn/legacies.git`. The current local folder path is valid on this computer only.
-- **Loading changes:** afterwards restart Claude Code or run `/reload-plugins`. Because the plugin is loaded straight from the folder, code changes take effect without a version bump.
+- **Loading changes:** afterwards restart Claude Code or run `/reload-plugins`. Because the plugin is loaded straight from the folder, code changes take effect without a version bump. `legacies doctor` shows which folder it is loaded from; changes in another clone do not take effect.
 
 ## Using it in a project
 
@@ -339,7 +358,8 @@ While the plugin is enabled, the `legacies` command is on the Bash tool's PATH.
 | `legacies packs` | This project's technology packs: detection, the selection screen, `suggest`, `list`, `add`, `remove` |
 | `legacies catalog add\|list\|remove` | Adds your own skills to the personal catalog; they are turned on in projects like packs |
 | `legacies multiagent` | The multi-agent setup: the settings screen, `on`/`off`, `set`, `role`, `reset`, `status`; with `default`, the computer's default |
-| `legacies doctor` | Runs a health check: whether the plugin is on in this project (and from which settings file), the memory, recent hook errors |
+| `legacies doctor` | Runs a health check: which folder Claude Code loads legacies from (with a warning if it is not the copy the command runs from, and if it is behind), whether the plugin is on in this project (and from which settings file), the memory, recent hook errors |
+| `legacies update` | Updates the copy Claude Code loads with `git pull --ff-only` and refreshes the rules and adapters the projects already have with the new version. `--dry-run` plan only, `--yes` without asking, `--no-pull` refresh only ([Updating](#updating)) |
 
 **How search works:**
 - It splits camelCase, snake_case and paths (`getUserSession` → `get user session`).
