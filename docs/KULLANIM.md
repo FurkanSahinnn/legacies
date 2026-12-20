@@ -22,7 +22,7 @@ legacies dört iş yapar:
 
 1. Terminalde projenin **kök klasörüne** git ve `legacies setup` çalıştır. Kurulum yalnız bu projeye yapılır; diğer projelerine dokunulmaz.
 2. "Yalnız bu projede, yalnız bu bilgisayarda" önerilir. Projeye eklenen dosyalar git'ten gizlenir; commit'lenen hiçbir dosya değişmez.
-3. Ek bileşenler listesi gelir: kodlama kuralları, `legacies` komutu, kuruluysa Codex ve OpenCode adaptörleri ve çoklu ajan düzeni (açarsan denge sorulur; bkz. 7. bölüm). Enter ile aç ya da kapat. Bitince en alttaki **[ Onaylıyorum ]** satırına gel (en üstteyken ↑ doğrudan oraya götürür), Enter'a bas ve "Emin misiniz?" sorusuna evet de. Hayır dersen seçimlerin kalır, düzenlemeye devam edersin.
+3. Ek bileşenler listesi gelir: kodlama kuralları, `legacies` komutu, kuruluysa Codex ve OpenCode adaptörleri ve çoklu ajan düzeni (açarsan denge sorulur; bkz. 7. bölüm). Enter ile aç ya da kapat. Bitince en alttaki **[ Onaylıyorum ]** satırına gel (en üstteyken ↑ doğrudan oraya götürür), Enter'a bas. Hiçbir şey hemen değişmez: önce plan gösterilir ve onayın sorulur.
 4. Plan gösterilir. Onay verince sırayla şunlar kurulur:
    - çekirdek,
    - kodlama kuralları,

@@ -30,7 +30,7 @@ import { choosePacks } from './lib/packflow.mjs';
 import { findProjectRoot } from './lib/project.mjs';
 import { bundledRules, unscopedBytes } from './lib/rules.mjs';
 import * as ui from './lib/tui.mjs';
-import { readJson, samePath } from './lib/util.mjs';
+import { claudeConfigDir, readJson, samePath } from './lib/util.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = (readJson(path.join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), {}) || {}).version || '?';
@@ -103,8 +103,30 @@ function printReport(report) {
   ui.item('ok', 'settings.json geçerli');
   const others = report.plugins.map((p) => p.id);
   ui.item('info', others.length ? `Etkin diğer plugin'ler: ${others.join(', ')}` : 'Başka etkin plugin yok');
-  if (report.legacies.length) {
-    for (const e of report.legacies) ui.item('info', `legacies zaten kurulu (${SCOPE_LABEL[e.scope] || e.scope})`, e.readFromFolder ? `kaynak: ${e.readFromFolder}` : `sürüm ${e.version}`);
+  // One row per install would repeat the same line for every project; the projects go underneath instead.
+  const SHOWN = 5;
+  const groups = new Map();
+  for (const e of report.legacies) {
+    const key = `${e.scope}|${e.readFromFolder || e.version}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  for (const entries of groups.values()) {
+    const [e] = entries;
+    const where = entries.map((x) => x.projectPath).filter(Boolean);
+    const many = { local: 'yalnız bu bilgisayar', project: 'ekiple paylaşılan' }[e.scope];
+    const title = where.length > 1 && many ? `legacies zaten kurulu: ${where.length} projede (${many})` : `legacies zaten kurulu (${SCOPE_LABEL[e.scope] || e.scope})`;
+    ui.item('info', title, e.readFromFolder ? `kaynak: ${e.readFromFolder}` : `sürüm ${e.version}`);
+    for (const p of where.slice(0, SHOWN)) ui.detail(p);
+    if (where.length > SHOWN) ui.detail(`… ve ${where.length - SHOWN} proje daha`);
+  }
+  // A marketplace registered from another folder means Claude Code loads the plugin from there, not from here.
+  const marketPath = report.marketplace && (report.marketplace.path || report.marketplace.installLocation);
+  const inCache = PLUGIN_ROOT.startsWith(path.join(claudeConfigDir(), 'plugins'));
+  if (marketPath && !inCache && !samePath(marketPath, PLUGIN_ROOT) && report.marketplace.source === 'directory') {
+    ui.item('warn', `Marketplace başka bir klasörden kayıtlı: ${marketPath}`);
+    ui.detail(`Claude Code plugin'i oradan yükler; bu klasördeki (${PLUGIN_ROOT}) değişiklikler devreye girmez.`);
+    ui.detail('Güncellemek için o klasörde git pull çalıştır.');
   }
   for (const w of report.warnings) {
     ui.item('warn', w.text);
@@ -134,7 +156,8 @@ async function install(flags) {
     return;
   }
 
-  ui.section('Sistem kontrolü');
+  const STAGES = 5;
+  ui.section('Sistem kontrolü', [1, STAGES]);
   const env = (await ui.task('Sistem taranıyor', async () => detectEnvironment(), { minMs: 600 })).result;
   printEnvironment(env);
   const missing = missingRequirements(env);
@@ -153,8 +176,9 @@ async function install(flags) {
   // install.sh runs in the plugin's own folder: there it only prepares the machine, unless asked otherwise.
   const inPluginFolder = samePath(projectRoot, PLUGIN_ROOT);
   let report = { settings: { ok: true }, plugins: [], legacies: [], marketplace: null, userHooks: [], warnings: [], notes: [] };
-  if (env.claude) {
-    ui.section('Mevcut Claude Code kurulumu');
+  ui.section('Mevcut Claude Code kurulumu', [2, STAGES]);
+  if (!env.claude) ui.item('skip', 'Claude Code yok', 'bu adım atlandı');
+  else {
     const analysis = await ui.task('Plugin\'ler, hook\'lar ve skill\'ler inceleniyor', () => analyzeClaude({ pluginRoot: PLUGIN_ROOT, cwd: projectRoot || os.homedir() }), { minMs: 700 });
     if (!analysis.ok) {
       ui.box('Analiz başarısız', [String(analysis.error.message)], { tone: 'fail' });
@@ -176,7 +200,7 @@ async function install(flags) {
     ui.detail('legacies artık proje başına kurulur; global parçalar her projede bağlam harcar.');
   }
 
-  ui.section('Seçenekler');
+  ui.section('Seçenekler', [3, STAGES]);
   // Per project only: the packs a project needs depend on its stack, and other projects pay nothing.
   const scopes = [
     { value: 'local', label: 'Yalnız bu projede, yalnız bu bilgisayarda', hint: projectRoot && !inPluginFolder ? `önerilen · ${path.basename(projectRoot)}` : '', disabled: !projectRoot },
@@ -229,7 +253,7 @@ async function install(flags) {
     multiagent: { target: multiagentTarget, change: multiagent },
   };
 
-  ui.section('Yapılacaklar');
+  ui.section('Yapılacaklar', [4, STAGES]);
   const plan = planInstall({ pluginRoot: PLUGIN_ROOT, env, report, options });
   for (const step of plan.steps) ui.item(step.change ? 'add' : 'skip', step.title, step.detail);
   ui.section('Dokunulmayacaklar');
@@ -244,11 +268,11 @@ async function install(flags) {
     return;
   }
 
-  ui.section('Kuruluyor');
+  ui.section('Kuruluyor', [5, STAGES]);
   const done = [];
   let failed = null;
-  for (const step of plan.steps) {
-    const r = await ui.task(step.title, step.run);
+  for (const [i, step] of plan.steps.entries()) {
+    const r = await ui.task(step.title, step.run, { progress: [i + 1, plan.steps.length] });
     if (r.ok) done.push(step.id);
     else if (step.critical) {
       failed = step;
@@ -273,25 +297,25 @@ async function install(flags) {
   const pathCommands = done.includes('launcher') && !env.launcherOnPath ? pathAdvice(env.launcherDir) : [];
   const steps = [];
   if (scope === 'none') {
-    steps.push('Her projenin klasöründe: legacies setup (çekirdek + o projenin paketleri).');
-    if (env.claude) steps.push("Sonra Claude Code'u o klasörde aç ve /legacies:onboard çalıştır.");
+    steps.push(`Her projenin klasöründe: ${ui.code('legacies setup')} (çekirdek + o projenin paketleri).`);
+    if (env.claude) steps.push(`Sonra Claude Code'u o klasörde aç ve ${ui.code('/legacies:onboard')} çalıştır.`);
   } else {
     if (env.claude) {
-      steps.push("Claude Code'u bu projenin klasöründe aç (alt ya da üst klasörde legacies yüklenmez); açık bir oturumda /reload-plugins.");
-      steps.push('İlk oturumda /legacies:onboard: proje bir kez incelenip hafızası kurulur.');
-      steps.push('Paketleri sonradan değiştirmek için: legacies packs');
+      steps.push(`Claude Code'u bu projenin klasöründe aç (alt ya da üst klasörde legacies yüklenmez); açık bir oturumda ${ui.code('/reload-plugins')}.`);
+      steps.push(`İlk oturumda ${ui.code('/legacies:onboard')}: proje bir kez incelenip hafızası kurulur.`);
+      steps.push(`Paketleri sonradan değiştirmek için: ${ui.code('legacies packs')}`);
     }
     if (done.includes('opencode')) steps.push("OpenCode'u bu projede yeniden aç; legacies skill'leri ve proje hafızası otomatik yüklenir.");
   }
-  if (done.includes('global-plugin')) steps.push("legacies'i kullandığın diğer projelerde bir kez: legacies setup");
+  if (done.includes('global-plugin')) steps.push(`legacies'i kullandığın diğer projelerde bir kez: ${ui.code('legacies setup')}`);
   if (pathCommands.length) steps.push("'legacies' komutu için PATH'e ekle; komut kutunun altında.");
-  if (done.includes('codex')) steps.push("Codex'te bu projeyi aç, güven ve /hooks ekranında legacies hook'larını onayla.");
+  if (done.includes('codex')) steps.push(`Codex'te bu projeyi aç, güven ve ${ui.code('/hooks')} ekranında legacies hook'larını onayla.`);
   const uninstaller = process.platform === 'win32' ? '.\\uninstall.cmd' : './uninstall.sh';
   const next = [
     ...steps.map((s, i) => `${i + 1}. ${s}`),
     '',
     `Kullanım rehberi: ${path.join(PLUGIN_ROOT, 'docs', 'KULLANIM.md')}`,
-    `Kaldırmak için: legacies uninstall  (ya da plugin klasöründe ${uninstaller})`,
+    `Kaldırmak için: ${ui.code('legacies uninstall')}  (ya da plugin klasöründe ${uninstaller})`,
   ];
   if (failed) ui.box(`Kurulum yarım kaldı: ${failed.title}`, ['Yukarıdaki hatayı düzeltip komutu yeniden çalıştır;', 'tamamlanan adımlar tekrar yapılmaz.'], { tone: 'fail' });
   else {
@@ -306,7 +330,7 @@ async function install(flags) {
 
 async function uninstall(flags) {
   await ui.banner(`v${VERSION} · kaldırma`);
-  ui.section('Bilgisayardaki legacies parçaları');
+  ui.section('Bilgisayardaki legacies parçaları', [1, 4]);
   const scan = await ui.task('Aranıyor', () => detectInstalled({ pluginRoot: PLUGIN_ROOT }), { minMs: 600 });
   if (!scan.ok) {
     ui.box('Tarama başarısız', [String(scan.error.message)], { tone: 'fail' });
@@ -326,7 +350,7 @@ async function uninstall(flags) {
   for (const p of found.projects) ui.item('info', `Proje: ${p.root}`, [p.memory && 'hafıza', p.rules && 'kurallar', p.codex && "Codex hook'ları", p.opencode && 'OpenCode adaptörü'].filter(Boolean).join(' + '));
   if (found.graphify) ui.item('info', "legacies'in graphify kopyası", found.graphify);
 
-  ui.section('Seçenekler');
+  ui.section('Seçenekler', [2, 4]);
   const withMemory = found.projects.filter((p) => p.memory);
   let memories = [];
   if (flags['delete-memories']) memories = withMemory.map((p) => p.root);
@@ -338,7 +362,7 @@ async function uninstall(flags) {
   const restoreEcc = found.eccDisabled.length ? (flags.yes ? true : await ui.confirm(`Kurulumda kapatılan ${found.eccDisabled.join(', ')} yeniden açılsın mı?`, { initial: true })) : false;
 
   const plan = planUninstall({ pluginRoot: PLUGIN_ROOT, found, options: { memories, restoreEcc } });
-  ui.section('Kaldırılacaklar');
+  ui.section('Kaldırılacaklar', [3, 4]);
   for (const step of plan.steps) ui.item('remove', step.title);
   ui.item('keep', `Kaynak klasör silinmez: ${PLUGIN_ROOT}`);
   if (!flags.yes && !(await ui.confirm('Kaldırma başlasın mı? Bu işlem geri alınamaz.', { initial: false }))) {
@@ -346,9 +370,9 @@ async function uninstall(flags) {
     return;
   }
 
-  ui.section('Kaldırılıyor');
+  ui.section('Kaldırılıyor', [4, 4]);
   let failures = 0;
-  for (const step of plan.steps) if (!(await ui.task(step.title, step.run)).ok) failures += 1;
+  for (const [i, step] of plan.steps.entries()) if (!(await ui.task(step.title, step.run, { progress: [i + 1, plan.steps.length] })).ok) failures += 1;
   if (failures) ui.box('Kaldırma kısmen tamamlandı', [`${failures} adım başarısız oldu; yukarıdaki hataları kontrol et.`], { tone: 'warn' });
   else {
     ui.box('legacies kaldırıldı', [

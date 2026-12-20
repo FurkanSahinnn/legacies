@@ -116,9 +116,14 @@ export async function banner(subtitle) {
   write(`  ${c.dim(subtitle)}\n`);
 }
 
-export function section(title) {
-  write(`\n ${gradient(sym.diamond)} ${c.bold(title)}\n`);
+// `step` is [current, total]: where this section stands in the run.
+export function section(title, step = null) {
+  write(`\n ${gradient(sym.diamond)} ${c.bold(title)}${step ? c.dim(`  ${step[0]}/${step[1]}`) : ''}\n`);
 }
+
+// A command inside running text. Each word is coloured on its own, so a row that wraps between two words
+// leaves no colour open across the box border.
+export const code = (text) => String(text).split(' ').map((word) => c.cyan(word)).join(' ');
 
 const ICONS = {
   ok: () => c.green(sym.ok),
@@ -145,7 +150,9 @@ export function command(text) {
 }
 
 // Runs fn while a spinner turns. fn may return a string (shown as detail) or { skipped: reason }.
-export async function task(title, fn, { minMs = 320 } = {}) {
+// `progress` is [current, total] and is shown in front of the title.
+export async function task(name, fn, { minMs = 320, progress = null } = {}) {
+  const title = progress ? `${c.dim(`${progress[0]}/${progress[1]}`)} ${name}` : name;
   const start = Date.now();
   let frame = 0;
   let timer = null;
@@ -310,9 +317,9 @@ export async function select(question, options, { initial = 0 } = {}) {
 const CONFIRM_LABEL = '[ Onaylıyorum ]';
 const PAGE_STEP = 10;
 
-// Keys of the checkbox lists. Enter (or Space) turns the option under the cursor on or off. The confirm
-// row under the last option (index === values.length) finishes the list, after "Emin misiniz?". The
-// arrows wrap, so ↑ on the first option reaches the confirm row.
+// Keys of the checkbox lists. Enter (or Space) turns the option under the cursor on or off. Enter on the
+// confirm row under the last option (index === values.length) finishes the list: the caller shows its
+// plan and asks before anything changes. The arrows wrap, so ↑ on the first option reaches the confirm row.
 export function checkboxKey(state, str, key) {
   const rows = state.values.length + 1;
   const onConfirm = state.index === state.values.length;
@@ -330,14 +337,6 @@ export function checkboxKey(state, str, key) {
     return { ...state, chosen, ask: false };
   }
   return { ...state, index, ask: false };
-}
-
-// "Hayır" keeps the choices for more editing; either way the question's line is cleared, so the list is
-// redrawn (or replaced by its answer) in place.
-async function sureToFinish() {
-  const sure = await confirm('Emin misiniz?');
-  write('\x1b[1A\x1b[0J');
-  return sure;
 }
 
 export async function multiselect(question, options) {
@@ -359,15 +358,13 @@ export async function multiselect(question, options) {
     drawn = rows.length;
   };
   hideCursor();
-  do {
+  render();
+  await onKeys((str, key) => {
+    state = checkboxKey(state, str, key);
+    if (state.ask) return true;
     render();
-    await onKeys((str, key) => {
-      state = checkboxKey(state, str, key);
-      if (state.ask) return true;
-      render();
-      return undefined;
-    });
-  } while (!(await sureToFinish()));
+    return undefined;
+  });
   write(`\x1b[${drawn}A\x1b[0J`);
   const labels = usable.filter((o) => state.chosen.has(o.value)).map((o) => o.label);
   write(`  ${c.green(sym.ok)} ${c.bold(question)} ${c.cyan(labels.length ? labels.join(', ') : 'hiçbiri')}\n`);
@@ -428,18 +425,16 @@ export async function checklist(question, groups) {
     drawn = screen.length;
   };
   hideCursor();
-  do {
+  render();
+  await onKeys((str, key) => {
+    if (str === 'a' && state.index < options.length) state = toggleGroup(state, options);
+    else {
+      state = checkboxKey(state, str, key);
+      if (state.ask) return true;
+    }
     render();
-    await onKeys((str, key) => {
-      if (str === 'a' && state.index < options.length) state = toggleGroup(state, options);
-      else {
-        state = checkboxKey(state, str, key);
-        if (state.ask) return true;
-      }
-      render();
-      return undefined;
-    });
-  } while (!(await sureToFinish()));
+    return undefined;
+  });
   write(`\x1b[${drawn}A\x1b[0J`);
   write(`  ${c.green(sym.ok)} ${c.bold(question)} ${c.cyan(`${state.chosen.size} seçili`)}\n`);
   showCursor();

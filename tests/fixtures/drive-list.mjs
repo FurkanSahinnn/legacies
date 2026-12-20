@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Drives the checkbox list with fake key presses, as if typed in a terminal, then prints what the list
-// returned and how many times it asked "Emin misiniz?". KEYS: JSON list of [text, keyName] pairs.
+// returned and how many times it asked a question on the way. KEYS: JSON list of [text, keyName] pairs.
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -29,5 +29,5 @@ for (const [text, name] of JSON.parse(process.env.KEYS)) {
   process.stdin.emit('keypress', text, { name });
 }
 const result = await picked;
-print(JSON.stringify({ picked: result, asked: screen.split('Emin misiniz?').length - 1 }));
+print(JSON.stringify({ picked: result, asked: screen.split('Emin misiniz?').length - 1 + (screen.split('(E/h)').length - 1) }));
 process.exit(0);

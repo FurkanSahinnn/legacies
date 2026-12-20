@@ -60,7 +60,7 @@ Kurulum programı animasyonlu ve etkileşimli bir terminal arayüzüyle şu sır
    - Aynı adlı skill'leri, `settings.json`'daki kendi hook'larını ve bozuk JSON'u kontrol eder.
 3. **Seçenekler:**
    - **Kapsam:** yalnız bu proje (önerilen) ya da ekiple paylaşılan proje; [global kurulum yok](#kapsam-proje-bazlı). Plugin klasöründe çalışınca varsayılan "hiçbir projeye kurma"dır: yalnız hazırlık yapılır. Ok tuşlarıyla seçilir.
-   - **Ek bileşenler:** kurallar, her terminalde `legacies` komutu, bu projenin Codex ve OpenCode adaptörleri, [çoklu ajan düzeni](#çoklu-ajan-düzeni) (açılırsa denge sorulur). Enter ile açılıp kapatılır; bitince listenin en altındaki **[ Onaylıyorum ]** satırında Enter'a basılır ve "Emin misiniz?" sorusuna evet denir. Hayır denirse seçimler kalır, düzenlemeye devam edilir. Kod haritası motoru graphify seçenek değildir, her kurulumda gelir (`--no-graphify` ile atlanır).
+   - **Ek bileşenler:** kurallar, her terminalde `legacies` komutu, bu projenin Codex ve OpenCode adaptörleri, [çoklu ajan düzeni](#çoklu-ajan-düzeni) (açılırsa denge sorulur). Enter ile açılıp kapatılır; bitince listenin en altındaki **[ Onaylıyorum ]** satırında Enter'a basılır. Hiçbir şey hemen değişmez: önce plan gösterilir ve onay sorulur. Kod haritası motoru graphify seçenek değildir, her kurulumda gelir (`--no-graphify` ile atlanır).
    - **Eski global kurulum:** Önceki bir sürümün global kurulumu bulunursa kaldırılması önerilir.
 4. **Plan:** Yapılacakların ve **dokunulmayacakların** tam listesi. Onay vermeden hiçbir şey değişmez.
 5. **Kurulum:** Her adım ayrı bir göstergeyle çalışır. Hata olursa kurulum durur; tekrar çalıştırınca tamamlanan adımlar yeniden yapılmaz.
