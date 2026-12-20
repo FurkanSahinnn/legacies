@@ -91,7 +91,15 @@ legacies update --dry-run   # plan only; nothing changes
 legacies update --yes       # without asking
 ```
 
-`legacies update` does the two manual steps in one command: it updates the plugin folder, then refreshes what was copied into the projects with the new version.
+`legacies update` does the two manual steps in one command: it updates the plugin folder, then refreshes what was copied into the projects with the new version. It works from any folder. If the copy is already current and nothing in the projects differs, it says so and asks nothing.
+
+**Coming from a version older than 0.6.4:** those versions do not have the `update` command yet, so the first time the new version has to be pulled by hand. After that, `legacies update` alone is enough.
+
+```sh
+cd <the folder legacies was cloned into>
+git pull
+legacies update --yes
+```
 
 - **Which copy:** the folder Claude Code loads legacies from, that is, the folder the marketplace is registered from, is updated. If the command runs from another copy (for example a second clone for development), it says so and leaves that copy alone. `legacies doctor` also shows which folder Claude Code loads and how many commits that folder is behind this copy. Without Claude Code (OpenCode or Codex only), the copy the command runs from is updated. If Claude Code loads legacies from a git address, it manages that copy itself: `claude plugin marketplace update legacies`.
 - **Pulling:** only a fast-forward is done (`git pull --ff-only`). If there are uncommitted changes, a detached HEAD, a branch without an upstream or a diverged history, the reason is shown and nothing changes. legacies does not stash, reset or force anything.

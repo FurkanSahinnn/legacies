@@ -89,7 +89,15 @@ legacies update --dry-run   # yalnızca plan; hiçbir şey değişmez
 legacies update --yes       # sormadan
 ```
 
-`legacies update` elle yapılan iki adımı tek komutta yapar: plugin klasörünü günceller, sonra projelere kopyalananları yeni sürümle tazeler.
+`legacies update` elle yapılan iki adımı tek komutta yapar: plugin klasörünü günceller, sonra projelere kopyalananları yeni sürümle tazeler. Hangi klasörde çalıştırıldığı fark etmez. Kopya zaten güncelse ve projelerde farklı bir şey yoksa bunu söyler ve soru sormaz.
+
+**0.6.4'ten eski bir sürümden geliyorsan:** o sürümlerde `update` komutu henüz yok; bu yüzden ilk seferde yeni sürümü elle çekmen gerekir. Sonrasında yalnız `legacies update` yeter.
+
+```sh
+cd <legacies'i clone ettiğin klasör>
+git pull
+legacies update --yes
+```
 
 - **Hangi kopya:** Claude Code'un legacies'i yüklediği klasör, yani marketplace'in kayıtlı olduğu klasör güncellenir. Komut başka bir kopyadan çalıştırılırsa (örneğin geliştirme için ikinci bir clone) bu söylenir ve o kopyaya dokunulmaz. Claude Code'un hangi klasörü yüklediğini ve o klasörün bu kopyanın kaç commit gerisinde olduğunu `legacies doctor` da gösterir. Claude Code yoksa (yalnız OpenCode ya da Codex) komutun çalıştığı kopya güncellenir. Claude Code legacies'i bir git adresinden yüklüyorsa o kopyayı kendisi yönetir: `claude plugin marketplace update legacies`.
 - **Çekme:** Yalnızca fast-forward yapılır (`git pull --ff-only`). Commit'lenmemiş değişiklik, ayrık HEAD (detached), upstream'i olmayan bir dal ya da ayrışmış bir geçmiş varsa nedeni gösterilir ve hiçbir şey değişmez. legacies stash, reset ya da zorlama yapmaz.

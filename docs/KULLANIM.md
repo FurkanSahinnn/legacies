@@ -152,6 +152,8 @@ legacies help                    # tüm komutlar
 ## 11. Güncelleme ve kurulumu tekrar çalıştırmak
 
 - **Güncellemek:** `legacies update` çalıştır. Claude Code'un legacies'i yüklediği klasörü `git pull --ff-only` ile günceller, sonra projelere kopyalanan kuralları, projelerin Codex ve OpenCode adaptörlerini, `legacies` komutunu ve graphify'ı yeni sürümle tazeler. Açık oturumda ardından `/reload-plugins`.
+  - 0.6.4'ten eski bir sürümde `update` komutu yoktur: ilk seferde plugin klasöründe `git pull`, sonra `legacies update --yes` çalıştır. Sonrasında yalnız `legacies update` yeter.
+  - Hangi klasörde çalıştırdığın fark etmez. Her şey güncelse bunu söyler ve soru sormaz.
   - Yalnız zaten var olanı tazeler: projede olmayan bir bileşen eklenmez, hafızaya (`.legacies/`), paketlerin açık/kapalı durumuna ve git'te takip edilen dosyalara dokunulmaz.
   - Önce planı gösterir ve onay sorar. Yalnız planı görmek için: `legacies update --dry-run`.
   - Klasörde commit'lenmemiş değişiklik varsa ya da geçmiş ayrışmışsa hiçbir şeyi değiştirmeden nedenini söyler; stash, reset ya da zorlama yapmaz.
