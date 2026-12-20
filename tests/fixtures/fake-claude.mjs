@@ -40,8 +40,9 @@ if (process.env.FAKE_CLAUDE_FAIL && args.join(' ').includes(process.env.FAKE_CLA
 if (a0 === '--version') output = '2.1.308 (Claude Code)';
 // An interactive session started by `legacies open`: only the call itself is recorded.
 else if (a0 === undefined || a0 === '--add-dir') output = '';
-else if (a0 === 'plugin' && a1 === 'list') output = JSON.stringify(state.plugins);
-else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'list') output = JSON.stringify(state.marketplaces);
+// `listOutput` in the state replaces what a list command prints, as a CLI whose output format changed would.
+else if (a0 === 'plugin' && a1 === 'list') output = state.listOutput?.plugins ?? JSON.stringify(state.plugins);
+else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'list') output = state.listOutput?.marketplaces ?? JSON.stringify(state.marketplaces);
 else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
   let name = 'legacies';
   try {

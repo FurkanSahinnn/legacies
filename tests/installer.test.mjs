@@ -214,6 +214,58 @@ test("the analysis skips Claude Code's built-in plugins, which have no folder", 
   assert.match(r.stdout, /Başka etkin plugin yok/);
 });
 
+// The box wraps long lines; its borders and line breaks go so a sentence can be matched whole.
+const flat = (text) => text.replace(/[│|]/g, ' ').replace(/\s+/g, ' ');
+const onlyReads = (s) => s.state().calls.every((c) => /--version|list/.test(c));
+
+test('the analysis names and skips a plugin it cannot read, keeps the rest of the report, and setup goes on', () => {
+  const ecc = tempDir('fake-ecc-');
+  write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));
+  // A folder field in a shape this code does not know, as a later Claude Code might print it.
+  const odd = { id: 'odd@market', scope: 'user', enabled: true, installPath: { path: ecc } };
+  const s = sandbox({ plugins: [odd, { id: 'ecc@ecc', scope: 'user', enabled: true, installPath: ecc }] });
+  const r = installLocal(s, gitRepo());
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /odd@market incelenemedi; çakışma denetiminde atlandı/);
+  assert.match(r.stdout, /Etkin diğer plugin'ler: ecc@ecc, odd@market/);
+  assert.match(r.stdout, /ecc@ecc etkin/);
+  assert.doesNotMatch(r.stdout, /\[object Object\]/, 'the analysis step itself shows as done, not as skipped');
+  assert.ok(s.state().plugins.some((p) => p.id === 'legacies@legacies'), 'the install itself went ahead');
+});
+
+test('setup stops before any change when Claude Code cannot list its plugins, and says what failed and what to do', () => {
+  const s = sandbox();
+  s.env.FAKE_CLAUDE_FAIL = 'plugin list';
+  const r = installLocal(s, gitRepo());
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const out = flat(r.stdout);
+  assert.match(out, /Claude Code kurulumu okunamadı/);
+  assert.match(out, /claude plugin list --json çalışmadı: fake claude: failing/);
+  assert.match(out, /hiçbir şey değiştirilmedi/);
+  assert.match(out, /claude update/);
+  assert.ok(onlyReads(s), s.state().calls.join('\n'));
+  assert.ok(!fs.existsSync(path.join(s.config, 'legacies-install.json')));
+  assert.ok(!fs.existsSync(path.join(s.home, 'bin')));
+});
+
+// Read as empty, any of these would look like "nothing installed" and setup would register and install again.
+test('setup stops before any change when a list is not in the shape it knows, instead of reading it as empty', () => {
+  const cases = [
+    [{ listOutput: { plugins: 'legacies@legacies  local  enabled\n' } }, 'claude plugin list --json'],
+    [{ listOutput: { plugins: '{"plugins":[]}' } }, 'claude plugin list --json'],
+    [{ plugins: [{ name: 'legacies@legacies', scope: 'local', enabled: true }] }, 'claude plugin list --json'],
+    [{ listOutput: { marketplaces: '{"legacies":{"source":"directory"}}' } }, 'claude plugin marketplace list --json'],
+  ];
+  for (const [initial, command] of cases) {
+    const s = sandbox(initial);
+    const r = installLocal(s, gitRepo());
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.ok(flat(r.stdout).includes(`${command} çıktısı tanıdığım biçimde değil`), r.stdout);
+    assert.ok(onlyReads(s), s.state().calls.join('\n'));
+    assert.ok(!fs.existsSync(path.join(s.config, 'legacies-install.json')));
+  }
+});
+
 test('the analysis lists the projects of repeated installs under one row and warns about a marketplace registered elsewhere', () => {
   const other = tempDir('other-checkout-');
   const entry = (projectPath) => ({ id: 'legacies@legacies', scope: 'local', enabled: false, projectEnabled: false, installPath: other, readFromFolder: other, projectPath });

@@ -242,9 +242,57 @@ function skillNames(root) {
   }
 }
 
+// One of the two lists setup plans from. Output that is not a list of entries carrying `key` is an error:
+// read as an empty list it would look like nothing is installed, and the plan would register the
+// marketplace and install the plugin again over whatever is already there.
+async function claudeList(args, key, opts) {
+  const shown = `claude ${args.join(' ')}`;
+  let res;
+  try {
+    res = await claude(args, opts);
+  } catch (err) {
+    throw new Error(`${shown} çalışmadı: ${err.message}`);
+  }
+  const list = parseJsonOutput(res.stdout, null);
+  if (!Array.isArray(list) || !list.every((e) => typeof e?.[key] === 'string')) {
+    throw new Error(`${shown} çıktısı tanıdığım biçimde değil (her girdisinde "${key}" olan bir JSON listesi bekleniyordu)`);
+  }
+  return list;
+}
+
+// What one enabled plugin brings that overlaps with legacies, read from its folder.
+function inspectPlugin(p, root, ours) {
+  const events = Object.keys((readJson(path.join(root, 'hooks', 'hooks.json'), {}) || {}).hooks || {});
+  const skills = skillNames(root);
+  const warnings = [];
+  const notes = [];
+  const contextEvents = events.filter((e) => CONTEXT_EVENTS.includes(e));
+  if (/^ecc@/.test(p.id)) {
+    warnings.push({
+      id: p.id,
+      ecc: true,
+      text: `${p.id} etkin. Oturum hafızası legacies ile çakışır, GateGuard her yeni dosyada fazladan bir tur ister ve yüzlerce skill bağlamı doldurur.`,
+      fix: `claude plugin disable ${p.id}`,
+    });
+  } else if (contextEvents.length) {
+    warnings.push({
+      id: p.id,
+      text: `${p.id} de ${contextEvents.join(', ')} sırasında bağlam ekliyor; iki hafıza sistemi birlikte bağlamı şişirir.`,
+      fix: `claude plugin disable ${p.id}`,
+    });
+  }
+  if (events.includes('PreToolUse')) notes.push(`${p.id} da araç çağrılarını denetliyor; iki koruma yan yana çalışır, birbirini bozmaz.`);
+  const same = skills.filter((s) => ours.has(s));
+  if (same.length) {
+    notes.push(`${p.id} aynı adlı skill'ler içeriyor (${same.slice(0, 3).join(', ')}${same.length > 3 ? '…' : ''}); ad alanları ayrı, bozulma olmaz ama model ikisini de görür.`);
+  }
+  return { plugin: { id: p.id, scope: p.scope, events, skills: skills.length }, warnings, notes };
+}
+
 // Reads the plugins Claude Code reports as enabled and flags what would overlap with legacies.
-export async function analyzeClaude({ pluginRoot, cwd = os.homedir() }) {
-  const report = { settings: { ok: true }, plugins: [], legacies: [], marketplace: null, userHooks: [], warnings: [], notes: [] };
+export async function analyzeClaude({ pluginRoot, cwd = os.homedir(), timeout }) {
+  // `uninspected`, not `skipped`: ui.task shows a result with a truthy `skipped` as a skipped step.
+  const report = { settings: { ok: true }, plugins: [], legacies: [], marketplace: null, userHooks: [], warnings: [], notes: [], uninspected: [] };
   const settingsFile = path.join(claudeConfigDir(), 'settings.json');
   if (exists(settingsFile)) {
     try {
@@ -255,8 +303,8 @@ export async function analyzeClaude({ pluginRoot, cwd = os.homedir() }) {
       return report;
     }
   }
-  const listed = parseJsonOutput((await claude(['plugin', 'list', '--json'], { cwd })).stdout, []);
-  const markets = parseJsonOutput((await claude(['plugin', 'marketplace', 'list', '--json'], { cwd })).stdout, []);
+  const listed = await claudeList(['plugin', 'list', '--json'], 'id', { cwd, timeout });
+  const markets = await claudeList(['plugin', 'marketplace', 'list', '--json'], 'name', { cwd, timeout });
   report.marketplace = markets.find((m) => m.name === MARKETPLACE) || null;
   report.legacies = listed.filter((p) => p.id === PLUGIN_ID);
   const ours = new Set(skillNames(pluginRoot));
@@ -267,28 +315,15 @@ export async function analyzeClaude({ pluginRoot, cwd = os.homedir() }) {
     // Claude Code lists the plugins built into it too; they have no folder, and nothing to compare.
     if (!root) continue;
     seen.add(p.id);
-    const events = Object.keys((readJson(path.join(root, 'hooks', 'hooks.json'), {}) || {}).hooks || {});
-    const skills = skillNames(root);
-    report.plugins.push({ id: p.id, scope: p.scope, events, skills: skills.length });
-    const contextEvents = events.filter((e) => CONTEXT_EVENTS.includes(e));
-    if (/^ecc@/.test(p.id)) {
-      report.warnings.push({
-        id: p.id,
-        ecc: true,
-        text: `${p.id} etkin. Oturum hafızası legacies ile çakışır, GateGuard her yeni dosyada fazladan bir tur ister ve yüzlerce skill bağlamı doldurur.`,
-        fix: `claude plugin disable ${p.id}`,
-      });
-    } else if (contextEvents.length) {
-      report.warnings.push({
-        id: p.id,
-        text: `${p.id} de ${contextEvents.join(', ')} sırasında bağlam ekliyor; iki hafıza sistemi birlikte bağlamı şişirir.`,
-        fix: `claude plugin disable ${p.id}`,
-      });
-    }
-    if (events.includes('PreToolUse')) report.notes.push(`${p.id} da araç çağrılarını denetliyor; iki koruma yan yana çalışır, birbirini bozmaz.`);
-    const same = skills.filter((s) => ours.has(s));
-    if (same.length) {
-      report.notes.push(`${p.id} aynı adlı skill'ler içeriyor (${same.slice(0, 3).join(', ')}${same.length > 3 ? '…' : ''}); ad alanları ayrı, bozulma olmaz ama model ikisini de görür.`);
+    // The overlap check is advice. A plugin whose entry or folder this code cannot read is named and
+    // skipped; the other plugins' findings stand and setup goes on.
+    try {
+      const found = inspectPlugin(p, root, ours);
+      report.plugins.push(found.plugin);
+      report.warnings.push(...found.warnings);
+      report.notes.push(...found.notes);
+    } catch (err) {
+      report.uninspected.push({ id: p.id, reason: String(err?.message || err) });
     }
   }
   const userContext = report.userHooks.filter((e) => CONTEXT_EVENTS.includes(e));

@@ -101,7 +101,7 @@ function printEnvironment(env) {
 
 function printReport(report) {
   ui.item('ok', 'settings.json geçerli');
-  const others = report.plugins.map((p) => p.id);
+  const others = [...report.plugins, ...report.uninspected].map((p) => p.id);
   ui.item('info', others.length ? `Etkin diğer plugin'ler: ${others.join(', ')}` : 'Başka etkin plugin yok');
   // One row per install would repeat the same line for every project; the projects go underneath instead.
   const SHOWN = 5;
@@ -132,8 +132,12 @@ function printReport(report) {
     ui.item('warn', w.text);
     ui.detail(`öneri: ${w.fix}`);
   }
+  for (const u of report.uninspected) {
+    ui.item('warn', `${u.id} incelenemedi; çakışma denetiminde atlandı`, 'kurulumu etkilemez');
+    ui.detail(u.reason.slice(0, 200));
+  }
   for (const n of report.notes) ui.item('info', n);
-  if (!report.warnings.length) ui.item('ok', 'legacies ile çakışan bir hafıza sistemi yok');
+  if (!report.warnings.length) ui.item('ok', report.uninspected.length ? "İncelenen plugin'lerde legacies ile çakışan bir hafıza sistemi yok" : 'legacies ile çakışan bir hafıza sistemi yok');
 }
 
 // The user-level Path is read on its own: $env:Path also holds the machine Path, which must not be copied into it.
@@ -175,13 +179,25 @@ async function install(flags) {
   const projectRoot = findProjectRoot(process.cwd());
   // install.sh runs in the plugin's own folder: there it only prepares the machine, unless asked otherwise.
   const inPluginFolder = samePath(projectRoot, PLUGIN_ROOT);
-  let report = { settings: { ok: true }, plugins: [], legacies: [], marketplace: null, userHooks: [], warnings: [], notes: [] };
+  let report = { settings: { ok: true }, plugins: [], legacies: [], marketplace: null, userHooks: [], warnings: [], notes: [], uninspected: [] };
   ui.section('Mevcut Claude Code kurulumu', [2, STAGES]);
   if (!env.claude) ui.item('skip', 'Claude Code yok', 'bu adım atlandı');
   else {
     const analysis = await ui.task('Plugin\'ler, hook\'lar ve skill\'ler inceleniyor', () => analyzeClaude({ pluginRoot: PLUGIN_ROOT, cwd: projectRoot || os.homedir() }), { minMs: 700 });
+    // The plan decides from Claude Code's plugin and marketplace lists whether legacies is already
+    // registered and installed. Without them it would run `marketplace add` and `plugin install` over what
+    // is there, even for a marketplace registered from another folder, which it otherwise leaves alone.
+    // So a list it cannot read stops setup before anything changes.
     if (!analysis.ok) {
-      ui.box('Analiz başarısız', [String(analysis.error.message)], { tone: 'fail' });
+      ui.box('Claude Code kurulumu okunamadı', [
+        String(analysis.error.message),
+        '',
+        'legacies neyin zaten kurulu olduğunu bilmeden devam etmez; bilgisayarında hiçbir şey değiştirilmedi.',
+        '',
+        '1. İlk satırdaki claude komutunu kendin çalıştırıp tam çıktısına bak.',
+        `2. Claude Code'u güncelle (${ui.code('claude update')}) ve kurulumu yeniden başlat.`,
+        `3. Sürüyorsa Claude Code çıktısının biçimi değişmiş olabilir: legacies'i güncelle (kaynak klasörde ${ui.code('git pull')}) ya da hatayı bildir.`,
+      ], { tone: 'fail' });
       process.exitCode = 1;
       return;
     }
