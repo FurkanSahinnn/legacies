@@ -78,12 +78,20 @@ export function backup(file) {
 }
 
 // An sh shim serves macOS, Linux and Git Bash; Windows also gets legacies.cmd for cmd and PowerShell.
+function launcherContents(scriptPath) {
+  const forward = scriptPath.replace(/\\/g, '/');
+  const files = { legacies: `#!/bin/sh\nexec node "${forward}" "$@"\n` };
+  if (process.platform === 'win32') files['legacies.cmd'] = `@echo off\r\nnode "${scriptPath}" %*\r\n`;
+  return files;
+}
+
+// Whether writeLaunchers would leave the files as they are.
+export const launchersCurrent = (scriptPath) => Object.entries(launcherContents(scriptPath)).every(([name, text]) => readText(path.join(launcherDir(), name)) === text);
+
 export function writeLaunchers(scriptPath) {
   const dir = launcherDir();
   ensureDir(dir);
-  const forward = scriptPath.replace(/\\/g, '/');
-  if (process.platform === 'win32') writeAtomic(path.join(dir, 'legacies.cmd'), `@echo off\r\nnode "${scriptPath}" %*\r\n`);
-  writeAtomic(path.join(dir, 'legacies'), `#!/bin/sh\nexec node "${forward}" "$@"\n`);
+  for (const [name, text] of Object.entries(launcherContents(scriptPath))) writeAtomic(path.join(dir, name), text);
   try {
     fs.chmodSync(path.join(dir, 'legacies'), 0o755);
   } catch {

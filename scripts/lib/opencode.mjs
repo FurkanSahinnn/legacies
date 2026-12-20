@@ -20,6 +20,9 @@ export const openCodeFileTracked = (root) => isGitRepo(root) && git(root, ['ls-f
 
 export const hasProjectOpenCode = (root) => isOurLoader(readText(openCodeLoaderFile(root), ''));
 
+// Whether installProjectOpenCode would leave the loader as it is.
+export const openCodeLoaderCurrent = (entryFile, root) => readText(openCodeLoaderFile(root)) === loaderContent(entryFile);
+
 export function installProjectOpenCode(entryFile, root) {
   if (openCodeFileTracked(root)) throw new Error(`${PROJECT_OPENCODE_LOADER} git'te takip ediliyor; legacies takip edilen dosyalara yazmaz.`);
   const file = openCodeLoaderFile(root);

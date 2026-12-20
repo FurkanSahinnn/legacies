@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { codexFileTracked, hasProjectCodex, installProjectCodex, launcherDir, projectCodexFile, writeLaunchers } from './codex.mjs';
+import { codexFileTracked, hasProjectCodex, installProjectCodex, launcherDir, launchersCurrent, planCodexHooks, projectCodexFile, writeLaunchers } from './codex.mjs';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } from './graphify.mjs';
 import { claudeCommand, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
-import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
+import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
 import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
 import { bundledRules, installedRuleName, installedRules, installRules, projectRulesDir, syncPackRules } from './rules.mjs';
 import { registeredProjects } from './runtime.mjs';
@@ -194,6 +194,23 @@ const packRuleNames = (pluginRoot, id) => {
   }
 };
 
+const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+const sameFile = (file, text) => readText(file) === text;
+
+// Each part says whether a refresh would change anything (`current`), by comparing what it would write
+// with what is there. A copy that is already up to date then has nothing to ask the user about.
+function coreRulesCurrent(pluginRoot, dir, installed) {
+  const rules = bundledRules(pluginRoot);
+  return sameSet(installed, rules.map((r) => installedRuleName(r.rel))) && rules.every((r) => sameFile(path.join(dir, installedRuleName(r.rel)), r.text));
+}
+
+function packRulesCurrent(pluginRoot, dir, packs) {
+  return Object.entries(packs).every(([id, names]) => {
+    const expected = packRuleNames(pluginRoot, id);
+    return expected.length > 0 && sameSet(names, expected) && expected.every((name) => sameFile(path.join(dir, name), readText(path.join(pluginRoot, 'packs', id, 'rules', name.slice('legacies-'.length)))));
+  });
+}
+
 // Core rules come back only where they were installed, and pack rules only for the packs whose rules
 // the project already has. Turning packs on or off stays with `legacies packs`.
 function rulesParts(pluginRoot, root) {
@@ -206,7 +223,7 @@ function rulesParts(pluginRoot, root) {
   const parts = [];
   if (core.length) {
     const names = [...core, ...bundledRules(pluginRoot).map((r) => installedRuleName(r.rel)), RULES_MANIFEST];
-    parts.push(guarded({ id: 'rules', label: 'kodlama kuralları', fix: 'legacies setup' }, tracked, names, () => `${installRules(pluginRoot, dir, { projectRoot: root }).count} kural`));
+    parts.push(guarded({ id: 'rules', label: 'kodlama kuralları', fix: 'legacies setup', current: coreRulesCurrent(pluginRoot, dir, core) }, tracked, names, () => `${installRules(pluginRoot, dir, { projectRoot: root }).count} kural`));
   }
   if (packIds.length) {
     const names = [...Object.values(packs).flat(), ...packIds.flatMap((id) => packRuleNames(pluginRoot, id)), PACK_RULES_MANIFEST];
@@ -215,7 +232,7 @@ function rulesParts(pluginRoot, root) {
       const r = syncPackRules(pluginRoot, root, packIds, { exclude: false });
       return `${r.count} kural${r.removed ? `, ${r.removed} kaldırıldı` : ''}`;
     };
-    parts.push(guarded({ id: 'pack-rules', label: `paket kuralları (${packIds.join(', ')})`, fix: null }, tracked, names, refresh));
+    parts.push(guarded({ id: 'pack-rules', label: `paket kuralları (${packIds.join(', ')})`, fix: null, current: packRulesCurrent(pluginRoot, dir, packs) }, tracked, names, refresh));
   }
   return parts;
 }
@@ -238,7 +255,9 @@ function codexPart(scriptPath, root) {
   const other = codexHookScripts(root).find((s) => !samePath(s, scriptPath));
   if (other) return { ...part, blocked: `başka bir kopyayı çalıştırıyor: ${path.resolve(other)}` };
   if (codexFileTracked(root)) return { ...part, blocked: "git'te takip ediliyor: .codex/hooks.json", fix: null };
-  return { ...part, run: () => (installProjectCodex(scriptPath, root), 'tazelendi') };
+  const now = readJson(projectCodexFile(root), {});
+  const current = JSON.stringify(planCodexHooks(now, scriptPath)) === JSON.stringify(now);
+  return { ...part, current, run: () => (installProjectCodex(scriptPath, root), 'tazelendi') };
 }
 
 function openCodeEntry(root) {
@@ -257,7 +276,7 @@ function openCodePart(pluginRoot, scriptPath, root) {
   const current = openCodeEntry(root);
   if (!samePath(current, entry)) return { ...part, blocked: `başka bir kopyayı çalıştırıyor: ${current || 'bilinmiyor'}` };
   if (openCodeFileTracked(root)) return { ...part, blocked: `git'te takip ediliyor: ${PROJECT_OPENCODE_LOADER}`, fix: null };
-  return { ...part, run: () => (installProjectOpenCode(entry, root), 'tazelendi') };
+  return { ...part, current: openCodeLoaderCurrent(entry, root), run: () => (installProjectOpenCode(entry, root), 'tazelendi') };
 }
 
 export function projectPlan(pluginRoot, scriptPath, root) {
@@ -272,7 +291,7 @@ function launcherPart(scriptPath) {
   const part = { id: 'launcher', label: "'legacies' komutu", hint: launcherDir() };
   const other = files.map((f) => scriptIn(readText(f, '')) || f).find((s) => !samePath(s, scriptPath));
   if (other) return { ...part, blocked: `başka bir kopyayı çalıştırıyor: ${path.resolve(other)}`, fix: `node "${scriptPath}" setup` };
-  return { ...part, run: () => (writeLaunchers(scriptPath), launcherDir()) };
+  return { ...part, current: launchersCurrent(scriptPath), run: () => (writeLaunchers(scriptPath), launcherDir()) };
 }
 
 function graphifyVersion(command) {
@@ -285,13 +304,13 @@ function graphifyVersion(command) {
 function graphifyPart() {
   const command = graphifyCommand();
   if (!command) return null;
+  const installed = graphifyVersion(command);
   return {
     id: 'graphify',
     label: 'graphify (kod haritası motoru)',
-    hint: 'sabitlenen sürümden farklıysa yenilenir',
+    hint: `${installed || '?'} → ${GRAPHIFY_VERSION}`,
+    current: installed === GRAPHIFY_VERSION,
     run: async () => {
-      const installed = graphifyVersion(command);
-      if (installed === GRAPHIFY_VERSION) return { skipped: `${GRAPHIFY_VERSION} zaten kurulu` };
       const uv = uvCommand();
       if (!uv) throw new Error(`uv bulunamadı; graphify ${GRAPHIFY_VERSION} için legacies setup çalıştır`);
       const res = await run(uv, ['tool', 'install', '--force', GRAPHIFY_SPEC], { env: graphifyToolEnv(), timeout: 15 * 60 * 1000 });
@@ -308,9 +327,13 @@ export function refreshPlan({ pluginRoot, scriptPath }) {
   };
 }
 
-const runnable = (plan) => [
-  ...plan.machine.filter((p) => p.run).map((p) => ({ ...p, title: p.label })),
-  ...plan.projects.flatMap((pr) => pr.parts.filter((p) => p.run).map((p) => ({ ...p, title: `${pr.root} · ${p.label}` }))),
+// Before a pull the files of the copy are still the old ones, so what the new version will change cannot
+// be told yet: `all` then counts every part. Afterwards only the parts that differ run.
+const due = (all) => (p) => p.run && (all || !p.current);
+
+const runnable = (plan, all = false) => [
+  ...plan.machine.filter(due(all)).map((p) => ({ ...p, title: p.label })),
+  ...plan.projects.flatMap((pr) => pr.parts.filter(due(all)).map((p) => ({ ...p, title: `${pr.root} · ${p.label}` }))),
 ];
 
 const blockedParts = (plan) => [
@@ -318,15 +341,21 @@ const blockedParts = (plan) => [
   ...plan.projects.flatMap((pr) => pr.parts.filter((p) => p.blocked).map((p) => ({ ...p, title: `${pr.root} · ${p.label}` }))),
 ];
 
-function showRefreshPlan(plan) {
-  for (const p of plan.machine.filter((x) => x.run)) ui.item('add', p.label, p.hint);
+function showRefreshPlan(plan, all) {
+  for (const p of plan.machine.filter(due(all))) ui.item('add', p.label, p.hint);
   const idle = [];
+  const upToDate = [];
   for (const pr of plan.projects.filter((x) => !x.missing)) {
-    const parts = pr.parts.filter((p) => p.run);
+    const parts = pr.parts.filter(due(all));
     if (parts.length) ui.item('add', pr.root, parts.map((p) => p.label).join(', '));
     else if (!pr.parts.length) idle.push(pr.root);
+    else if (pr.parts.some((p) => p.run)) upToDate.push(pr.root);
   }
   for (const p of blockedParts(plan)) ui.item('warn', `${p.title}: dokunulmaz`, p.blocked);
+  if (upToDate.length) {
+    ui.item('ok', `${upToDate.length} projede kurallar ve adaptörler güncel`);
+    for (const root of upToDate) ui.detail(root);
+  }
   if (idle.length) {
     ui.item('skip', `${idle.length} projede tazelenecek bir şey yok`, 'kural ya da adaptör kurulmamış');
     for (const root of idle) ui.detail(root);
@@ -336,7 +365,7 @@ function showRefreshPlan(plan) {
     ui.item('skip', `Klasörü olmayan ${missing.length} proje atlanır`);
     for (const p of missing) ui.detail(p.root);
   }
-  if (!runnable(plan).length) ui.item('skip', 'Tazelenecek bir şey yok');
+  if (!runnable(plan, all).length) ui.item('skip', 'Tazelenecek bir şey yok');
 }
 
 function stop(lines) {
@@ -415,7 +444,9 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
   }
   const targetScript = path.join(target.root, 'scripts', 'legacies.mjs');
   const plan = refreshPlan({ pluginRoot: target.root, scriptPath: targetScript });
-  showRefreshPlan(plan);
+  // With commits to pull, the refresh is judged again by the pulled code; here every part counts.
+  const all = Boolean(pulling?.behind);
+  showRefreshPlan(plan, all);
   ui.section('Dokunulmayacaklar');
   ui.item('keep', `Proje hafızaları (${MEMORY_DIRNAME}/)`);
   ui.item('keep', "Plugin'lerin ve paketlerin açık/kapalı durumu, Claude Code ayarları (claude komutu çalıştırılmaz)");
@@ -425,6 +456,11 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
 
   if (dryRun) {
     ui.box('Deneme modu', ['--dry-run: plan gösterildi, hiçbir şey değiştirilmedi.', ...(pulling ? ['Uzak depodan yalnız bilgi alındı (git fetch).'] : [])]);
+    return undefined;
+  }
+  // Nothing to pull and nothing that differs: there is no change to ask about.
+  if (!all && !runnable(plan).length) {
+    ui.box('Her şey güncel', [pulling ? `Kopya ${pulling.upstream} ile aynı; projelere kopyalananlar da güncel.` : 'Projelere kopyalananlar güncel.', 'Hiçbir şey değiştirilmedi.']);
     return undefined;
   }
   // Without a keyboard nothing changes unless --yes says so: the plan alone is no consent.

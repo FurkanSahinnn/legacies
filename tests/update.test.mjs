@@ -236,6 +236,19 @@ test('update refuses a dirty tree, a detached HEAD, a branch without upstream an
   assert.equal(git(p.loaded, 'stash', 'list'), '', 'nothing is stashed');
 });
 
+test('update with nothing to pull and nothing that differs says so and asks nothing', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  const before = fs.statSync(path.join(root, CORE_RULE)).mtimeMs;
+  const r = s.update([]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Her şey güncel/);
+  assert.match(r.stdout, /1 projede kurallar ve adaptörler güncel/);
+  assert.doesNotMatch(r.stdout, /Güncelleme başlasın mı/);
+  assert.equal(fs.statSync(path.join(root, CORE_RULE)).mtimeMs, before, 'the rule file is not rewritten');
+});
+
 test('update refreshes only what each project has, and leaves committed rules and hooks of another copy alone', () => {
   const p = published();
   const s = sandbox(p.loaded);
@@ -267,7 +280,9 @@ test('update refreshes only what each project has, and leaves committed rules an
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(read(rulesOnly, CORE_RULE), /NEW RULE FROM UPSTREAM/);
   assert.ok(JSON.parse(fs.readFileSync(hooksFile, 'utf8')).hooks.SessionEnd, 'the stale Codex hooks are refreshed');
-  assert.match(r.stdout, new RegExp(`✔ \\d/3 ${withOpenCode.replace(/\\/g, '\\\\')} · OpenCode adaptörü · tazelendi`));
+  // The OpenCode loader already matches what the pulled copy would write, so it is not a step.
+  assert.match(r.stdout, /✔ 2\/2 /);
+  assert.doesNotMatch(r.stdout, /OpenCode adaptörü · tazelendi/);
   assert.ok(!fs.existsSync(path.join(withOpenCode, '.codex')) && !fs.existsSync(path.join(withOpenCode, '.claude')), 'only its adapter');
   assert.ok(!fs.existsSync(path.join(rulesOnly, '.codex')), 'no Codex hooks where there were none');
   assert.ok(!fs.existsSync(path.join(rulesOnly, '.opencode')), 'no OpenCode adapter where there was none');
