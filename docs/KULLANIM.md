@@ -1,6 +1,6 @@
 # legacies kullanım rehberi
 
-Bu rehber legacies'i günlük işte nasıl kullanacağını anlatır. Tüm seçenekler ve teknik ayrıntılar [README](../README.md) dosyasında.
+Bu rehber legacies'i günlük işte nasıl kullanacağını anlatır. Tüm seçenekler ve teknik ayrıntılar [README](../README.tr.md) dosyasında.
 
 legacies dört iş yapar:
 - **Hafıza:** Her projenin kararlarını, tuzaklarını ve nerede kaldığını o projenin `.legacies/` klasöründe tutar. Her oturum bu bilgiyle başlar.

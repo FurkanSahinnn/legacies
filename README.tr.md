@@ -1,5 +1,7 @@
 # legacies
 
+[English](README.md) · **Türkçe**
+
 legacies, Claude Code, Codex CLI ve OpenCode için projeye özel ve yalnızca bu bilgisayarda duran bir hafıza ve iş akışı plugin'i. Üç sorunu çözüyor:
 
 - Her yeni oturumda "önce projeyi incele" adımını tekrarlamak.
@@ -406,7 +408,7 @@ Effort, modelin cevap vermeden önce ne kadar düşündüğüdür (low, medium, 
   legacies multiagent status                             # durum
   ```
 
-  Model değerleri `inherit` (senin modelin), `opus`, `sonnet`, `haiku`. Claude'a "çoklu ajanı maliyet moduna al" demek de yeter.
+  Model değerleri `inherit` (senin modelin), `fable`, `opus`, `sonnet`, `haiku`. Claude'a "çoklu ajanı maliyet moduna al" demek de yeter.
 - **Bilgisayar varsayılanı:** Komutun başına `default` eklersen (`legacies multiagent default on maliyet`) bu bilgisayardaki tüm projelerin varsayılanını değiştirirsin. Kendi ayarı olan proje kendi ayarını kullanır. Kurulum programı plugin klasöründe çalışınca seçim varsayılana yazılır. Ayarlar `~/.claude/legacies-multiagent.json` dosyasında, yalnız bu bilgisayarda durur.
 - **Ajan takımları:** Claude Code'un deneysel "agent teams" özelliğini legacies açmaz; bu Claude Code'un kendi ayarıdır (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`). Açıksa aynı kurallar takım arkadaşlarını başlatırken de geçerlidir.
 
