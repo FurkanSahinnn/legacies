@@ -126,6 +126,9 @@ function project(s, pluginRoot) {
   return root;
 }
 
+// Wrapping cuts a long path anywhere, so text that holds one is compared without its spaces.
+const holds = (text, part) => text.replace(/\s/g, '').includes(part.replace(/\s/g, ''));
+
 // The summary box wraps long lines; this reads its text as one paragraph.
 const boxed = (stdout) =>
   stdout
@@ -295,10 +298,10 @@ test('update refreshes only what each project has, and leaves committed rules an
   for (const root of [rulesOnly, memoryOnly, withCodex, committed]) assert.equal(git(root, 'status', '--porcelain'), '', root);
   assert.ok(r.stdout.includes(`${otherCopy} · Codex hook'ları: dokunulmaz · başka bir kopyayı çalıştırıyor: ${elsewhere}`), r.stdout);
   const summary = boxed(r.stdout);
-  assert.ok(summary.includes(`Elle bakılacaklar (legacies bunlara dokunmadı): - ${committed} · kodlama kuralları: git'te takip ediliyor: .claude/rules/legacies-common`), summary);
-  assert.ok(summary.includes(`- ${otherCopy} · Codex hook'ları: başka bir kopyayı çalıştırıyor:`), summary);
+  assert.ok(holds(summary, `Elle bakılacaklar (legacies bunlara dokunmadı): - ${committed} · kodlama kuralları: git'te takip ediliyor: .claude/rules/legacies-common`), summary);
+  assert.ok(holds(summary, `- ${otherCopy} · Codex hook'ları: başka bir kopyayı çalıştırıyor:`), summary);
   assert.match(summary, /codex install/);
-  assert.ok(summary.includes(`Klasörü olmayan 1 proje atlandı: ${gone}`), summary);
+  assert.ok(holds(summary, `Klasörü olmayan 1 proje atlandı: ${gone}`), summary);
   assert.deepEqual(s.claudeCalls(), []);
 });
 
@@ -317,7 +320,7 @@ test('one project failing does not stop the others, and the summary says which f
   assert.match(read(healthy, CORE_RULE), /NEW RULE FROM UPSTREAM/);
   const summary = boxed(r.stdout);
   assert.match(summary, /Güncelleme kısmen tamamlandı|1\/2 adım tamamlandı/);
-  assert.ok(summary.includes(`Başarısız (diğerleri yine de yapıldı): - ${broken} · kodlama kuralları:`), summary);
+  assert.ok(holds(summary, `Başarısız (diğerleri yine de yapıldı): - ${broken} · kodlama kuralları:`), summary);
   assert.match(summary, /\/reload-plugins/);
 });
 
@@ -332,7 +335,7 @@ test('a pulled copy older than legacies update leaves the projects to legacies s
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(p.head(), p.head(p.publisher));
   const summary = boxed(r.stdout);
-  assert.ok(summary.includes(`legacies setup çalıştır: - ${root}`), summary);
+  assert.ok(holds(summary, `legacies setup çalıştır: - ${root}`), summary);
   assert.match(summary, /\/reload-plugins/);
   assert.doesNotMatch(read(root, CORE_RULE), /NEW RULE FROM UPSTREAM/);
 });

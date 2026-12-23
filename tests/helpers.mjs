@@ -20,7 +20,8 @@ process.on('exit', () => {
 });
 
 export function tempDir(prefix = 'legacies-test-') {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  // The real path: a child process reports its folder that way where the temp folder is behind a link (macOS).
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   created.push(dir);
   return dir;
 }

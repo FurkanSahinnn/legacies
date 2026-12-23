@@ -583,6 +583,8 @@ npm run codex:build           # generates the Codex compatibility manifests for 
                               # separate marketplace
 ```
 
+GitHub Actions runs `npm test` on Windows, macOS and Linux (Node 24, and on Linux also 18, 22 and 26) and `claude plugin validate --strict .` for every pull request and every push to `main`: `.github/workflows/ci.yml`.
+
 The reasoning behind the design and the phase plan: `../ANALIZ-VE-PLAN.md` (in the development folder only, not in the repository).
 
 ### Before publishing

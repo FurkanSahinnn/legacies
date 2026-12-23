@@ -579,6 +579,8 @@ npm run packs:build           # packs/ klasörünü catalog/registry.json, catal
 npm run codex:build           # 210 skill için Codex uyumluluk manifestlerini ve ayrı marketplace'i üretir
 ```
 
+GitHub Actions her pull request'te ve `main`'e her push'ta Windows, macOS ve Linux'ta `npm test` (Node 24; Linux'ta ayrıca 18, 22 ve 26) ile `claude plugin validate --strict .` çalıştırır: `.github/workflows/ci.yml`.
+
 Tasarımın gerekçeleri ve aşama planı: `../ANALIZ-VE-PLAN.md` (yalnızca geliştirme klasöründe, repoda yok).
 
 ### Yayınlamadan önce

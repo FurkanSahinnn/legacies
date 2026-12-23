@@ -6,10 +6,25 @@ export function claudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 }
 
+// A path as it is written, made comparable: absolute, without a trailing slash, in one case on Windows.
+export function writtenPathKey(p) {
+  const full = path.resolve(p).replace(/[\\/]+$/, '');
+  return process.platform === 'win32' ? full.toLowerCase() : full;
+}
+
+// One key per folder, however it is reached: links (macOS keeps its temp folder behind one) and Windows
+// short names such as RUNNER~1 are resolved. A path that no longer exists keeps its written form.
+export function pathKey(p) {
+  try {
+    return writtenPathKey(fs.realpathSync.native(path.resolve(p)));
+  } catch {
+    return writtenPathKey(p);
+  }
+}
+
 export function samePath(a, b) {
   if (!a || !b) return false;
-  const norm = (p) => path.resolve(p).replace(/[\\/]+$/, '');
-  return process.platform === 'win32' ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
+  return writtenPathKey(a) === writtenPathKey(b) || pathKey(a) === pathKey(b);
 }
 
 export function exists(file) {

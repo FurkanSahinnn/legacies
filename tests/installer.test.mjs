@@ -67,7 +67,8 @@ test('install ends by pointing to the usage guide', () => {
   const s = sandbox();
   const r = installLocal(s, gitRepo());
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /Kullanım rehberi:[\s\S]*docs[\\/]KULLANIM\.md/);
+  // The summary box wraps a long path anywhere.
+  assert.match(r.stdout.replace(/[│|\s]+/g, ''), /Kullanımrehberi:.*docs[\\/]KULLANIM\.md/);
   assert.ok(fs.existsSync(path.join(ROOT, 'docs', 'KULLANIM.md')));
 });
 
@@ -417,7 +418,7 @@ test('a missing Claude Code CLI stops the install before anything changes', () =
   assert.equal(r.status, 1);
   assert.match(r.stdout, /Claude Code CLI/);
   assert.match(r.stdout, /claude\.ai\/install/);
-  assert.match(r.stdout, /@opencode\/cli/);
+  assert.match(r.stdout, /OpenCode: \S.*(?:@opencode\/cli|opencode\.ai\/v2\/install)/);
   assert.deepEqual(fs.readdirSync(s.config), []);
 });
 
