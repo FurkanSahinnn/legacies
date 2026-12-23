@@ -452,7 +452,7 @@ Bu korumalar `.legacies/` olsun ya da olmasın her projede çalışır ve ECC'ni
 
 Hepsini birden kapatmak için: `LEGACIES_GUARDS=off`.
 
-Sır taraması ve ayar koruması ajanın dosya düzenlemelerine bakar; terminalden yazılan dosya (`cat > dosya`, `sed -i`) denetlenmez. OpenCode ve Codex aynı korumaları adaptörleriyle alır. Codex hook'ları soru soramaz; bu yüzden orada lint ya da format ayarındaki bir değişiklik durdurulmaz, modele yalnızca gerekçe iletilir.
+Sır taraması ve ayar koruması ajanın dosya düzenlemelerine bakar; terminalden yazılan dosya (`cat > dosya`, `sed -i`) denetlenmez. OpenCode ve Codex aynı korumaları adaptörleriyle alır. Windows'ta OpenCode komutları, `SHELL` değişkeni başka bir kabuk göstermiyorsa PowerShell olarak okunur. Codex hook'ları soru soramaz; bu yüzden orada lint ya da format ayarındaki bir değişiklik durdurulmaz, modele yalnızca gerekçe iletilir.
 
 ## Kodlama kuralları
 

@@ -257,3 +257,41 @@ test('OpenCode idle hook requests one handoff after an edit window', async () =>
   assert.equal(registered.synthetic.length, 1);
   assert.match(registered.synthetic[0].text, /devir kartı/);
 });
+
+// The permission requests as OpenCode's own tools send them: one resource per command of a shell line, and a
+// unified diff per file for an edit.
+test('OpenCode permission hook reads the commands of a shell line one by one', async () => {
+  const root = gitRepo();
+  const effect = async (resources, powershell) => {
+    const { ctx, registered } = fakeContext(root);
+    await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime'), powershell }).setup(ctx);
+    const event = { sessionID: 'open-guard', action: 'shell', resources, effect: 'allow' };
+    await registered.permission.evaluate(event);
+    return event.effect;
+  };
+  assert.equal(await effect(['git commit -m "x"', 'git log -n 1 --oneline'], false), 'allow');
+  assert.equal(await effect(['git commit -m "x"', 'tail -n 5'], false), 'allow');
+  assert.equal(await effect(['git add -A', 'git commit --no-verify -m "x"'], false), 'deny');
+  assert.equal(await effect(["git commit -m @'\nit's -n here\n'@"], true), 'allow');
+  assert.equal(await effect(["git commit -m @'\nit's\n'@ --no-verify"], true), 'deny');
+});
+
+test('OpenCode permission hook reads the diff of an edit', async () => {
+  const root = gitRepo();
+  write(root, 'pyproject.toml', '[project]\nversion = "1.0"\n\n[tool.ruff]\nselect = ["E", "F"]\n');
+  write(root, 'eslint.config.js', 'export default []\n');
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const effect = async (file, lines, resources = [file]) => {
+    const patch = [`Index: ${file}`, '='.repeat(67), `--- ${file}`, `+++ ${file}`, '@@ -1,5 +1,5 @@', ...lines, ''].join('\n');
+    const event = { sessionID: 'open-guard', action: 'edit', resources, metadata: { files: [{ file, patch, status: 'modified' }] }, effect: 'allow' };
+    await registered.permission.evaluate(event);
+    return event.effect;
+  };
+  const project = [' [project]', '-version = "1.0"', '+version = "1.1"', ' ', ' [tool.ruff]', ' select = ["E", "F"]'];
+  const ruff = [' [project]', ' version = "1.0"', ' ', ' [tool.ruff]', '-select = ["E", "F"]', '+select = []'];
+  assert.equal(await effect('pyproject.toml', project), 'allow');
+  assert.equal(await effect('pyproject.toml', ruff), 'ask');
+  assert.equal(await effect('src/key.ts', [`+export const k = '${'sk-proj-' + 'a'.repeat(40)}'`]), 'deny');
+  assert.equal(await effect('old/eslint.txt', ['-export default []', '+x'], ['eslint.config.js', 'old/eslint.txt']), 'ask', 'a moved config is gone');
+});

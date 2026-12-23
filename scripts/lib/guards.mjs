@@ -79,17 +79,21 @@ const turnsHuskyOff = (word) => /^HUSKY=0$/.test(word) || /^HUSKY_SKIP_HOOKS=(1|
 function turnsHuskyOffForLater(words) {
   const variable = /^\$env:(\w+)$/i.exec(words[0]);
   if (variable) return words[1] === '=' && turnsHuskyOff(`${variable[1].toUpperCase()}=${words[2]}`);
-  const exported = /^(export|set)$/i.test(words[0]) || words.every((w) => /^\w+=/.test(w));
+  const exported = /^(export|set|declare)$/i.test(words[0]) || words.every((w) => /^\w+=/.test(w));
   return exported && words.some(turnsHuskyOff);
 }
 
-// The script a shell is given on its command line, as in bash -lc "..." or cmd /c ...
-function inlineScript(shell, args) {
+// The script a shell is given on its command line, as in bash -lc "..." or cmd /c ..., or on standard input.
+function inlineScript(shell, args, stdin = '') {
   const posix = POSIX_SHELLS.has(shell);
   const flag = posix ? /^-[a-z]*c$/ : POWERSHELLS.has(shell) ? /^-(c|command)$/i : /^\/{1,2}[ck]$/i;
   const at = args.findIndex((a) => flag.test(a));
-  if (at === -1) return '';
-  return posix ? args[at + 1] || '' : args.slice(at + 1).join(' ');
+  if (at === -1) return args.every((a) => a.startsWith('-')) ? stdin : '';
+  if (posix) return args[at + 1] || '';
+  // One argument is the script itself; several are its words, whose quotes the scanner has removed.
+  const words = args.slice(at + 1);
+  const quote = (word) => `'${word.replaceAll("'", POWERSHELLS.has(shell) ? "''" : "'\\''")}'`;
+  return words.length === 1 ? words[0] : words.map((word) => (/\s/.test(word) ? quote(word) : word)).join(' ');
 }
 
 function checkScript(text, { powershell, huskyOff = false, depth = 0 }) {
@@ -98,6 +102,7 @@ function checkScript(text, { powershell, huskyOff = false, depth = 0 }) {
     if (TEXT_COMMANDS.has(programName(words[0]))) continue;
     off ||= turnsHuskyOffForLater(words);
     const at = words.findIndex((w) => {
+      if (/^\w+=/.test(w)) return false; // SHELL=/bin/bash is a setting, not a program
       const name = programName(w);
       return name === 'git' || name === 'cmd' || POSIX_SHELLS.has(name) || POWERSHELLS.has(name);
     });
@@ -107,7 +112,7 @@ function checkScript(text, { powershell, huskyOff = false, depth = 0 }) {
     const offHere = off || words.slice(0, at).some(turnsHuskyOff);
     let reason = null;
     if (name === 'git') reason = checkGit(args, offHere);
-    else if (depth < MAX_SCRIPT_DEPTH) reason = checkScript(inlineScript(name, args), { powershell: POWERSHELLS.has(name), huskyOff: offHere, depth: depth + 1 });
+    else if (depth < MAX_SCRIPT_DEPTH) reason = checkScript(inlineScript(name, args, words.stdin), { powershell: POWERSHELLS.has(name), huskyOff: offHere, depth: depth + 1 });
     if (reason) return reason;
   }
   return null;
@@ -130,7 +135,9 @@ const CHECK_SECTIONS = {
 
 const baseName = (file) => path.basename(String(file)).toLowerCase();
 
-const PEM_BODY = String.raw`(?:\\[nr]|[\s"'+,]){0,20}(?:[\w-]+: [^\n]*\n\s*){0,4}[A-Za-z0-9+/]{16}`;
+// The first line of a key's body, soon after the header. Quotes, escapes, indents and comment marks may come
+// between; a digit and a capital tell it from a long path or name.
+const PEM_BODY = String.raw`(?:(?!-----)[\s\S]){0,200}?(?=[A-Za-z+/]{0,31}\d)(?=[a-z\d+/]{0,31}[A-Z])[A-Za-z\d+/]{32}`;
 const SECRET_PATTERNS = [
   ['AWS erişim anahtarı', /\b(AKIA|ASIA)[0-9A-Z]{16}\b/g],
   ['GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b/g],
@@ -144,10 +151,11 @@ const SECRET_PATTERNS = [
 ];
 const PLACEHOLDER_KEY = /(?:^|[-_])(?:your|example|placeholder|dummy|sample)(?:[-_]|$)|x{6}/i;
 
-const DSN = /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)(?:\+\w+)?:\/\/[^:\s/@]*:([^@\s/]+|\{\{[^}\n]*\}\})@([^/\s:]+)/gi;
-const LOCAL_HOSTS = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|db|postgres|redis)$/i;
-// Well-known defaults, and the ways a template leaves the password open: ${X} $X {x} {{ x }} <x> [x] %s %(x)s
-const PLACEHOLDER_PASSWORD = /^(?:password|passwd|pass|secret|changeme|example|postgres|mysql|root|guest|admin|user|x{3,}|\*+|\.{3,}|\$[A-Za-z_]\w*|\{.*\}|<.*>|\[.*\]|%\w|%\w+%|%\(\w+\)s)$|\$\{|\$\(/i;
+const DSN = /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)(?:\+\w+)?:\/\/[^:\s/@]*:([^@\s/"'`]+|\{\{[^}\n]{0,80}\}\})@(\[[\da-f:]+\]|[^/\s:?"'`),;]*)/gi;
+const LOCAL_HOSTS = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|db|postgres|mysql|mongo|redis|rabbitmq)$/i;
+// Well-known defaults, and the ways a template leaves the password open:
+// ${X} $X $$X $x->y $x[y] $env:X #{x} {x} {{ x }} <x> [x] %s %(x)s
+const PLACEHOLDER_PASSWORD = /^(?:_*(?:(?:your|my|db)[-_]?)?pass(?:word|wd)?_*|redacted|secret|changeme|example|postgres|mysql|root|guest|admin|user|x{3,}|\*+|\.{3,}|\$\$?\w+(?:->\w+|\[[^\]]*\])?|\{.*\}|<.*>|\[.*\]|%\w|%\w+%|%\(\w+\)s)$|\$\{|\$\(|\$env:|#\{/i;
 // The look-behind gives each run of characters one possible start, so a long text is read once.
 const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{8,}/g;
 
@@ -191,10 +199,11 @@ function fileChanges(toolName, input) {
   if (!file) return [];
   if (toolName === 'Write') return [{ action: 'write', file, content: input.content, edits: [] }];
   if (toolName === 'NotebookEdit') return [{ action: 'update', file, edits: [{ old_string: '', new_string: input.new_source }] }];
-  return [{ action: 'update', file, edits: toolName === 'MultiEdit' ? (input.edits || []).filter(Boolean) : [input] }];
+  return [{ action: 'update', file, edits: toolName === 'MultiEdit' ? [input.edits].flat().filter(Boolean) : [input] }];
 }
 
-const unixLines = (text) => String(text ?? '').replace(/\r\n/g, '\n');
+// Indents and line endings say nothing about a setting, and a diff may have dropped them.
+const trimmedLines = (text) => String(text ?? '').split('\n').map((line) => line.trim()).join('\n');
 
 // The settings of each tool in the file, as text: { ruff: '[tool.ruff]\nline-length = 88' }
 function checkSettings(text, section) {
@@ -202,7 +211,7 @@ function checkSettings(text, section) {
   let tool = null;
   for (const line of text.split('\n')) {
     if (/^\s*\[{1,2}\s*[A-Za-z]/.test(line)) tool = section.exec(line)?.[1] ?? null;
-    if (tool && line.trim()) settings[tool] = `${settings[tool] ?? ''}${line.trim()}\n`;
+    if (tool && line && !line.startsWith('#')) settings[tool] = `${settings[tool] ?? ''}${line}\n`;
   }
   return settings;
 }
@@ -212,13 +221,18 @@ function changesCheckConfig({ action, file, content, edits }, cwd) {
   const full = path.resolve(cwd || '.', file);
   const section = CHECK_SECTIONS[baseName(file)];
   if (!section) return CHECK_CONFIG.test(baseName(file)) && exists(full);
-  const before = unixLines(readText(full, ''));
+  const before = trimmedLines(readText(full, ''));
   const old = checkSettings(before, section);
   let after = action === 'delete' ? '' : before;
-  if ((action === 'write' || action === 'add') && content !== undefined) after = unixLines(content);
+  if ((action === 'write' || action === 'add') && content !== undefined) after = trimmedLines(content);
   for (const e of edits) {
-    const [from, to] = [unixLines(e.old_string), unixLines(e.new_string)];
-    if (from) after = e.replace_all ? after.replaceAll(from, () => to) : after.replace(from, () => to);
+    const [from, to] = [trimmedLines(e.old_string), trimmedLines(e.new_string)];
+    const anchor = e.anchor ? after.indexOf(e.anchor) : -1;
+    const at = after.indexOf(from, Math.max(0, anchor));
+    if (!from && anchor !== -1) after = after.replace(e.anchor, (line) => `${line}\n${to}`);
+    else if (!from) after += `\n${to}`;
+    else if (e.replace_all) after = after.replaceAll(from, () => to);
+    else if (at !== -1) after = after.slice(0, at) + to + after.slice(at + from.length);
   }
   const updated = checkSettings(after, section);
   return Object.keys(old).some((tool) => updated[tool] !== old[tool]);

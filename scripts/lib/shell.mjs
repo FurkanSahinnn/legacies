@@ -1,9 +1,11 @@
 // Splits a shell script into its commands, each a list of words, so a guard can read a command's own
 // flags. It follows quotes, heredocs, substitutions and line continuations of POSIX shells and, with
 // `powershell`, of PowerShell. It expands nothing: `$(...)` becomes a placeholder word, and the commands
-// inside it are listed on their own.
+// inside it are listed on their own. A heredoc's text is on its command's `stdin`: a shell runs it.
 
 const PLACEHOLDER = '$()';
+const ARITHMETIC = /\(\((?:[^()\n]|\([^()\n]*\))*\)\)/y;
+const EXPANSION = /\$\{(?:[^{}\\\n]|\\.|\{[^{}\n]*\})*\}/y;
 const HEREDOC = /<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([^\s;|&<>()'"]+))/y;
 
 export function shellCommands(text, { powershell = false } = {}) {
@@ -18,13 +20,18 @@ export function shellCommands(text, { powershell = false } = {}) {
   };
 
   const skipHeredocBodies = () => {
-    for (const { word, tabs } of heredocs.splice(0)) {
+    for (const { word, tabs, words } of heredocs.splice(0)) {
+      const start = i;
+      let bodyEnd = text.length;
       while (i < text.length) {
         const end = text.indexOf('\n', i);
         const line = text.slice(i, end === -1 ? text.length : end).replace(/\r$/, '');
+        const last = (tabs ? line.replace(/^\t+/, '') : line) === word;
+        if (last) bodyEnd = i;
         i = end === -1 ? text.length : end + 1;
-        if ((tabs ? line.replace(/^\t+/, '') : line) === word) break;
+        if (last) break;
       }
+      words.stdin = text.slice(start, bodyEnd);
     }
   };
 
@@ -100,11 +107,26 @@ export function shellCommands(text, { powershell = false } = {}) {
           i += 2;
         } else if (ch === '$' && next === '(') substitution('$(', ')');
         else if (ch === '`' && !powershell) substitution('`', '`');
-        else {
+        else if (ch !== '$' || next !== '{' || !expansion()) {
           add(ch);
           i += 1;
         }
       }
+    };
+    // At ${...} in POSIX shells: quotes, spaces and # in there belong to the expansion.
+    const expansion = () => {
+      EXPANSION.lastIndex = i;
+      const m = powershell ? null : EXPANSION.exec(text);
+      if (m) {
+        add(PLACEHOLDER);
+        i += m[0].length;
+      }
+      return m;
+    };
+    // `((` with its own `))` computes: a `<<` in there is a shift, not a heredoc.
+    const isArithmetic = () => {
+      ARITHMETIC.lastIndex = i;
+      return ARITHMETIC.test(text);
     };
     const redirect = () => {
       if (/^[\d*]$/.test(word ?? '')) word = null;
@@ -140,7 +162,7 @@ export function shellCommands(text, { powershell = false } = {}) {
       else if (ch === '#' && word === null) {
         const end = text.indexOf('\n', i);
         i = end === -1 ? text.length : end;
-      } else if (powershell && word === null && /^@['"][ \t]*\r?\n/.test(text.slice(i, i + 40))) {
+      } else if (powershell && /^@['"][ \t]*\r?\n/.test(text.slice(i, i + 40))) {
         const start = i;
         skipPast(`\n${text[i + 1]}@`, i + 2);
         add(text.slice(start, i));
@@ -149,7 +171,9 @@ export function shellCommands(text, { powershell = false } = {}) {
       else if (ch === '$' && next === "'" && !powershell) ansiQuoted();
       else if (ch === '$' && next === '(') substitution('$(', ')');
       else if (ch === '`') substitution('`', '`');
+      else if (ch === '$' && next === '{' && expansion()) continue;
       else if (ch === '(' && powershell) substitution('(', ')');
+      else if (next === '(' && ch === '(' && isArithmetic()) i = ARITHMETIC.lastIndex;
       else if (ch === '(') {
         endCommand();
         i += 1;
@@ -158,7 +182,7 @@ export function shellCommands(text, { powershell = false } = {}) {
         endWord();
         HEREDOC.lastIndex = i;
         const m = HEREDOC.exec(text);
-        if (m) heredocs.push({ word: m[2] ?? m[3] ?? m[4], tabs: m[1] === '-' });
+        if (m) heredocs.push({ word: m[2] ?? m[3] ?? m[4], tabs: m[1] === '-', words });
         i += m ? m[0].length : 2;
       } else if (ch === '<' || ch === '>') redirect();
       else if (ch === '&' && next === '>') i += 1;
@@ -167,7 +191,7 @@ export function shellCommands(text, { powershell = false } = {}) {
         i += 1;
       } else if (powershell && ch === '{') {
         // `HEAD@{1}`, `@{ key = 1 }` and `${name}` keep their braces; any other brace opens a script block.
-        if (/[@$]$/.test(word ?? '')) {
+        if (word !== null && '@$'.includes(text[i - 1])) {
           braces += 1;
           add(ch);
         } else endCommand();
@@ -178,7 +202,7 @@ export function shellCommands(text, { powershell = false } = {}) {
           add(ch);
         } else endCommand();
         i += 1;
-      } else if (powershell && ch === '=' && /^\$[\w:]+$/.test(word ?? '')) {
+      } else if (powershell && ch === '=' && word?.length < 100 && /^\$[\w:]+$/.test(word)) {
         endWord();
         words.push('=');
         i += 1;

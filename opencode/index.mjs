@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFrontmatter } from '../scripts/lib/frontmatter.mjs';
 import { HANDLERS } from '../scripts/lib/hooks.mjs';
-import { patchedFiles } from '../scripts/lib/patch.mjs';
+import { diffEdits, patchedFiles } from '../scripts/lib/patch.mjs';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -37,7 +37,7 @@ function additionalContext(result) {
   return result?.hookSpecificOutput?.additionalContext || '';
 }
 
-function toolName(name) {
+function sharedToolName(name) {
   const names = {
     write: 'Write',
     edit: 'Edit',
@@ -72,19 +72,29 @@ function guardDecision(result) {
   return { effect: output.permissionDecision, message: output.permissionDecisionReason };
 }
 
+// OpenCode has one `shell` tool. On Windows it runs PowerShell unless SHELL names another shell; a shell set
+// only in OpenCode's own config is not visible here.
+const runsPowerShell = () => process.platform === 'win32' && !/(?:^|[\\/])\w*sh(?:\.exe)?$/i.test((process.env.SHELL || '').replace(/(?:pwsh|powershell)(?:\.exe)?$/i, ''));
+
 // The tool calls a permission request stands for: one per file, or one shell command.
-function permissionCalls(event) {
+function permissionCalls(event, toolName) {
   const action = String(event.action || '').toLowerCase();
   const resources = Array.isArray(event.resources) ? event.resources : [];
   const metadataInput = event.metadata?.input && typeof event.metadata.input === 'object' ? event.metadata.input : {};
   if (action === 'bash' || action === 'shell' || action === 'powershell') {
-    return [{ name: toolName(action), input: { ...metadataInput, command: metadataInput.command || resources.join(' ') } }];
+    return [{ name: toolName(action), input: { ...metadataInput, command: metadataInput.command || resources.join('\n') } }]; // one resource per command
   }
   if (['write', 'edit', 'patch', 'apply_patch'].includes(action)) {
     if (patchedFiles(metadataInput).length) return [{ name: 'apply_patch', input: metadataInput }];
+    const diffs = (Array.isArray(event.metadata?.files) ? event.metadata.files : []).filter((f) => f?.file && f.patch);
     const own = metadataInput.filePath || metadataInput.path;
     const name = action === 'write' ? 'Write' : 'Edit';
-    return [...new Set(own ? [own, ...resources] : resources)].map((filePath) => ({ name, input: toolInput({ ...metadataInput, filePath }) }));
+    const paths = new Set(own ? [own, ...resources] : resources);
+    for (const { file } of diffs) paths.delete(file);
+    return [
+      ...diffs.map(({ file, patch }) => ({ name: 'MultiEdit', input: { file_path: file, edits: diffEdits(patch) } })),
+      ...[...paths].map((filePath) => ({ name, input: toolInput({ ...metadataInput, filePath }) })),
+    ];
   }
   return [];
 }
@@ -95,7 +105,8 @@ function disposeAll(registrations) {
   };
 }
 
-export function createOpenCodePlugin({ pluginRoot = DEFAULT_ROOT, dataDir = defaultDataDir(), handlers = HANDLERS } = {}) {
+export function createOpenCodePlugin({ pluginRoot = DEFAULT_ROOT, dataDir = defaultDataDir(), handlers = HANDLERS, powershell = runsPowerShell() } = {}) {
+  const toolName = (name) => (powershell && String(name).toLowerCase() === 'shell' ? 'PowerShell' : sharedToolName(name));
   return {
     id: 'legacies',
     async setup(ctx) {
@@ -137,7 +148,7 @@ export function createOpenCodePlugin({ pluginRoot = DEFAULT_ROOT, dataDir = defa
 
       registrations.push(await ctx.permission.hook('evaluate', (event) => {
         if (event.effect === 'deny') return;
-        const verdicts = permissionCalls(event)
+        const verdicts = permissionCalls(event, toolName)
           .map((call) => guardDecision(run('pre-tool-use', { session_id: event.sessionID, tool_name: call.name, tool_input: call.input })))
           .filter(Boolean);
         const verdict = verdicts.find((v) => v.effect === 'deny') || verdicts[0];

@@ -454,7 +454,7 @@ These guards run in every project, with or without `.legacies/`, and take the pl
 
 To turn them all off at once: `LEGACIES_GUARDS=off`.
 
-The secret scan and the config guard look at the agent's file edits; a file written from the shell (`cat > file`, `sed -i`) is not checked. OpenCode and Codex get the same guards through their adapters. Codex hooks cannot ask, so there a change to a lint or format config is not stopped; the model is only given the reason.
+The secret scan and the config guard look at the agent's file edits; a file written from the shell (`cat > file`, `sed -i`) is not checked. OpenCode and Codex get the same guards through their adapters. On Windows, OpenCode's commands are read as PowerShell unless the `SHELL` variable names another shell. Codex hooks cannot ask, so there a change to a lint or format config is not stopped; the model is only given the reason.
 
 ## Coding rules
 

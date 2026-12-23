@@ -248,6 +248,7 @@ test('file guard asks about pyproject.toml only when a linter section changes', 
   assert.equal(edit('addopts = "-q"', 'addopts = "-q -x"'), null);
   assert.equal(edit('select = ["E", "F"]', 'select = ["E"]'), 'ask');
   assert.equal(edit('[tool.ruff.lint]\nselect = ["E", "F"]\n\n', ''), 'ask');
+  assert.equal(edit('\n\n[tool.pytest', '\n\n# how tests run\n[tool.pytest'), null, 'a comment is not a setting');
   assert.equal(edit('[project]', '[tool.mypy]\nstrict = true\n\n[project]'), null, 'adding a check is fine');
   assert.equal(checkFileWrite('Write', { file_path, content: text.replace('1.0', '2.0') }, root), null);
   assert.equal(checkFileWrite('Write', { file_path, content: '[project]\nname = "app"\n' }, root).decision, 'ask');
@@ -284,4 +285,85 @@ test('pre-tool-use hook emits a permission decision in any project and can be tu
   assert.equal(hook(plain, 'pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'git status' } }).json, null);
   const off = hook(plain, 'pre-tool-use', { tool_name: 'Bash', tool_input: { command: 'git commit --no-verify' } }, { env: { LEGACIES_GUARDS: 'off' } });
   assert.equal(off.json, null);
+});
+
+test('shell guard reads a script given on standard input, arithmetic and variables named after a shell', () => {
+  const blocked = [
+    "bash <<'EOF'\ngit commit --no-verify -m x\nEOF",
+    'bash -s <<EOF\ncd app\ngit commit -nm x\nEOF',
+    '(( x = 1 << 2 ))\ngit commit --no-verify -m x',
+    'SHELL=/bin/bash git commit --no-verify -m x',
+    'cmd /c git commit --no-verify -m "a b"',
+    'echo ${name%% #*}; git push --no-verify',
+    'declare -x HUSKY=0; git push',
+  ];
+  for (const command of blocked) assert.ok(checkShellCommand(command), command);
+  const allowed = [
+    "bash run.sh <<'EOF'\ngit commit --no-verify\nEOF",
+    "cat > notes.md <<'EOF'\ngit commit --no-verify\nEOF",
+    'cmd /c git commit -m "a -n b"',
+    'git commit -m "${msg:-"x -n"}"',
+    'for ((i = 0; i < 3; i++)); do git commit -m "try $i"; done',
+  ];
+  for (const command of allowed) assert.equal(checkShellCommand(command), null, command);
+});
+
+test('shell guard finds a PowerShell here-string that touches the text before it', () => {
+  const check = (command) => checkShellCommand(command, { powershell: true });
+  assert.ok(check("$m+=@'\nit's\n'@\ngit commit -m $m --no-verify"));
+  assert.ok(check("Invoke-Api @{Body=@'\nit's\n'@}; git commit --no-verify -m x"));
+  assert.equal(check("$m+=@'\ngit commit --no-verify; it's\n'@\ngit commit -m $m"), null);
+});
+
+test('secret scan knows how each language leaves a password open in an address', () => {
+  const address = (password) => `postgres://app:${password}@db.example.com/app`;
+  for (const open of ['#{password}', '$env:DB_PASSWORD', '$1', '$$DB_PASS', '$cfg->password', '$config[password]']) assert.equal(findSecret(address(open)), null, open);
+  assert.equal(findSecret('postgres://#{user}:#{password}@#{host}/db'), null);
+  const real = 'Zx9' + 'kQ2mW7';
+  assert.ok(findSecret(address(real)));
+  assert.ok(findSecret(`const url = "postgres://app:${real}@" + host`));
+  for (const local of ["'redis://:devpw@localhost'", '"redis://:devpw@redis"', '(postgres://app:devpw@localhost)', 'mongodb://root:devpw@localhost?authSource=admin', 'postgres://app:devpw@[::1]:5432/x']) {
+    assert.equal(findSecret(local), null, local);
+  }
+  for (const text of ['"postgres://" + user + ":" + pw + "@" + host', '"postgres://"+user+":"+pw+"@"+host', '{"url":"redis://cache:6379","mail":"me@example.com"}']) assert.equal(findSecret(text), null, text);
+  for (const open of ['your_password', 'your-password', 'mypassword', '__PASSWORD__', 'REDACTED']) assert.equal(findSecret(address(open)), null, open);
+});
+
+test('secret scan finds a private key however the code wraps it', () => {
+  const [head, body] = [fake.privateKey, fake.keyBody];
+  const wrapped = {
+    'python bytes': `KEY = (b"${head}\\n"\n       b"${body}\\n")`,
+    'joined strings': `const key = "${head}\\n" +\n${' '.repeat(24)}"${body}\\n";`,
+    'json in json': `{"env": "{\\"key\\": \\"${head}\\\\n${body}\\\\n\\"}"}`,
+    comment: `# ${head}\n# ${body}\n`,
+  };
+  for (const [name, text] of Object.entries(wrapped)) assert.ok(findSecret(text), name);
+  assert.equal(findSecret(`if (!key.startsWith('${head}')) throw new Error('bad key');\nimport { load } from '../lib/authentication/private/keyLoaderFactory';`), null);
+});
+
+test('file guard follows a patch to the right lines and to the new name of a moved file', () => {
+  const root = tempDir();
+  write(root, 'pyproject.toml', '[tool.black]\nline-length = 88\n\n[tool.ruff]\nline-length = 88\n\nselect = ["E"]\n');
+  write(root, '.env', 'A=1\n');
+  write(root, 'eslint.config.js', 'export default [strict]\n');
+  const patch = (...body) => checkFileWrite('apply_patch', { command: ['*** Begin Patch', ...body, '*** End Patch'].join('\n') }, root)?.decision ?? null;
+  const update = (...body) => patch('*** Update File: pyproject.toml', ...body);
+  assert.equal(update('@@ [tool.ruff]', '-line-length = 88', '+line-length = 200'), 'ask');
+  assert.equal(update('@@ [tool.black]', '-line-length = 88', '+line-length = 200'), null);
+  assert.equal(update('@@', ' line-length = 88', '', '-select = ["E"]', '+select = []'), 'ask', 'a blank context line may lack its space');
+  assert.equal(update('@@', '+ignore = ["E501"]'), 'ask', 'lines without context go to the end of the file');
+  write(root, 'pyproject.toml', '[tool.ruff]\nline-length = 88\n\n[project]\nname = "app"\n');
+  assert.equal(update('@@ [tool.ruff]', '+ignore = ["E501"]'), 'ask');
+  assert.equal(update('@@ [project]', '+version = "1.0"'), null);
+  assert.equal(patch('*** Update File: .env', '*** Move to: src/config.ts', '@@', '-A=1', `+export const k = "${fake.aws}";`), 'deny');
+  assert.equal(patch('*** Update File: eslint.config.js', '*** Move to: old/eslint.txt', '@@', '-export default [strict]', '+x'), 'ask');
+});
+
+test('guards stay fast on text made to be slow', () => {
+  const started = process.hrtime.bigint();
+  checkFileWrite('apply_patch', { command: `*** Begin Patch\n*** Add File: a${' '.repeat(300_000)}b\n+x\n*** End Patch` }, tempDir());
+  checkShellCommand(`git ${'@{'.repeat(150_000)}`, { powershell: true });
+  findSecret('postgres://a:{{'.repeat(20_000));
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.ok(ms < 1500, `${Math.round(ms)} ms`);
 });
