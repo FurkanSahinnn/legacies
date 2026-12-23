@@ -241,7 +241,7 @@ const KEEP_BEHAVIOR = /davranışını değiştirmeden sadeleştir/;
 
 test('a request to simplify or refactor asks to keep the behavior and name what differs', () => {
   const root = projectWithMemory();
-  for (const prompt of ['bu fonksiyonu sadeleştirir misin?', 'şu kodu basitleştir', 'Simplify this function, it is hard to read', 'refactor the session module']) {
+  for (const prompt of ['bu fonksiyonu sadeleştirir misin?', 'şu kodu basitleştir', 'Simplify this function, it is hard to read', 'refactor the session module', 'oturum modülünü refaktör et']) {
     assert.match(context(hook(root, 'user-prompt-submit', { prompt })) || '', KEEP_BEHAVIOR, prompt);
   }
   assert.doesNotMatch(context(hook(root, 'user-prompt-submit', { prompt: 'make the session module faster' })) || '', KEEP_BEHAVIOR);

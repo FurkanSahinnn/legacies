@@ -331,7 +331,7 @@ const TEST_FIRST =
 
 // A shorter version of a function often reads better and answers differently for some input. Told to say
 // so, the model checks for it. Claude Code's own /simplify skips this hook, as every slash command does.
-const SIMPLIFY_REQUEST = /\b(?:simplif(?:y|ies|ying)|refactor\w*|sadelestir\w*|basitlestir\w*)\b/;
+const SIMPLIFY_REQUEST = /\b(?:simplif(?:y|ies|ying)|refa[ck]tor\w*|sadelestir\w*|basitlestir\w*)\b/;
 const KEEP_BEHAVIOR =
   '[legacies] Kodu davranışını değiştirmeden sadeleştireceksen önce neden böyle yazıldığına bak (git blame, varsa legacies notları). Küçük adımlarla ilerle ve her adımda mevcut testleri değiştirmeden çalıştır; test yoksa önce bugünkü davranışı sabitleyen bir test yaz. Cevapta, artık farklı sonuç veren her girdiyi açıkça yaz; testleri çalıştıramadıysan kullanıcıya kodu değiştirmeden önce çalıştırmasını söyle.';
 

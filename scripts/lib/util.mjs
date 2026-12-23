@@ -7,13 +7,15 @@ export function claudeConfigDir() {
 }
 
 // A path as it is written, made comparable: absolute, without a trailing slash, in one case on Windows.
+// It never touches the disk.
 export function writtenPathKey(p) {
   const full = path.resolve(p).replace(/[\\/]+$/, '');
   return process.platform === 'win32' ? full.toLowerCase() : full;
 }
 
 // One key per folder, however it is reached: links (macOS keeps its temp folder behind one) and Windows
-// short names such as RUNNER~1 are resolved. A path that no longer exists keeps its written form.
+// short names such as RUNNER~1 are resolved. A path that no longer exists keeps its written form. Only for
+// the project at hand: resolving a folder on a network share that is away takes many seconds.
 export function pathKey(p) {
   try {
     return writtenPathKey(fs.realpathSync.native(path.resolve(p)));
@@ -24,7 +26,7 @@ export function pathKey(p) {
 
 export function samePath(a, b) {
   if (!a || !b) return false;
-  return writtenPathKey(a) === writtenPathKey(b) || pathKey(a) === pathKey(b);
+  return writtenPathKey(a) === writtenPathKey(b);
 }
 
 export function exists(file) {

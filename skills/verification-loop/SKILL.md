@@ -46,34 +46,47 @@ LOG_DIR="${TMPDIR:-/tmp}/verification-loop"; mkdir -p "$LOG_DIR"
 - **Tests:** report total, passed, failed and coverage, and hold the project's own threshold (its test config or CI) when it has one. The summary is at the end of a long log, but the failures can be anywhere: search the whole log for them. When the repository's instructions leave the full suite to CI, run the tests around the change, and report which ran and that the full suite is left to CI.
 - A phase the project has no tool for is `n/a` in the report, not a PASS.
 
+### The base for phases 5 and 6
+
+Find the commit this work started from: where the branch left the default branch or, on the default branch, the last pushed commit.
+
+```bash
+BASE=HEAD; FROM="no default branch found: only uncommitted work is compared"
+for ref in origin/HEAD origin/main origin/master main master; do
+  if git rev-parse --verify --quiet "$ref" >/dev/null; then BASE=$(git merge-base HEAD "$ref"); FROM=$ref; break; fi
+done
+echo "base: $(git rev-parse --short "${BASE:-HEAD}") ($FROM)"
+```
+
+Put the hash it prints in place of `<base>` below. In a repository without commits, every file is new: read them all.
+
 ### Phase 5: Secrets and debug output
 
 ```bash
-# Known key formats, in every tracked or new text file; ignored paths such as node_modules are skipped
-git grep -nI --untracked -E '(AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{20}|(sk|rk)_live_[0-9A-Za-z]{20}|xox[abprs]-[A-Za-z0-9-]{10}|AIza[0-9A-Za-z_-]{35}|BEGIN [A-Z ]*PRIVATE KEY'
-# Values assigned to a name that sounds like a secret
-git grep -nIiE --untracked '(api_?key|secret|token|passwo?r?d)[a-z_]*["'\'']?[[:space:]]*[:=]+[[:space:]]*["'\''][^"'\'' ]{8,}["'\'']'
+# Known key formats and addresses with a password, in every tracked or new text file; ignored paths such as node_modules are skipped
+git grep -nI --untracked -E '(AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22}|sk-[A-Za-z0-9_-]{20}|(sk|rk)_live_[0-9A-Za-z]{20}|xox[abprs]-[A-Za-z0-9-]{10}|AIza[0-9A-Za-z_-]{35}|BEGIN [A-Z ]*PRIVATE KEY|://[^:/@[:space:]]*:[^@/[:space:]]+@'
+# Quoted values given to a name that sounds like a secret, also with a type (apiKey: string = "...") or an arrow
+git grep -nIiE --untracked '(api_?key|secret|token|passwo?r?d)[a-z_]*["'\'']?[[:space:]]*(:[[:space:]]*[a-z]+[[:space:]]*)?(=>|[:=]+)[[:space:]]*["'\''][^"'\'' ]{8,}["'\'']'
+# Unquoted values in settings files
+git grep -nIiE --untracked '(api_?key|secret|token|passwo?r?d)[a-z0-9_.-]*[[:space:]]*[:=][[:space:]]*[^][:space:]"'\''$<{[#][^[:space:]]{7,}' -- '*.yml' '*.yaml' '*.properties' '*.ini' '*.toml' '*.conf' '*.env' '*.env.*'
 ```
 
 ```bash
 # Debug output left in the lines this work added, committed or not
-BASE=$(git merge-base HEAD "$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD || echo main)" 2>/dev/null || git rev-parse HEAD)
-git diff "$BASE" | grep -nE '^\+.*(console\.(log|debug)|debugger|breakpoint\(\)|set_trace|var_dump\(|binding\.pry|dbg!\(|System\.out\.print)'
+git diff <base> | grep -nE '^\+.*(console\.(log|debug)|debugger|breakpoint\(\)|set_trace|var_dump\(|binding\.pry|dbg!\(|System\.out\.print)'
 ```
 
-Look at every hit: a literal key is a FAIL, while a read from the environment, a placeholder or a test's fake value is fine. A command-line tool prints on purpose. New files that git doesn't track yet are not in `git diff`: read them. `grep` and `git grep` exit with status 1 when nothing matches, which here is the good outcome.
+Look at every hit: a literal key is a FAIL, while a read from the environment, a placeholder or a test's fake value is fine. A command-line tool prints on purpose. New files that git doesn't track yet are not in `git diff`: read them. `grep` and `git grep` exit with status 1 when nothing matches. That is the good outcome, not proof: these patterns find common forms, so watch for secrets while reading the diff too.
 
 ### Phase 6: Diff Review
 
 ```bash
-# Everything since the branch left the default branch, committed or not; on the default branch, what isn't pushed yet
-BASE=$(git merge-base HEAD "$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD || echo main)" 2>/dev/null || git rev-parse HEAD)
-git log --oneline "$BASE"..HEAD
-git diff --stat "$BASE"
-git status --short  # also lists new files, which git diff does not
+git log --oneline <base>..HEAD
+git diff --stat <base>  # committed or not
+git status --short      # also lists new files, which git diff does not
 ```
 
-Read the diff of each changed file (`git diff "$BASE" -- <file>`) for:
+Read the diff of each changed file (`git diff <base> -- <file>`) for:
 - Unintended changes
 - Missing error handling
 - Potential edge cases
