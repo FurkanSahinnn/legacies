@@ -446,7 +446,7 @@ Bu korumalar `.legacies/` olsun ya da olmasın her projede çalışır ve ECC'ni
 
 | Koruma | Ne yapar | Kapatmak için |
 |---|---|---|
-| Git hook'larını atlama | `--no-verify` (ve kısaltmaları), `commit -n`, `core.hooksPath` değiştirme, `HUSKY=0` → **reddedilir** | `LEGACIES_GUARD_NOVERIFY=off` |
+| Git hook'larını atlama | `--no-verify` (ve kısaltmaları), `commit -n`, `core.hooksPath` değiştirme ya da kaldırma, `HUSKY=0` → **reddedilir**. Yalnızca gerçekten çalışacak git komutuna bakılır, `$(...)` ve `bash -c "..."` içindekine de: commit mesajları, heredoc metni ve `core.hooksPath`'i okumak serbesttir. Dikkatsizce yapılan atlamaları yakalar; değişkenler, alias'lar ve betik dosyaları izlenmez | `LEGACIES_GUARD_NOVERIFY=off` |
 | Sır taraması | Yazılan içerikte AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google anahtarı, özel anahtar, Supabase `service_role` JWT'si ya da şifreli veritabanı adresi varsa **reddedilir**. `.env*` dosyalarına izin verilir. Yerel geliştirme adresleri (`postgres:postgres@localhost`) ve anon anahtarı serbesttir | `LEGACIES_GUARD_SECRETS=off` |
 | Lint/format ayarı | Mevcut eslint, prettier, biome, ruff, mypy veya stylelint ayarı düzenlenecekse **sana sorulur**. Amaç, kodu düzeltmek yerine kontrolü gevşetmeyi engellemek | `LEGACIES_GUARD_CONFIG=off` |
 

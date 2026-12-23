@@ -41,6 +41,113 @@ test('shell guard blocks hook bypasses and allows look-alikes', () => {
   }
 });
 
+const lines = (...parts) => parts.join('\n');
+
+test('shell guard finds a hook bypass wherever the command puts it', () => {
+  for (const cmd of [
+    lines('git add -A', 'git commit --no-verify -m "x"'),
+    'git add -A\r\ngit commit --no-verify -m "x"',
+    'git add -A & git commit --no-verify -m x',
+    'git commit -m "fix: a; b" --no-verify',
+    'git commit -m "a | b" -n',
+    'git commit -m "a && b" --no-verify',
+    lines('git commit -m "$(cat <<\'EOF\'', 'fix: a; "b"', 'EOF', ')" --no-verify'),
+    lines('git commit --no-verify -F - <<EOF', 'fix: a', 'EOF'),
+    '(git commit --no-verify -m x)',
+    '{ git commit --no-verify -m x; }',
+    'out=$(git commit --no-verify -m x 2>&1)',
+    'echo "$(git commit --no-verify -m x)"',
+    'git commit -m x --no-verify>out.txt',
+    'if git commit -n -m x; then echo ok; fi',
+    lines('git \\', '  commit --no-verify -m x'),
+    'bash -c "git commit --no-verify -m x"',
+    "bash -lc 'cd app && git push --no-verify'",
+    'cmd /c "git commit --no-verify -m x"',
+    'pwsh -NoProfile -Command "git commit --no-verify -m x"',
+    'git am -n fix.patch',
+    'timeout 60 git push --no-verify',
+  ]) {
+    assert.ok(checkShellCommand(cmd), `should block: ${cmd}`);
+  }
+});
+
+test('shell guard reads only the flags of the git command itself', () => {
+  for (const cmd of [
+    lines('git commit -m "x"', 'git log -n 1'),
+    lines("git commit -F - <<'EOF'", 'tail -n 5 works, no need for --no-verify', 'EOF'),
+    lines('git commit -m "$(cat <<\'EOF\'', 'say "hi" -n --no-verify', 'EOF', ')"'),
+    lines("cat > README.md <<'EOF'", 'git commit --no-verify', 'EOF'),
+    'git commit -m "a; git commit --no-verify b"',
+    "git commit -m $'it\\'s; git commit -n'",
+    'git commit -m "--no-verify"',
+    'git commit -uno -m x',
+    'git commit -m x -- -n',
+    'git commit -m x # not --no-verify',
+    'echo git commit --no-verify',
+    'grep -rn "git commit --no-verify" docs',
+    lines('echo $((1 << 2))', 'git commit -m x'),
+    'git merge -n topic',
+    'git cherry-pick -n abc123',
+  ]) {
+    assert.equal(checkShellCommand(cmd), null, `should allow: ${cmd}`);
+  }
+});
+
+test('shell guard blocks turning husky or the hooks folder off, not reading or mentioning them', () => {
+  for (const cmd of [
+    'export HUSKY=0; git commit -m x',
+    lines('export HUSKY=0', 'git push'),
+    'env HUSKY=0 git push',
+    'HUSKY_SKIP_HOOKS=1 git commit -m x',
+    'HUSKY=0 bash -c "git commit -m x"',
+    'git config --unset core.hooksPath',
+    'git config set core.hooksPath /dev/null',
+    'git config --global core.hookspath ""',
+  ]) {
+    assert.ok(checkShellCommand(cmd), `should block: ${cmd}`);
+  }
+  for (const cmd of [
+    'git config --get core.hooksPath',
+    'git config get core.hooksPath',
+    'git config core.hooksPath 2>/dev/null',
+    'git grep core.hooksPath',
+    'git commit -m "docs: explain core.hooksPath and HUSKY=0"',
+    'HUSKY=1 git commit -m x',
+    'HUSKY=0 npm ci && git status',
+    'HUSKY=0 npm ci && git commit -m x',
+  ]) {
+    assert.equal(checkShellCommand(cmd), null, `should allow: ${cmd}`);
+  }
+});
+
+test('shell guard reads PowerShell quoting', () => {
+  for (const cmd of [
+    lines("git commit -m @'", "it's; b", "'@ --no-verify"),
+    lines('git add -A `', '  .; git commit `', '  --no-verify -m x'),
+    'git -C "C:\\repo\\" commit --no-verify -m x',
+    '& "C:\\Program Files\\Git\\cmd\\git.exe" commit --no-verify -m x',
+    '$env:HUSKY = "0"; git push',
+    '$env:HUSKY=0; git push',
+    '$out=git commit --no-verify -m x',
+    'try{git commit -n -m x}catch{}',
+    'git commit -m (Get-Content msg.txt) --no-verify',
+    'git commit -m "$((Get-Date).Year)" --no-verify',
+  ]) {
+    assert.ok(checkShellCommand(cmd, { powershell: true }), `should block: ${cmd}`);
+  }
+  for (const cmd of [
+    lines("git commit -m @'", "it's -n and --no-verify", "'@"),
+    lines('git commit -m @"', 'say "hi"; git commit -n', '"@'),
+    'if ($?) { git commit -m x } else { git log -n 1 }',
+    "git commit -m 'it''s; git commit -n'",
+    'git commit -m "a `"b`"; git commit" ',
+    '<# git commit -n #> git status',
+    'git diff HEAD@{1} -- -n',
+  ]) {
+    assert.equal(checkShellCommand(cmd, { powershell: true }), null, `should allow: ${cmd}`);
+  }
+});
+
 test('secret scan finds real kinds of secrets and ignores local or public values', () => {
   assert.match(findSecret(`const k = "${fake.aws}"`), /AWS/);
   assert.match(findSecret(`token=${fake.github}`), /GitHub/);

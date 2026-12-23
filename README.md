@@ -448,7 +448,7 @@ These guards run in every project, with or without `.legacies/`, and take the pl
 
 | Guard | What it does | To turn off |
 |---|---|---|
-| Skipping git hooks | `--no-verify` (and its short forms), `commit -n`, changing `core.hooksPath`, `HUSKY=0` → **denied** | `LEGACIES_GUARD_NOVERIFY=off` |
+| Skipping git hooks | `--no-verify` (and its short forms), `commit -n`, changing or unsetting `core.hooksPath`, `HUSKY=0` → **denied**. Only a git command that would run counts, also inside `$(...)` or `bash -c "..."`: commit messages, heredoc text and reading `core.hooksPath` are left alone. It catches careless shortcuts; variables, aliases and script files are not followed | `LEGACIES_GUARD_NOVERIFY=off` |
 | Secret scan | If the content being written holds an AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google key, a private key, a Supabase `service_role` JWT or a database URL with a password, it is **denied**. `.env*` files are allowed. Local development URLs (`postgres:postgres@localhost`) and the anon key are allowed | `LEGACIES_GUARD_SECRETS=off` |
 | Lint/format config | If an existing eslint, prettier, biome, ruff, mypy or stylelint config is about to be edited, **you are asked**. The aim is to prevent loosening the check instead of fixing the code | `LEGACIES_GUARD_CONFIG=off` |
 

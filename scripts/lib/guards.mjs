@@ -1,56 +1,121 @@
 import path from 'node:path';
+import { shellCommands } from './shell.mjs';
 import { exists } from './util.mjs';
 
 // Git subcommands whose hooks --no-verify would skip.
 const HOOKED_SUBCOMMANDS = new Set(['commit', 'push', 'merge', 'rebase', 'am', 'cherry-pick', 'revert', 'pull']);
+const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const POSIX_SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
+const POWERSHELLS = new Set(['pwsh', 'powershell']);
+// Commands that only print or search their arguments: a git command among those does not run.
+const TEXT_COMMANDS = new Set(['echo', 'printf', 'grep', 'rg', 'write-output', 'write-host']);
+const MAX_SCRIPT_DEPTH = 3;
 
-// Splits a shell command into tokens, keeping quoted strings together. Good enough to find git flags.
-function shellTokens(command) {
-  const tokens = [];
-  const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g;
-  let m;
-  while ((m = re.exec(command)) !== null) tokens.push(m[1] ?? m[2] ?? m[3]);
-  return tokens;
-}
+const HUSKY_REASON = 'Git hook\'larını HUSKY ortam değişkeniyle atlamak engellendi. Hook hatasını düzelt; hook\'ları atlama.';
+const HOOKS_PATH_REASON = 'core.hooksPath ayarını değiştirmek ya da geçersiz kılmak engellendi; git hook\'ları atlanmamalı.';
+
+const programName = (word) => path.posix.basename(word.replace(/\\/g, '/')).toLowerCase().replace(/\.exe$/, '');
 
 function isNoVerifyFlag(token) {
   return token.length >= '--no-v'.length && '--no-verify'.startsWith(token);
 }
 
-// `-n` and clusters like `-nm` mean --no-verify for commit; in `-mn` the n is the message.
-function isCommitShortNoVerify(token) {
-  if (!/^-[A-Za-z]+$/.test(token) || !token.includes('n')) return false;
-  const before = token.slice(1, token.indexOf('n'));
-  return !/[mFCct]/.test(before);
+// -n means --no-verify only for commit and am. In a cluster such as -nm or -mn, letters after one that
+// takes a value (or an optional attached one, such as -uno) belong to that value.
+const SHORT_OPTIONS = {
+  commit: { takesValue: 'mFCct', attachedValue: 'uS' },
+  am: { takesValue: '', attachedValue: 'CpS' },
+};
+
+function skipsHooks(sub, args) {
+  const short = SHORT_OPTIONS[sub];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--') return false;
+    if (isNoVerifyFlag(arg)) return true;
+    if (arg === '--message') i += 1;
+    if (!short || !/^-[A-Za-z0-9]/.test(arg)) continue;
+    for (let at = 1; at < arg.length; at += 1) {
+      if (arg[at] === 'n') return true;
+      if (short.takesValue.includes(arg[at])) {
+        if (at === arg.length - 1) i += 1;
+        break;
+      }
+      if (short.attachedValue.includes(arg[at])) break;
+    }
+  }
+  return false;
 }
 
-export function checkShellCommand(command) {
-  const text = String(command || '');
-  if (!/\bgit\b|husky/i.test(text)) return null;
-  if (/\bHUSKY(_SKIP_HOOKS)?\s*=\s*['"]?(0|1|false|true)\b/.test(text) && /\bgit\b/.test(text)) {
-    return 'Git hook\'larını HUSKY ortam değişkeniyle atlamak engellendi. Hook hatasını düzelt; hook\'ları atlama.';
+// Reading the setting is fine; writing or unsetting it is not.
+function changesHooksPath(args) {
+  const key = args.findIndex((a) => a.toLowerCase() === 'core.hookspath');
+  if (key === -1) return false;
+  if (args.some((a) => /^--unset(-all)?$/.test(a)) || args.slice(0, key).includes('unset')) return true;
+  if (args.slice(0, key).some((a) => /^(--get(-all|-regexp|-urlmatch)?|get)$/.test(a))) return false;
+  return args.slice(key + 1).some((a) => !a.startsWith('-'));
+}
+
+function checkGit(args, huskyOff) {
+  let i = 0;
+  while (i < args.length && args[i].startsWith('-')) {
+    if (args[i] === '-c' && /^core\.hookspath(=|$)/i.test(args[i + 1] || '')) return HOOKS_PATH_REASON;
+    i += GIT_OPTIONS_WITH_VALUE.has(args[i]) ? 2 : 1;
   }
-  if (/core\.hookspath/i.test(text)) {
-    return 'core.hooksPath ayarını değiştirmek ya da geçersiz kılmak engellendi; git hook\'ları atlanmamalı.';
-  }
-  for (const segment of text.split(/&&|\|\||;|\|/)) {
-    const tokens = shellTokens(segment);
-    const gitAt = tokens.findIndex((t) => /^git(\.exe)?$/i.test(path.posix.basename(t.replace(/\\/g, '/'))));
-    if (gitAt === -1) continue;
-    let i = gitAt + 1;
-    // Skip global options such as -C <dir>, -c k=v, --git-dir=...
-    while (i < tokens.length && tokens[i].startsWith('-')) {
-      if (tokens[i] === '-C' || tokens[i] === '-c' || tokens[i] === '--git-dir' || tokens[i] === '--work-tree') i += 2;
-      else i += 1;
-    }
-    const sub = tokens[i];
-    if (!HOOKED_SUBCOMMANDS.has(sub)) continue;
-    const args = tokens.slice(i + 1);
-    if (args.some(isNoVerifyFlag) || (sub === 'commit' && args.some(isCommitShortNoVerify))) {
-      return `git ${sub} için --no-verify engellendi. Hook'un neden başarısız olduğunu bul ve düzelt; gerçekten atlanması gerekiyorsa kullanıcı komutu kendisi çalıştırsın.`;
-    }
+  const sub = args[i];
+  const rest = args.slice(i + 1);
+  if (sub === 'config') return changesHooksPath(rest) ? HOOKS_PATH_REASON : null;
+  if (!HOOKED_SUBCOMMANDS.has(sub)) return null;
+  if (huskyOff) return HUSKY_REASON;
+  if (!skipsHooks(sub, rest)) return null;
+  return `git ${sub} için --no-verify engellendi. Hook'un neden başarısız olduğunu bul ve düzelt; gerçekten atlanması gerekiyorsa kullanıcı komutu kendisi çalıştırsın.`;
+}
+
+// Husky skips its hooks for HUSKY=0; older versions read HUSKY_SKIP_HOOKS.
+const turnsHuskyOff = (word) => /^HUSKY=0$/.test(word) || /^HUSKY_SKIP_HOOKS=(1|true)$/i.test(word);
+
+// An assignment that later commands see, as opposed to one in front of a single command.
+function turnsHuskyOffForLater(words) {
+  const variable = /^\$env:(\w+)$/i.exec(words[0]);
+  if (variable) return words[1] === '=' && turnsHuskyOff(`${variable[1].toUpperCase()}=${words[2]}`);
+  const exported = /^(export|set)$/i.test(words[0]) || words.every((w) => /^\w+=/.test(w));
+  return exported && words.some(turnsHuskyOff);
+}
+
+// The script a shell is given on its command line, as in bash -lc "..." or cmd /c ...
+function inlineScript(shell, args) {
+  const posix = POSIX_SHELLS.has(shell);
+  const flag = posix ? /^-[a-z]*c$/ : POWERSHELLS.has(shell) ? /^-(c|command)$/i : /^\/{1,2}[ck]$/i;
+  const at = args.findIndex((a) => flag.test(a));
+  if (at === -1) return '';
+  return posix ? args[at + 1] || '' : args.slice(at + 1).join(' ');
+}
+
+function checkScript(text, { powershell, huskyOff = false, depth = 0 }) {
+  let off = huskyOff;
+  for (const words of shellCommands(text, { powershell })) {
+    if (TEXT_COMMANDS.has(programName(words[0]))) continue;
+    off ||= turnsHuskyOffForLater(words);
+    const at = words.findIndex((w) => {
+      const name = programName(w);
+      return name === 'git' || name === 'cmd' || POSIX_SHELLS.has(name) || POWERSHELLS.has(name);
+    });
+    if (at === -1) continue;
+    const name = programName(words[at]);
+    const args = words.slice(at + 1);
+    const offHere = off || words.slice(0, at).some(turnsHuskyOff);
+    let reason = null;
+    if (name === 'git') reason = checkGit(args, offHere);
+    else if (depth < MAX_SCRIPT_DEPTH) reason = checkScript(inlineScript(name, args), { powershell: POWERSHELLS.has(name), huskyOff: offHere, depth: depth + 1 });
+    if (reason) return reason;
   }
   return null;
+}
+
+// Catches careless shortcuts, not deliberate evasion: variables, aliases and scripts are not followed.
+export function checkShellCommand(command, { powershell = false } = {}) {
+  const text = String(command || '');
+  return /\bgit\b/i.test(text) ? checkScript(text, { powershell }) : null;
 }
 
 // Lint, format and type-check settings: loosening these is the classic way to make a failing check "pass".

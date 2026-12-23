@@ -362,7 +362,7 @@ export function onPreToolUse(input) {
   const toolInput = input.tool_input || {};
   let verdict = null;
   if (name === 'Bash' || name === 'PowerShell') {
-    const reason = process.env.LEGACIES_GUARD_NOVERIFY === 'off' ? null : checkShellCommand(toolInput.command);
+    const reason = process.env.LEGACIES_GUARD_NOVERIFY === 'off' ? null : checkShellCommand(toolInput.command, { powershell: name === 'PowerShell' });
     if (reason) verdict = { decision: 'deny', reason };
   } else if (EDIT_TOOLS.has(name)) {
     verdict = checkFileWrite(name, toolInput, input.cwd);
