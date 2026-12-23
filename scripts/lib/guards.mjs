@@ -1,6 +1,7 @@
 import path from 'node:path';
+import { patchedFiles } from './patch.mjs';
 import { shellCommands } from './shell.mjs';
-import { exists } from './util.mjs';
+import { exists, readText } from './util.mjs';
 
 // Git subcommands whose hooks --no-verify would skip.
 const HOOKED_SUBCOMMANDS = new Set(['commit', 'push', 'merge', 'rebase', 'am', 'cherry-pick', 'revert', 'pull']);
@@ -119,88 +120,126 @@ export function checkShellCommand(command, { powershell = false } = {}) {
 }
 
 // Lint, format and type-check settings: loosening these is the classic way to make a failing check "pass".
-const PROTECTED_BASENAMES = new Set([
-  '.eslintrc', '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.json', '.eslintrc.yml', '.eslintrc.yaml',
-  'eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs', 'eslint.config.ts', 'eslint.config.mts', 'eslint.config.cts',
-  '.eslintignore', '.prettierrc', '.prettierrc.js', '.prettierrc.cjs', '.prettierrc.json', '.prettierrc.yml',
-  '.prettierrc.yaml', 'prettier.config.js', 'prettier.config.cjs', 'prettier.config.mjs', '.prettierignore',
-  'biome.json', 'biome.jsonc', '.biome.json', '.biome.jsonc', 'ruff.toml', '.ruff.toml', '.flake8', 'mypy.ini',
-  '.mypy.ini', 'pyrightconfig.json', '.stylelintrc', '.stylelintrc.json', '.stylelintrc.yml', '.stylelintrc.yaml',
-  '.stylelintrc.js', '.stylelintrc.cjs', 'stylelint.config.js', 'stylelint.config.cjs', 'stylelint.config.mjs',
-  '.stylelintignore', '.shellcheckrc', '.editorconfig',
-]);
+const CHECK_CONFIG = /^(?:\.(?:eslint|prettier|stylelint)(?:rc(?:\.\w+)?|ignore)|(?:eslint|prettier|stylelint)\.config\.\w+|\.?biome\.jsonc?|\.?ruff\.toml|\.flake8|\.?mypy\.ini|pyrightconfig\.json|\.shellcheckrc|\.editorconfig)$/i;
 
-export function isProtectedConfig(file) {
-  return PROTECTED_BASENAMES.has(path.basename(String(file)).toLowerCase());
-}
+// Files that hold such settings next to unrelated ones: only the sections of these tools count.
+const CHECK_SECTIONS = {
+  'pyproject.toml': /^\s*\[{1,2}\s*tool\.(ruff|mypy)\b/,
+  'setup.cfg': /^\s*\[(mypy|flake8)\b/,
+};
 
+const baseName = (file) => path.basename(String(file)).toLowerCase();
+
+const PEM_BODY = String.raw`(?:\\[nr]|[\s"'+,]){0,20}(?:[\w-]+: [^\n]*\n\s*){0,4}[A-Za-z0-9+/]{16}`;
 const SECRET_PATTERNS = [
-  ['AWS erişim anahtarı', /\b(AKIA|ASIA)[0-9A-Z]{16}\b/],
-  ['GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b/],
-  ['Anthropic API anahtarı', /\bsk-ant-[A-Za-z0-9_-]{20,}/],
-  ['OpenAI API anahtarı', /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/],
-  ['Stripe gizli anahtarı', /\b(sk|rk)_live_[0-9A-Za-z]{20,}\b/],
-  ['Slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
-  ['Google API anahtarı', /\bAIza[0-9A-Za-z_-]{35}\b/],
-  ['Özel anahtar', /-----BEGIN (RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----/],
+  ['AWS erişim anahtarı', /\b(AKIA|ASIA)[0-9A-Z]{16}\b/g],
+  ['GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b/g],
+  ['Anthropic API anahtarı', /\bsk-ant-[A-Za-z0-9_-]{20,}/g],
+  ['OpenAI API anahtarı', /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/g],
+  ['Stripe gizli anahtarı', /\b(sk|rk)_live_[0-9A-Za-z]{20,}\b/g],
+  ['Slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/g],
+  ['Google API anahtarı', /\bAIza[0-9A-Za-z_-]{35}\b/g],
+  // The header alone is what code compares a key against; a key has a body after it.
+  ['Özel anahtar', new RegExp(`-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|PGP|ENCRYPTED) )?PRIVATE KEY(?: BLOCK)?-----${PEM_BODY}`, 'g')],
 ];
+const PLACEHOLDER_KEY = /(?:^|[-_])(?:your|example|placeholder|dummy|sample)(?:[-_]|$)|x{6}/i;
 
-const DSN = /\b(postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?):\/\/([^:\s/@]+):([^@\s/]+)@([^/\s:]+)/gi;
+const DSN = /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)(?:\+\w+)?:\/\/[^:\s/@]*:([^@\s/]+|\{\{[^}\n]*\}\})@([^/\s:]+)/gi;
 const LOCAL_HOSTS = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|db|postgres|redis)$/i;
-const PLACEHOLDER = /^(password|postgres|secret|pass|changeme|example|xxx+|\*+)$|[$<{]/i;
-const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{8,}/g;
+// Well-known defaults, and the ways a template leaves the password open: ${X} $X {x} {{ x }} <x> [x] %s %(x)s
+const PLACEHOLDER_PASSWORD = /^(?:password|passwd|pass|secret|changeme|example|postgres|mysql|root|guest|admin|user|x{3,}|\*+|\.{3,}|\$[A-Za-z_]\w*|\{.*\}|<.*>|\[.*\]|%\w|%\w+%|%\(\w+\)s)$|\$\{|\$\(/i;
+// The look-behind gives each run of characters one possible start, so a long text is read once.
+const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{8,}/g;
 
-function jwtRole(payloadPart) {
+function jwtPayload(part) {
   try {
-    const json = Buffer.from(payloadPart.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-    return JSON.parse(json).role || null;
+    return JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) || {};
   } catch {
-    return null;
+    return {};
   }
 }
 
-// Returns the kind of secret found, never the secret itself.
-export function findSecret(text) {
-  const s = String(text || '');
-  for (const [label, re] of SECRET_PATTERNS) if (re.test(s)) return label;
-  for (const m of s.matchAll(JWT)) {
-    if (jwtRole(m[1]) === 'service_role') return 'Supabase service_role anahtarı (JWT)';
+function* secretsIn(text) {
+  for (const [kind, re] of SECRET_PATTERNS) {
+    for (const [value] of text.matchAll(re)) if (!PLACEHOLDER_KEY.test(value)) yield { kind, value };
   }
-  for (const m of s.matchAll(DSN)) {
-    const [, , , password, host] = m;
-    if (!LOCAL_HOSTS.test(host) && !PLACEHOLDER.test(password)) return 'şifre içeren bağlantı adresi (DSN)';
+  for (const [value, part] of text.matchAll(JWT)) {
+    const { role, iss } = jwtPayload(part);
+    // Every local Supabase uses the same published key, issued by supabase-demo.
+    if (role === 'service_role' && iss !== 'supabase-demo') yield { kind: 'Supabase service_role anahtarı (JWT)', value };
   }
+  for (const [value, password, host] of text.matchAll(DSN)) {
+    if (!LOCAL_HOSTS.test(host) && !PLACEHOLDER_PASSWORD.test(password)) yield { kind: 'şifre içeren bağlantı adresi (DSN)', value };
+  }
+}
+
+// Returns the kind of secret found, never the secret itself. One that `known` already holds is not new.
+export function findSecret(text, known = '') {
+  for (const { kind, value } of secretsIn(String(text || ''))) if (!known.includes(value)) return kind;
   return null;
 }
 
 function isSecretsFile(file) {
-  const base = path.basename(String(file)).toLowerCase();
-  return base === '.env' || base.startsWith('.env.') || base.endsWith('.env') || base === '.dev.vars';
+  const base = baseName(file);
+  return base === '.env' || base === '.envrc' || base.startsWith('.env.') || base.endsWith('.env') || base === '.dev.vars';
 }
 
-function writtenText(toolName, input) {
-  if (toolName === 'Write') return input.content;
-  if (toolName === 'Edit') return input.new_string;
-  if (toolName === 'MultiEdit' && Array.isArray(input.edits)) return input.edits.map((e) => e && e.new_string).join('\n');
-  if (toolName === 'NotebookEdit') return input.new_source;
-  return '';
+// What a call does to each file: the whole new content, or edits of old and new text.
+function fileChanges(toolName, input) {
+  if (toolName === 'apply_patch') return patchedFiles(input);
+  const file = input.file_path || input.notebook_path;
+  if (!file) return [];
+  if (toolName === 'Write') return [{ action: 'write', file, content: input.content, edits: [] }];
+  if (toolName === 'NotebookEdit') return [{ action: 'update', file, edits: [{ old_string: '', new_string: input.new_source }] }];
+  return [{ action: 'update', file, edits: toolName === 'MultiEdit' ? (input.edits || []).filter(Boolean) : [input] }];
+}
+
+const unixLines = (text) => String(text ?? '').replace(/\r\n/g, '\n');
+
+// The settings of each tool in the file, as text: { ruff: '[tool.ruff]\nline-length = 88' }
+function checkSettings(text, section) {
+  const settings = {};
+  let tool = null;
+  for (const line of text.split('\n')) {
+    if (/^\s*\[{1,2}\s*[A-Za-z]/.test(line)) tool = section.exec(line)?.[1] ?? null;
+    if (tool && line.trim()) settings[tool] = `${settings[tool] ?? ''}${line.trim()}\n`;
+  }
+  return settings;
+}
+
+// True when a check's existing settings would change. A new file, or a new tool's section, only adds a check.
+function changesCheckConfig({ action, file, content, edits }, cwd) {
+  const full = path.resolve(cwd || '.', file);
+  const section = CHECK_SECTIONS[baseName(file)];
+  if (!section) return CHECK_CONFIG.test(baseName(file)) && exists(full);
+  const before = unixLines(readText(full, ''));
+  const old = checkSettings(before, section);
+  let after = action === 'delete' ? '' : before;
+  if ((action === 'write' || action === 'add') && content !== undefined) after = unixLines(content);
+  for (const e of edits) {
+    const [from, to] = [unixLines(e.old_string), unixLines(e.new_string)];
+    if (from) after = e.replace_all ? after.replaceAll(from, () => to) : after.replace(from, () => to);
+  }
+  const updated = checkSettings(after, section);
+  return Object.keys(old).some((tool) => updated[tool] !== old[tool]);
 }
 
 const deny = (reason) => ({ decision: 'deny', reason });
 const ask = (reason) => ({ decision: 'ask', reason });
 
 export function checkFileWrite(toolName, input, cwd) {
-  const file = input.file_path || input.notebook_path;
-  if (!file) return null;
+  const changes = fileChanges(toolName, input);
   const off = (name) => process.env[`LEGACIES_GUARD_${name}`] === 'off';
-  if (!off('SECRETS') && !isSecretsFile(file)) {
-    const kind = findSecret(writtenText(toolName, input));
+  for (const { file, content, edits } of off('SECRETS') ? [] : changes) {
+    if (isSecretsFile(file)) continue;
+    const kind = findSecret(content) || edits.map((e) => findSecret(e.new_string, String(e.old_string || ''))).find(Boolean);
     if (kind) {
       return deny(`Yazılan içerikte ${kind} var. Sırları koda, notlara ya da belgelere yazma: değeri bir ortam değişkeninden (örn. process.env.X) oku ve gerçek değeri .env.local gibi git'e girmeyen bir dosyaya koy.`);
     }
   }
-  if (!off('CONFIG') && isProtectedConfig(file) && exists(path.resolve(cwd || '.', file))) {
-    return ask(`${path.basename(file)} bir lint/format/tip denetimi ayarı. Bir kontrolü geçmek için kuralı gevşetmek yerine kodu düzeltmek doğru yol; değişiklik gerçekten gerekiyorsa kullanıcı onaylasın.`);
+  const config = off('CONFIG') ? null : changes.find((change) => changesCheckConfig(change, cwd));
+  if (config) {
+    return ask(`${path.basename(config.file)} bir lint/format/tip denetimi ayarı. Bir kontrolü geçmek için kuralı gevşetmek yerine kodu düzeltmek doğru yol; değişiklik gerçekten gerekiyorsa kullanıcı onaylasın.`);
   }
   return null;
 }

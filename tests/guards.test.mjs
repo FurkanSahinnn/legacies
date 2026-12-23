@@ -10,6 +10,7 @@ const fake = {
   github: 'ghp_' + 'a'.repeat(36),
   anthropic: 'sk-ant-' + 'b'.repeat(40),
   privateKey: '-----BEGIN ' + 'PRIVATE KEY-----',
+  keyBody: 'MIIEvQIBADANBgkqhkiG' + '9w0BAQEFAASC',
   jwt: (role) => {
     const part = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
     return `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ iss: 'supabase', role, exp: 9999999999 })}.${'c'.repeat(30)}`;
@@ -152,7 +153,7 @@ test('secret scan finds real kinds of secrets and ignores local or public values
   assert.match(findSecret(`const k = "${fake.aws}"`), /AWS/);
   assert.match(findSecret(`token=${fake.github}`), /GitHub/);
   assert.match(findSecret(fake.anthropic), /Anthropic/);
-  assert.match(findSecret(`${fake.privateKey}\nMIIE...`), /Özel anahtar/);
+  assert.match(findSecret(`${fake.privateKey}\n${fake.keyBody}`), /Özel anahtar/);
   assert.match(findSecret(`SERVICE_KEY=${fake.jwt('service_role')}`), /service_role/);
   assert.equal(findSecret(`anon=${fake.jwt('anon')}`), null, 'the anon key is public by design');
   assert.match(findSecret('postgres://admin:S3cr3tPass@db.example.com:5432/app'), /DSN/);
@@ -171,6 +172,107 @@ test('file guard denies secrets in code, allows .env files and asks before loose
     checkFileWrite('MultiEdit', { file_path: path.join(root, 'a.ts'), edits: [{ old_string: 'a', new_string: `x = "${fake.github}"` }] }, root).decision,
     'deny',
   );
+});
+
+test('secret scan reads database addresses of every driver and shape', () => {
+  const pw = 'Zx9' + 'kQ2mW7';
+  for (const text of [
+    `redis://:${pw}@cache.example.com:6379`,
+    `postgresql+asyncpg://app:${pw}@db.example.com/app`,
+    `mysql+pymysql://app:${pw}@db.example.com/app`,
+    `postgres://app:ab$${pw}@db.example.com/app`,
+    `postgres://app:a{b<${pw}@db.example.com/app`,
+  ]) {
+    assert.match(findSecret(text) || '', /DSN/, text);
+  }
+  for (const text of [
+    'mysql://root:root@mysql:3306/app',
+    'amqp://guest:guest@rabbitmq:5672',
+    'postgres://%s:%s@%s/%s',
+    'postgresql://postgres:[YOUR-PASSWORD]@db.example.com/postgres',
+    'postgres://app:<password>@db.example.com/app',
+    'postgres://app:$DB_PASS@db.example.com/app',
+    'postgres://app:{password}@db.example.com/app',
+    'postgres://app:{{ .Values.db.password }}@db.example.com/app',
+  ]) {
+    assert.equal(findSecret(text), null, text);
+  }
+});
+
+test('secret scan tells real keys from placeholders and header checks', () => {
+  assert.match(findSecret(`-----BEGIN PGP ${'PRIVATE KEY BLOCK-----'}\nVersion: GnuPG v2\n\n${fake.keyBody}`) || '', /Özel anahtar/);
+  assert.match(findSecret(`const pem = "${fake.privateKey}\\n${fake.keyBody}";`) || '', /Özel anahtar/);
+  for (const text of [
+    'ANTHROPIC_API_KEY=sk-ant-' + 'your-api-key-goes-here',
+    'OPENAI_API_KEY=sk-' + 'x'.repeat(40),
+    `if (!pem.startsWith('${fake.privateKey}')) throw new Error('not a PEM private key');`,
+  ]) {
+    assert.equal(findSecret(text), null, text);
+  }
+  const demo = [{ alg: 'HS256', typ: 'JWT' }, { iss: 'supabase-demo', role: 'service_role', exp: 1983812996 }].map((o) => Buffer.from(JSON.stringify(o)).toString('base64url'));
+  assert.equal(findSecret(`${demo.join('.')}.${'c'.repeat(30)}`), null, 'the key every local Supabase shares is public');
+});
+
+test('secret scan stays fast on long text without a match', () => {
+  const text = ('-eyJ' + 'A'.repeat(8)).repeat(20000);
+  const start = performance.now();
+  assert.equal(findSecret(text), null);
+  assert.ok(performance.now() - start < 1000, 'a 240 KB text takes well under the hook timeout');
+});
+
+test('file guard lets an edit keep a secret that was already there', () => {
+  const root = tempDir();
+  const file_path = path.join(root, 'src/db.ts');
+  const line = `export const k = "${fake.aws}";`;
+  assert.equal(checkFileWrite('Edit', { file_path, old_string: line, new_string: `// legacy\n${line}` }, root), null);
+  assert.equal(checkFileWrite('Edit', { file_path, old_string: line, new_string: `${line}\nconst t = "${fake.github}";` }, root).decision, 'deny');
+  assert.equal(checkFileWrite('Write', { file_path: path.join(root, '.envrc'), content: `export KEY=${fake.aws}` }, root), null);
+});
+
+test('file guard knows every file name of a linter or formatter config', () => {
+  const root = tempDir();
+  for (const name of ['.prettierrc.mjs', '.prettierrc.toml', '.prettierrc.json5', 'prettier.config.ts', 'stylelint.config.ts', '.stylelintrc.mjs', '.eslintignore', 'biome.jsonc', 'ruff.toml', 'mypy.ini']) {
+    write(root, name, '');
+    assert.equal(checkFileWrite('Write', { file_path: path.join(root, name), content: 'x' }, root)?.decision, 'ask', name);
+  }
+  write(root, 'src/prettier.ts', '');
+  assert.equal(checkFileWrite('Write', { file_path: path.join(root, 'src/prettier.ts'), content: 'x' }, root), null);
+});
+
+test('file guard asks about pyproject.toml only when a linter section changes', () => {
+  const root = tempDir();
+  const text = '[project]\nname = "app"\nversion = "1.0"\n\n[tool.ruff.lint]\nselect = ["E", "F"]\n\n[tool.pytest.ini_options]\naddopts = "-q"\n';
+  const file_path = write(root, 'pyproject.toml', text.replaceAll('\n', '\r\n'));
+  const edit = (old_string, new_string) => checkFileWrite('Edit', { file_path, old_string, new_string }, root)?.decision ?? null;
+  assert.equal(edit('version = "1.0"', 'version = "1.1"'), null);
+  assert.equal(edit('addopts = "-q"', 'addopts = "-q -x"'), null);
+  assert.equal(edit('select = ["E", "F"]', 'select = ["E"]'), 'ask');
+  assert.equal(edit('[tool.ruff.lint]\nselect = ["E", "F"]\n\n', ''), 'ask');
+  assert.equal(edit('[project]', '[tool.mypy]\nstrict = true\n\n[project]'), null, 'adding a check is fine');
+  assert.equal(checkFileWrite('Write', { file_path, content: text.replace('1.0', '2.0') }, root), null);
+  assert.equal(checkFileWrite('Write', { file_path, content: '[project]\nname = "app"\n' }, root).decision, 'ask');
+});
+
+test('file guard reads the files inside a patch', () => {
+  const root = tempDir();
+  write(root, 'eslint.config.js', 'export default [strict]\n');
+  write(root, 'pyproject.toml', '[project]\nversion = "1.0"\n\n[tool.ruff]\nline-length = 88\n');
+  const patch = (...body) => checkFileWrite('apply_patch', { command: ['*** Begin Patch', ...body, '*** End Patch'].join('\n') }, root);
+  const denied = patch('*** Update File: src/a.ts', '@@', '-old', '+new', '*** Add File: src/key.ts', `+export const k = "${fake.aws}";`);
+  assert.equal(denied.decision, 'deny');
+  assert.equal(patch('*** Update File: src/a.ts', '@@', ` export const k = "${fake.aws}";`, '-old', '+new'), null, 'an unchanged line is not new');
+  assert.equal(patch('*** Add File: .env.local', `+KEY=${fake.aws}`), null);
+  assert.equal(patch('*** Update File: eslint.config.js', '@@', '-export default [strict]', '+export default []').decision, 'ask');
+  assert.equal(patch('*** Delete File: eslint.config.js').decision, 'ask');
+  assert.equal(patch('*** Update File: pyproject.toml', '@@', '-version = "1.0"', '+version = "1.1"'), null);
+  assert.equal(patch('*** Update File: pyproject.toml', '@@ [tool.ruff]', '-line-length = 88', '+line-length = 200').decision, 'ask');
+});
+
+test('pre-tool-use hook reads PowerShell commands as PowerShell', () => {
+  const root = gitRepo();
+  const decision = (command) => hook(root, 'pre-tool-use', { tool_name: 'PowerShell', tool_input: { command } }).json?.hookSpecificOutput.permissionDecision ?? null;
+  assert.equal(decision("git commit -m @'\nit's; b\n'@ --no-verify"), 'deny');
+  assert.equal(decision("git commit -m @'\nit's -n\n'@"), null);
 });
 
 test('pre-tool-use hook emits a permission decision in any project and can be turned off', () => {

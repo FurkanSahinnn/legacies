@@ -15,6 +15,7 @@ import { buildContext, buildSubagentContext, renderAutoCard, renderCheckpoint, s
 import { projectBrief, workspaceBrief } from './crossproject.mjs';
 import { expandTerms, glossaryIndex } from './glossary.mjs';
 import { checkFileWrite, checkShellCommand } from './guards.mjs';
+import { patchedFiles } from './patch.mjs';
 import { BUILD_ARGS, startGraphify, startGraphUpdate as startGraphifyUpdate } from './graphify.mjs';
 import { contentIndex, lookupContent } from './content.mjs';
 import { docIndex, lookupDocs } from './docindex.mjs';
@@ -362,12 +363,16 @@ export function onPreToolUse(input) {
   const toolInput = input.tool_input || {};
   let verdict = null;
   if (name === 'Bash' || name === 'PowerShell') {
-    const reason = process.env.LEGACIES_GUARD_NOVERIFY === 'off' ? null : checkShellCommand(toolInput.command, { powershell: name === 'PowerShell' });
+    // Codex calls every shell Bash; on Windows it runs PowerShell.
+    const powershell = name === 'PowerShell' || (input.harness === 'codex' && process.platform === 'win32');
+    const reason = process.env.LEGACIES_GUARD_NOVERIFY === 'off' ? null : checkShellCommand(toolInput.command, { powershell });
     if (reason) verdict = { decision: 'deny', reason };
-  } else if (EDIT_TOOLS.has(name)) {
+  } else if (EDIT_TOOLS.has(name) || name === 'apply_patch') {
     verdict = checkFileWrite(name, toolInput, input.cwd);
   }
   if (!verdict) return null;
+  // Codex cannot ask: it reports such an answer as a failed hook. The model gets the reason instead.
+  if (verdict.decision === 'ask' && input.harness === 'codex') return additional('PreToolUse', `[legacies] ${verdict.reason}`);
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
@@ -376,9 +381,6 @@ export function onPreToolUse(input) {
     },
   };
 }
-
-// Codex edits files through apply_patch; the touched paths sit in the patch headers.
-const PATCH_FILE = /\*\*\* (?:Update|Add|Delete) File: ([^\n\r\\"]+)/g;
 
 function recordEdit(paths, sid, file) {
   if (file.startsWith(`${MEMORY_DIRNAME}/sessions/`)) record(paths, sid, { kind: 'handoff', file });
@@ -399,7 +401,7 @@ export function onPostToolUse(input) {
   const { root, paths } = locate(input);
   const toolInput = input.tool_input || {};
   const targets = isPatch
-    ? [...JSON.stringify(toolInput).matchAll(PATCH_FILE)].map((m) => m[1].trim())
+    ? patchedFiles(toolInput).map((change) => change.file)
     : [toolInput.file_path || toolInput.notebook_path].filter(Boolean);
   for (const target of targets) {
     const file = path.resolve(input.cwd || root || process.cwd(), target);

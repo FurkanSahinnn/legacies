@@ -173,6 +173,53 @@ test('OpenCode permission hook applies the shared shell and config guards', asyn
   assert.match(config.message, /lint\/format\/tip/);
 });
 
+test('OpenCode permission hook checks every resource and never softens a denial', async () => {
+  const root = gitRepo();
+  write(root, 'eslint.config.js', 'export default []\n');
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const config = path.join(root, 'eslint.config.js');
+
+  const denied = { sessionID: 'open-guard', action: 'write', resources: [config], effect: 'deny', message: 'host rule' };
+  await registered.permission.evaluate(denied);
+  assert.deepEqual([denied.effect, denied.message], ['deny', 'host rule']);
+
+  const second = { sessionID: 'open-guard', action: 'edit', resources: [path.join(root, 'src', 'a.ts'), config], effect: 'allow' };
+  await registered.permission.evaluate(second);
+  assert.equal(second.effect, 'ask');
+});
+
+test('OpenCode permission hook judges the text of an edit, not a whole-file write', async () => {
+  const root = gitRepo();
+  const file = write(root, 'pyproject.toml', '[project]\nversion = "1.0"\n\n[tool.ruff]\nline-length = 88\n');
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const effect = async (action, input) => {
+    const event = { sessionID: 'open-guard', action, resources: [file], metadata: { input }, effect: 'allow' };
+    await registered.permission.evaluate(event);
+    return event.effect;
+  };
+  const patch = (...lines) => ({ patchText: ['*** Begin Patch', '*** Update File: pyproject.toml', '@@', ...lines, '*** End Patch'].join('\n') });
+
+  assert.equal(await effect('edit', { filePath: file, oldString: '"1.0"', newString: '"1.1"' }), 'allow');
+  assert.equal(await effect('edit', { filePath: file, oldString: '88', newString: '200' }), 'ask');
+  assert.equal(await effect('patch', patch('-version = "1.0"', '+version = "1.1"')), 'allow');
+  assert.equal(await effect('patch', patch('-line-length = 88', '+line-length = 200')), 'ask');
+  assert.equal(await effect('write', {}), 'allow', 'without the new text there is nothing to compare');
+});
+
+test('OpenCode checks patches and PowerShell commands before they run', async () => {
+  const root = gitRepo();
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const before = (tool, input) => registered.tool['execute.before']({ sessionID: 'open-guard', tool, input });
+
+  const patchText = ['*** Begin Patch', '*** Add File: src/key.ts', `+export const k = '${'sk-proj-' + 'a'.repeat(40)}'`, '*** End Patch'].join('\n');
+  await assert.rejects(before('apply_patch', { patchText }), /OpenAI API anahtarı/);
+  await assert.rejects(before('patch', { patchText }), /OpenAI API anahtarı/);
+  await assert.rejects(before('powershell', { command: "git commit -m @'\nit's; b\n'@ --no-verify" }), /--no-verify engellendi/);
+});
+
 test('OpenCode blocks a secret-bearing write before the tool executes', async () => {
   const root = gitRepo();
   const { ctx, registered } = fakeContext(root);

@@ -118,7 +118,9 @@ Açıkken Claude Code ve Codex, alt ajanlara ayrı görevler vermek ve bulgular�
 
 Codex kuruluysa `legacies setup` projeye Codex hook'larını da ekler: `.codex/hooks.json`, git'e girmez. Hook'ların çalışması için iki adım gerekir:
 1. Codex'te projeye güven.
-2. `/hooks` ekranında legacies hook'larını onayla.
+2. `/hooks` ekranında legacies hook'larını onayla. Güncellemeden sonra yeni eklenen hook'lar için bunu tekrarla.
+
+Korumalar Codex'te de çalışır: `--no-verify` ve koda yazılan sırlar reddedilir. Codex hook'ları soru soramadığı için lint ya da format ayarı değişirken sana sorulmaz, yalnızca model uyarılır.
 
 Hook'u olmayan bir AI için oturum başında `legacies context` aynı bağlamı verir.
 

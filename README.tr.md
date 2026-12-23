@@ -447,10 +447,12 @@ Bu korumalar `.legacies/` olsun ya da olmasın her projede çalışır ve ECC'ni
 | Koruma | Ne yapar | Kapatmak için |
 |---|---|---|
 | Git hook'larını atlama | `--no-verify` (ve kısaltmaları), `commit -n`, `core.hooksPath` değiştirme ya da kaldırma, `HUSKY=0` → **reddedilir**. Yalnızca gerçekten çalışacak git komutuna bakılır, `$(...)` ve `bash -c "..."` içindekine de: commit mesajları, heredoc metni ve `core.hooksPath`'i okumak serbesttir. Dikkatsizce yapılan atlamaları yakalar; değişkenler, alias'lar ve betik dosyaları izlenmez | `LEGACIES_GUARD_NOVERIFY=off` |
-| Sır taraması | Yazılan içerikte AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google anahtarı, özel anahtar, Supabase `service_role` JWT'si ya da şifreli veritabanı adresi varsa **reddedilir**. `.env*` dosyalarına izin verilir. Yerel geliştirme adresleri (`postgres:postgres@localhost`) ve anon anahtarı serbesttir | `LEGACIES_GUARD_SECRETS=off` |
-| Lint/format ayarı | Mevcut eslint, prettier, biome, ruff, mypy veya stylelint ayarı düzenlenecekse **sana sorulur**. Amaç, kodu düzeltmek yerine kontrolü gevşetmeyi engellemek | `LEGACIES_GUARD_CONFIG=off` |
+| Sır taraması | Yazılan içerikte AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google anahtarı, özel anahtar, Supabase `service_role` JWT'si ya da şifreli veritabanı adresi varsa **reddedilir**. `.env*` dosyalarına izin verilir. Yerel geliştirme adresleri (`postgres:postgres@localhost`), örnek değerler (`sk-ant-your-api-key`, `${DB_PASS}`), anon anahtarı ve düzenlenen metinde zaten bulunan sır serbesttir | `LEGACIES_GUARD_SECRETS=off` |
+| Lint/format ayarı | Mevcut eslint, prettier, biome, ruff, mypy veya stylelint ayarı düzenlenecekse **sana sorulur**. `pyproject.toml` ve `setup.cfg` dosyalarında yalnızca ruff, mypy ve flake8 bölümlerine bakılır. Amaç, kodu düzeltmek yerine kontrolü gevşetmeyi engellemek | `LEGACIES_GUARD_CONFIG=off` |
 
 Hepsini birden kapatmak için: `LEGACIES_GUARDS=off`.
+
+Sır taraması ve ayar koruması ajanın dosya düzenlemelerine bakar; terminalden yazılan dosya (`cat > dosya`, `sed -i`) denetlenmez. OpenCode ve Codex aynı korumaları adaptörleriyle alır. Codex hook'ları soru soramaz; bu yüzden orada lint ya da format ayarındaki bir değişiklik durdurulmaz, modele yalnızca gerekçe iletilir.
 
 ## Kodlama kuralları
 
@@ -513,7 +515,7 @@ legacies codex status
 legacies codex uninstall
 ```
 
-`install`, projenin `.codex/hooks.json` dosyasına oturum ve alt ajan başlangıcı, mesaj başı bağlam, düzenleme kaydı, sıkıştırma öncesi kontrol noktası ve devir kartı hatırlatması için hook ekler. Daha önce kurulmuş bir projede `SubagentStart` hook'unu eklemek için güncel kopyadan `legacies codex install` çalıştır.
+`install`, projenin `.codex/hooks.json` dosyasına oturum ve alt ajan başlangıcı, mesaj başı bağlam, [güvenlik korumaları](#güvenlik-korumaları), düzenleme kaydı, sıkıştırma öncesi kontrol noktası ve devir kartı hatırlatması için hook ekler. Daha önce kurulmuş bir projede yeni hook'ları (`SubagentStart` ve `PreToolUse`) `legacies update` ya da güncel kopyadan `legacies codex install` ekler. Codex yeni bir hook'u sen `/hooks` ekranında onaylayana kadar atlar.
 - Oturum başı bağlamı, hafıza komutlarının nasıl kullanılacağını da anlatır.
 - Dosyadaki diğer hook'lar korunur ve dosya git'ten gizlenir.
 - Git'te takip edilen bir `hooks.json` hiç değiştirilmez.

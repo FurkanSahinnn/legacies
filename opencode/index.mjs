@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFrontmatter } from '../scripts/lib/frontmatter.mjs';
 import { HANDLERS } from '../scripts/lib/hooks.mjs';
+import { patchedFiles } from '../scripts/lib/patch.mjs';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -48,6 +49,8 @@ function toolName(name) {
     apply_patch: 'apply_patch',
     bash: 'Bash',
     shell: 'Bash',
+    powershell: 'PowerShell',
+    pwsh: 'PowerShell',
   };
   return names[String(name || '').toLowerCase()] || name;
 }
@@ -69,17 +72,21 @@ function guardDecision(result) {
   return { effect: output.permissionDecision, message: output.permissionDecisionReason };
 }
 
-function permissionTool(event) {
+// The tool calls a permission request stands for: one per file, or one shell command.
+function permissionCalls(event) {
   const action = String(event.action || '').toLowerCase();
   const resources = Array.isArray(event.resources) ? event.resources : [];
   const metadataInput = event.metadata?.input && typeof event.metadata.input === 'object' ? event.metadata.input : {};
   if (action === 'bash' || action === 'shell' || action === 'powershell') {
-    return { name: 'Bash', input: { ...metadataInput, command: metadataInput.command || resources.join(' ') } };
+    return [{ name: toolName(action), input: { ...metadataInput, command: metadataInput.command || resources.join(' ') } }];
   }
   if (['write', 'edit', 'patch', 'apply_patch'].includes(action)) {
-    return { name: 'Write', input: toolInput({ ...metadataInput, filePath: metadataInput.filePath || metadataInput.path || resources[0] }) };
+    if (patchedFiles(metadataInput).length) return [{ name: 'apply_patch', input: metadataInput }];
+    const own = metadataInput.filePath || metadataInput.path;
+    const name = action === 'write' ? 'Write' : 'Edit';
+    return [...new Set(own ? [own, ...resources] : resources)].map((filePath) => ({ name, input: toolInput({ ...metadataInput, filePath }) }));
   }
-  return null;
+  return [];
 }
 
 function disposeAll(registrations) {
@@ -129,13 +136,11 @@ export function createOpenCodePlugin({ pluginRoot = DEFAULT_ROOT, dataDir = defa
       }));
 
       registrations.push(await ctx.permission.hook('evaluate', (event) => {
-        const mapped = permissionTool(event);
-        if (!mapped) return;
-        const verdict = guardDecision(run('pre-tool-use', {
-          session_id: event.sessionID,
-          tool_name: mapped.name,
-          tool_input: mapped.input,
-        }));
+        if (event.effect === 'deny') return;
+        const verdicts = permissionCalls(event)
+          .map((call) => guardDecision(run('pre-tool-use', { session_id: event.sessionID, tool_name: call.name, tool_input: call.input })))
+          .filter(Boolean);
+        const verdict = verdicts.find((v) => v.effect === 'deny') || verdicts[0];
         if (!verdict) return;
         event.effect = verdict.effect;
         event.message = verdict.message;

@@ -449,10 +449,12 @@ These guards run in every project, with or without `.legacies/`, and take the pl
 | Guard | What it does | To turn off |
 |---|---|---|
 | Skipping git hooks | `--no-verify` (and its short forms), `commit -n`, changing or unsetting `core.hooksPath`, `HUSKY=0` → **denied**. Only a git command that would run counts, also inside `$(...)` or `bash -c "..."`: commit messages, heredoc text and reading `core.hooksPath` are left alone. It catches careless shortcuts; variables, aliases and script files are not followed | `LEGACIES_GUARD_NOVERIFY=off` |
-| Secret scan | If the content being written holds an AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google key, a private key, a Supabase `service_role` JWT or a database URL with a password, it is **denied**. `.env*` files are allowed. Local development URLs (`postgres:postgres@localhost`) and the anon key are allowed | `LEGACIES_GUARD_SECRETS=off` |
-| Lint/format config | If an existing eslint, prettier, biome, ruff, mypy or stylelint config is about to be edited, **you are asked**. The aim is to prevent loosening the check instead of fixing the code | `LEGACIES_GUARD_CONFIG=off` |
+| Secret scan | If the content being written holds an AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google key, a private key, a Supabase `service_role` JWT or a database URL with a password, it is **denied**. `.env*` files are allowed. Local development URLs (`postgres:postgres@localhost`), placeholders (`sk-ant-your-api-key`, `${DB_PASS}`), the anon key and a secret the edited text already held are allowed | `LEGACIES_GUARD_SECRETS=off` |
+| Lint/format config | If an existing eslint, prettier, biome, ruff, mypy or stylelint config is about to be edited, **you are asked**. In `pyproject.toml` and `setup.cfg` only the ruff, mypy and flake8 sections count. The aim is to prevent loosening the check instead of fixing the code | `LEGACIES_GUARD_CONFIG=off` |
 
 To turn them all off at once: `LEGACIES_GUARDS=off`.
+
+The secret scan and the config guard look at the agent's file edits; a file written from the shell (`cat > file`, `sed -i`) is not checked. OpenCode and Codex get the same guards through their adapters. Codex hooks cannot ask, so there a change to a lint or format config is not stopped; the model is only given the reason.
 
 ## Coding rules
 
@@ -515,7 +517,7 @@ legacies codex status
 legacies codex uninstall
 ```
 
-`install` adds hooks to the project's `.codex/hooks.json` for session and subagent start, per-message context, the edit record, the pre-compaction checkpoint and the handoff card reminder. In a project set up earlier, run `legacies codex install` from the current copy to add the `SubagentStart` hook.
+`install` adds hooks to the project's `.codex/hooks.json` for session and subagent start, per-message context, the [safety guards](#safety-guards), the edit record, the pre-compaction checkpoint and the handoff card reminder. In a project set up earlier, `legacies update` (or `legacies codex install` from the current copy) adds the newer hooks: `SubagentStart` and `PreToolUse`. Codex skips a new hook until you approve it on the `/hooks` screen.
 - The session-start context also explains how to use the memory commands.
 - Other hooks in the file are kept, and the file is hidden from git.
 - A `hooks.json` tracked in git is never changed.
