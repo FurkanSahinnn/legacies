@@ -139,7 +139,7 @@ Show the plan in chat (requirements, phases with tasks and checkpoints, dependen
 
 - Build task by task in thin slices, test-first, with the Legacies tdd-workflow skill. Tick tasks off in the plan file as they pass, and stop at each checkpoint for the user.
 - When something breaks, find the cause with the Legacies debugging skill before fixing it. If the build breaks, use the project's build resolver agent when one is installed (`build-error-resolver` from the typescript pack, `go-build-resolver` and the like from other language packs).
-- Run the Legacies verification-loop skill before calling the work done, and review the result with the review-pr skill.
+- Run the Legacies verification-loop skill before calling the work done. Then suggest a review with `/legacies:review-pr` (`$legacies:review-pr` in Codex): only the user can start it.
 - Save decisions with the Legacies remember skill, and leave a card with the handoff skill at milestones. In Claude Code these are `/legacies:<skill>` commands; in Codex they are `$legacies:<skill>` references.
 
 ## Example

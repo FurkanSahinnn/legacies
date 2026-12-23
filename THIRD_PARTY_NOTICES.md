@@ -91,7 +91,7 @@ legacies does not bundle the process-methodology plugins it may suggest, such as
 
 ## agent-skills
 
-https://github.com/addyosmani/agent-skills (commit aeac41d4d005999432bb7312f7ff06383a91d59d)
+https://github.com/addyosmani/agent-skills (commit 702dac3bb2282d8c88c003acb15070e21331cd08)
 
 legacies' process skills are adapted from agent-skills. Each file names its agent-skills source in an HTML comment right after its frontmatter; files that also keep ECC material name both.
 
@@ -101,8 +101,9 @@ legacies' process skills are adapted from agent-skills. Each file names its agen
   - `spec`: from `skills/spec-driven-development` and `skills/interview-me`.
   - `plan`: the task breakdown, from `skills/planning-and-task-breakdown`.
   - `search-first`: the official-docs section, from `skills/source-driven-development`.
+  - `review-pr`: the check of the working tree, from `skills/code-review-and-quality`.
 - **Core agent** (`agents/`): `code-reviewer`, the review additions from `skills/code-review-and-quality`.
-- **Eval cases** (`evals/`): `tdd-fires-on-pasted-bug` and `debugging-fires-on-diagnosis` adapt the prompts and graders of `evals/plugin/tdd-fires-on-pasted-bug` and `evals/plugin/tdd-stays-quiet-on-debug`.
+- **Eval cases** (`evals/`): `tdd-fires-on-pasted-bug`, `debugging-fires-on-diagnosis` and `simplify-keeps-behavior` adapt the prompts and graders of `evals/plugin/tdd-fires-on-pasted-bug`, `evals/plugin/tdd-stays-quiet-on-debug` and `evals/plugin/simplify-fires-on-pasted-function`.
 
 agent-skills is distributed under this license:
 

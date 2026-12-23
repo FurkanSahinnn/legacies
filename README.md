@@ -139,7 +139,7 @@ Once you confirm, it removes them all. Its defaults are on the safe side:
 | When | What happens |
 |---|---|
 | At session start | The project card, current state, last handoff card, note index and freshness information are added to the context within a budget (≤8,000 characters). If the budget is tight, the note index is fitted in full first and the end of the project card is cut. |
-| On every message | Code locations and notes related to the message are added, as many as fit the budget (2,500 characters by default). Code locations come first. Stale notes are marked as needing verification. Only the locations and notes actually shown are written to the session record. If a bug in the code's behavior is being fixed, a reminder asks for a test that shows the bug first. |
+| On every message | Code locations and notes related to the message are added, as many as fit the budget (2,500 characters by default). Code locations come first. Stale notes are marked as needing verification. Only the locations and notes actually shown are written to the session record. If a bug in the code's behavior is being fixed, a reminder asks for a test that shows the bug first; for a request to simplify or refactor, one asks to keep the behavior and to name every input that now answers differently. |
 | When a file is edited | The changed file is written to the session record. |
 | When a subagent starts | A short summary of the memory is added to the subagent (≤4,000 characters): the note index (title, summary, file) and the project card. It is not added to Claude Code's own helper agents (`claude-code-guide`, `statusline-setup`). The guards and the edit record also run on subagents' tool calls. |
 | Before compaction | A checkpoint is saved: the user's latest requests (verbatim), the to-dos, changed files, commits and git status. |
@@ -556,7 +556,7 @@ Environment variables:
 |---|---|
 | `LEGACIES_DISABLED=1` | Turns off all hooks |
 | `LEGACIES_STOP_REMINDER=off` | Turns off the handoff card reminder |
-| `LEGACIES_PROMPT_CONTEXT=off` | Turns off the per-message note and code location suggestions and the test-first reminder |
+| `LEGACIES_PROMPT_CONTEXT=off` | Turns off the per-message note and code location suggestions and the test-first and keep-the-behavior reminders |
 | `LEGACIES_SUBAGENT_CONTEXT=off` | Turns off adding the memory summary to subagents |
 | `LEGACIES_HINT=off` | Turns off the setup hint |
 
