@@ -22,8 +22,8 @@ Patterns for controlling LLM API costs while maintaining quality. Combines model
 Automatically select cheaper models for simple tasks, reserving expensive models for complex ones.
 
 ```python
-MODEL_SONNET = "claude-sonnet-5"
-MODEL_HAIKU = "claude-haiku-4-5-20251001"
+MODEL_SONNET = "claude-sonnet-5-6"
+MODEL_HAIKU = "claude-haiku-5-5"
 
 _SONNET_TEXT_THRESHOLD = 10_000  # chars
 _SONNET_ITEM_THRESHOLD = 30     # items
@@ -38,7 +38,7 @@ def select_model(
         return force_model
     if text_length >= _SONNET_TEXT_THRESHOLD or item_count >= _SONNET_ITEM_THRESHOLD:
         return MODEL_SONNET  # Complex task
-    return MODEL_HAIKU  # Simple task (3-4x cheaper)
+    return MODEL_HAIKU  # Simple task (20x cheaper per token)
 ```
 
 ### 2. Immutable Cost Tracking
@@ -141,34 +141,43 @@ def process(text: str, config: Config, tracker: CostTracker) -> tuple[Result, Co
     # 3. Call with retry + caching
     response = call_with_retry(lambda: client.messages.create(
         model=model,
+        max_tokens=16_000,  # Thinking counts toward this limit, not only the answer
         messages=build_cached_messages(system_prompt, text),
     ))
 
-    # 4. Track cost (immutable)
+    # 4. Track cost (immutable); usage.output_tokens includes thinking
     record = CostRecord(model=model, input_tokens=..., output_tokens=..., cost_usd=...)
     tracker = tracker.add(record)
 
     return parse_result(response), tracker
+
+def parse_result(response) -> Result:
+    """Pick blocks by type: the first one can be a thinking block."""
+    text = "".join(block.text for block in response.content if block.type == "text")
+    # Any other stop reason means the answer was cut off (max_tokens) or declined (refusal)
+    return Result(text=text, complete=response.stop_reason == "end_turn")
 ```
 
 ## Pricing Reference (2026)
 
 | Model | Input ($/1M tokens) | Output ($/1M tokens) | Relative Cost |
 |-------|---------------------|----------------------|---------------|
-| Haiku 3.5 (legacy) | \$0.80 | \$4.00 | 0.8x |
-| Haiku 4.5 | \$1.00 | \$5.00 | 1x |
-| Sonnet 5 | \$2.00 | \$10.00 | 2x |
-| Sonnet 4.6 | \$3.00 | \$15.00 | 3x |
-| Opus 4.8 | \$5.00 | \$25.00 | 5x |
-| Fable 5 / Mythos 5 | \$10.00 | \$50.00 | 10x |
-| Opus 4.0 / 4.1 (legacy) | \$15.00 | \$75.00 | 15x |
+| Haiku 5.5, prompts up to 100K tokens | \$0.10 | \$0.50 | 1x |
+| Haiku 5.5, longer prompts | \$0.50 | \$2.50 | 5x |
+| Haiku 4.5 (older) | \$1.00 | \$5.00 | 10x |
+| Sonnet 5.6 | \$2.00 | \$10.00 | 20x |
+| Opus 5.6 | \$4.00 | \$20.00 | 40x |
+| Fable 5.2 | \$8.00 | \$40.00 | 80x |
+
+Prices and model IDs change; check the [pricing page](https://platform.claude.com/docs/en/about-claude/pricing) before you hardcode them.
 
 ## Best Practices
 
 - **Start with the cheapest model** and only route to expensive models when complexity thresholds are met
 - **Set explicit budget limits** before processing batches — fail early rather than overspend
 - **Log model selection decisions** so you can tune thresholds based on real data
-- **Use prompt caching** for system prompts over 1024 tokens — saves both cost and latency
+- **Use prompt caching** for long system prompts that repeat — saves both cost and latency. The shortest prompt that can be cached depends on the model.
+- **Budget for thinking** — it is billed as output. Tune it with `output_config={"effort": ...}` and keep `max_tokens` well above the length of the answer.
 - **Never retry on authentication or validation errors** — only transient failures (network, rate limit, server error)
 
 ## Anti-Patterns to Avoid
