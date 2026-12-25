@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { claude, MARKETPLACE } from './installer.mjs';
 import { PERSONAL_MARKETPLACE } from './personal.mjs';
-import { syncPackRules } from './rules.mjs';
+import { leftRules, syncPackRules } from './rules.mjs';
 import { readJson, samePath } from './util.mjs';
 
 export const OFFICIAL = 'claude-plugins-official';
@@ -149,8 +149,11 @@ export function changeSteps({ pluginRoot, root, changes, packsAfter, marketplace
   steps.push({
     title: 'Paket kuralları (.claude/rules)',
     run: async () => {
-      const r = syncPackRules(pluginRoot, root, packsAfter());
-      return `${r.count} kural${r.removed ? `, ${r.removed} kaldırıldı` : ''}`;
+      const r = syncPackRules(pluginRoot, root, packsAfter(), { teamWide: changes.remove.filter((c) => c.scope === 'project').map((c) => c.id) });
+      // Files left by an earlier command were reported then.
+      const now = new Set(changes.remove.map((c) => packIdOf(c.id)));
+      const left = leftRules(Object.fromEntries(Object.entries(r.left || {}).filter(([id]) => now.has(id))));
+      return [`${r.count} kural`, r.removed && `${r.removed} kaldırıldı`, left].filter(Boolean).join(', ');
     },
   });
   return steps;

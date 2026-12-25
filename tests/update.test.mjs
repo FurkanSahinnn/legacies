@@ -182,6 +182,31 @@ test('update shows git the rules of a team pack that an earlier version hid, and
   assert.deepEqual(s.claudeCalls(), []);
 });
 
+test('update refreshes the rules of a local pack next to committed rules of a team pack', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  const publishNew = (rel) => {
+    write(p.publisher, rel, '# New file\n');
+    commit(p.publisher, rel);
+    git(p.publisher, 'push', '-q');
+  };
+  publishNew('packs/go/rules/go.md');
+  git(p.loaded, 'pull', '-q');
+  write(root, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'legacies-react@legacies': true } }));
+  syncPackRules(p.loaded, root, ['react', 'go']);
+  commit(root, 'react for the team');
+  p.publish('packs/go/rules/go.md', newRule);
+  p.publish('packs/react/rules/react-react.md', newRule);
+  publishNew('packs/react/rules/react-new.md');
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(read(root, '.claude/rules/legacies-go.md'), /NEW RULE FROM UPSTREAM/);
+  assert.match(boxed(r.stdout), /paket kuralları \(react\): git'te takip ediliyor/);
+  assert.equal(git(root, 'status', '--porcelain', '-uall'), '', 'nothing of the committed pack changes, and no file is added to it');
+  assert.match(s.update([]).stdout, /Her şey güncel/);
+});
+
 test('the refresh runs the pulled code, not the code the update started with', () => {
   const p = published();
   const s = sandbox(p.loaded);
