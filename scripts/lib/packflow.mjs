@@ -42,11 +42,11 @@ function finalPacks(plugins, changes) {
   return [...on].map(packIdOf).filter(Boolean);
 }
 
-async function applyChanges({ pluginRoot, root, scope, info, changes }) {
+async function applyChanges({ pluginRoot, root, info, changes }) {
   const failedIds = new Set();
   const done = (list) => list.filter((c) => !failedIds.has(c.id));
   const packsAfter = () => finalPacks(info.plugins, { add: done(changes.add), remove: done(changes.remove) });
-  const steps = changeSteps({ pluginRoot, root, scope, changes, packsAfter, marketplaces: info.marketplaces });
+  const steps = changeSteps({ pluginRoot, root, changes, packsAfter, marketplaces: info.marketplaces });
   let failed = 0;
   for (const step of steps) {
     if ((await ui.task(step.title, step.run)).ok) continue;
@@ -110,7 +110,7 @@ export async function choosePacks({ pluginRoot, root, scope = 'local', yes = fal
     return;
   }
   ui.section('Uygulanıyor');
-  finish(await applyChanges({ pluginRoot, root, scope, info, changes }));
+  finish(await applyChanges({ pluginRoot, root, info, changes }));
 }
 
 export async function changePacks({ pluginRoot, root, names, enable, scope = 'local', dryRun = false }) {
@@ -127,7 +127,7 @@ export async function changePacks({ pluginRoot, root, names, enable, scope = 'lo
     showDryRun();
     return;
   }
-  finish(await applyChanges({ pluginRoot, root, scope, info, changes }));
+  finish(await applyChanges({ pluginRoot, root, info, changes }));
 }
 
 // Deleting a pack for good: it is uninstalled at its own scope and its rules leave the project. Turning
@@ -157,7 +157,7 @@ export async function removePacks({ pluginRoot, root, names, scope = 'local', ye
     process.exitCode = 1;
     return;
   }
-  finish(await applyChanges({ pluginRoot, root, scope, info, changes }));
+  finish(await applyChanges({ pluginRoot, root, info, changes }));
 }
 
 export function describeSuggestions(info) {

@@ -10,7 +10,7 @@ import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } fro
 import { claudeCommand, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
 import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
-import { bundledRules, installedRuleName, installedRules, installRules, projectRulesDir, syncPackRules } from './rules.mjs';
+import { bundledRules, installedRuleName, installedRules, installRules, projectRulesDir, shownRulesCurrent, syncPackRules } from './rules.mjs';
 import { registeredProjects } from './runtime.mjs';
 import * as ui from './tui.mjs';
 import { claudeConfigDir, exists, oneLine, readJson, readText, samePath } from './util.mjs';
@@ -239,12 +239,12 @@ function rulesParts(pluginRoot, root) {
   }
   if (packIds.length) {
     const names = [...Object.values(packs).flat(), ...packIds.flatMap((id) => packRuleNames(pluginRoot, id)), PACK_RULES_MANIFEST];
-    // exclude: false keeps the project's git setup as it is: a team that commits pack rules keeps doing so.
+    // exclude: false adds no line that hides rules: a team that commits its pack rules keeps doing so.
     const refresh = () => {
       const r = syncPackRules(pluginRoot, root, packIds, { exclude: false });
       return `${r.count} kural${r.removed ? `, ${r.removed} kaldırıldı` : ''}`;
     };
-    parts.push(guarded({ id: 'pack-rules', label: `paket kuralları (${packIds.join(', ')})`, fix: null, current: packRulesCurrent(pluginRoot, dir, packs) }, tracked, names, refresh));
+    parts.push(guarded({ id: 'pack-rules', label: `paket kuralları (${packIds.join(', ')})`, fix: null, current: packRulesCurrent(pluginRoot, dir, packs) && shownRulesCurrent(root) }, tracked, names, refresh));
   }
   return parts;
 }

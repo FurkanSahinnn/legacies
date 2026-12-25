@@ -3,12 +3,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { installProjectCodex, uninstallProjectCodex } from '../scripts/lib/codex.mjs';
 import { installProjectOpenCode, openCodeFileTracked, uninstallProjectOpenCode } from '../scripts/lib/opencode.mjs';
 import { excludePattern, findProjectRoot, isGitRepo, removeExcludePattern } from '../scripts/lib/project.mjs';
+import { installRules, projectRulesDir, syncPackRules, uninstallRules } from '../scripts/lib/rules.mjs';
 import { pullPlan } from '../scripts/lib/update.mjs';
 import { cli, commit, gitRepo, hook, run, tempDir, write } from './helpers.mjs';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const status = (dir) => run(dir, 'git', ['status', '--porcelain', '-uall']);
 const excludeText = (top) => fs.readFileSync(path.join(top, '.git', 'info', 'exclude'), 'utf8');
 const context = (res) => res.json?.hookSpecificOutput?.additionalContext || '';
@@ -54,6 +57,20 @@ test('the rules, the Codex hooks and the OpenCode adapter of a package stay out 
   uninstallProjectCodex(pkg);
   uninstallProjectOpenCode(pkg);
   assert.equal(excludeText(top), before);
+});
+
+test('the rules of a team pack of a package are visible to git', () => {
+  const { top, pkg } = packageWithMemory('apps/[id]');
+  write(pkg, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'legacies-go@legacies': true } }));
+  commit(top, 'go for the team');
+  installRules(ROOT, projectRulesDir(pkg), { projectRoot: pkg });
+  syncPackRules(ROOT, pkg, ['go', 'react']);
+  const seen = status(top);
+  assert.match(seen, /legacies-golang-/);
+  assert.doesNotMatch(seen, /react|common|json/);
+  uninstallRules(projectRulesDir(pkg), { projectRoot: pkg });
+  syncPackRules(ROOT, pkg, []);
+  assert.doesNotMatch(excludeText(top), /rules/);
 });
 
 test('adapter files that a package commits are not written over', () => {

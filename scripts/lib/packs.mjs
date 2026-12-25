@@ -127,7 +127,7 @@ export function resolvePluginIds(names, { catalog, personal }) {
 
 // One runnable step per change, in an order that never leaves a pack without its marketplace.
 // `packsAfter` is called when the rules step runs, so packs whose step failed keep their old rules state.
-export function changeSteps({ pluginRoot, root, scope, changes, packsAfter, marketplaces }) {
+export function changeSteps({ pluginRoot, root, changes, packsAfter, marketplaces }) {
   const steps = [];
   const known = (name) => marketplaces.some((m) => m.name === name);
   const addsPack = changes.add.some((c) => packIdOf(c.id));
@@ -149,7 +149,7 @@ export function changeSteps({ pluginRoot, root, scope, changes, packsAfter, mark
   steps.push({
     title: 'Paket kuralları (.claude/rules)',
     run: async () => {
-      const r = syncPackRules(pluginRoot, root, packsAfter(), { exclude: scope === 'local' });
+      const r = syncPackRules(pluginRoot, root, packsAfter());
       return `${r.count} kural${r.removed ? `, ${r.removed} kaldırıldı` : ''}`;
     },
   });

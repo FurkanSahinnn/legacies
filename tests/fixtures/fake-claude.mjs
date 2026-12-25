@@ -31,6 +31,14 @@ const [a0, a1, a2, a3] = args;
 let output = '';
 // Like the real CLI, a local or project install is reached only from its own project's folder.
 const inReach = (p) => p.scope === 'user' || !p.projectPath || p.projectPath === process.cwd();
+// The real CLI keeps what is on for the whole team in the project's .claude/settings.json.
+const shareEnabled = (id, on) => {
+  const file = '.claude/settings.json';
+  const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  settings.enabledPlugins = { ...settings.enabledPlugins, [id]: on };
+  fs.mkdirSync('.claude', { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+};
 const refuse = (message) => {
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
   process.stderr.write(`fake claude: ${message}`);
@@ -72,11 +80,14 @@ else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
   const scope = opt('--scope') || 'user';
   const local = scope !== 'user';
   state.plugins.push({ id: a2, scope, enabled: true, projectEnabled: scope === 'project', installPath: 'cache', ...(local ? { projectPath: process.cwd() } : {}) });
+  if (scope === 'project') shareEnabled(a2, true);
 } else if (a0 === 'plugin' && (a1 === 'uninstall' || a1 === 'remove')) {
   const scope = opt('--scope') || 'user';
   const gone = state.plugins.filter((p) => p.id === a2 && p.scope === scope && inReach(p));
   if (!gone.length) refuse(`${a2} is not installed in ${scope} scope`);
   state.plugins = state.plugins.filter((p) => !gone.includes(p));
+  // Left out by JSON.stringify, as the real CLI drops the entry.
+  if (scope === 'project') shareEnabled(a2, undefined);
 } else if (a0 === 'plugin' && (a1 === 'enable' || a1 === 'disable')) {
   // Like the real CLI: enabled is what holds in this folder, projectEnabled what the shared project settings
   // say. Without --scope it finds the scope itself, but only among the installs this folder reaches. A plugin
@@ -88,7 +99,9 @@ else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
   if (!hits.length) refuse(`Plugin "${a2}" is already ${a1}d`);
   for (const p of hits) {
     p.enabled = wanted;
-    if (scopeOf(p) === 'project') p.projectEnabled = wanted;
+    if (scopeOf(p) !== 'project') continue;
+    p.projectEnabled = wanted;
+    shareEnabled(a2, wanted);
   }
 } else {
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));

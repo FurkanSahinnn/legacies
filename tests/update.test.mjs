@@ -166,6 +166,22 @@ test('update pulls the copy Claude Code loads, not the one it runs from, and ref
   assert.match(r.stdout.trimEnd().split('\n').slice(-3).join('\n'), /\/reload-plugins/, 'it ends with the reload reminder');
 });
 
+test('update shows git the rules of a team pack that an earlier version hid, and does it once', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  // An earlier version: the core rules' line, a team pack, and nothing that makes its rules visible.
+  syncPackRules(p.loaded, root, ['react'], { exclude: false });
+  write(root, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'legacies-react@legacies': true } }));
+  const seen = () => git(root, 'status', '--porcelain', '-uall', '--', '.claude/rules');
+  assert.equal(seen(), '');
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(seen().split('\n').map((l) => l.trim()), ['.legacies-pack-rules.json', 'legacies-react-react.md', 'legacies-react-testing.md'].map((name) => `?? .claude/rules/${name}`));
+  assert.match(s.update([]).stdout, /Her şey güncel/);
+  assert.deepEqual(s.claudeCalls(), []);
+});
+
 test('the refresh runs the pulled code, not the code the update started with', () => {
   const p = published();
   const s = sandbox(p.loaded);

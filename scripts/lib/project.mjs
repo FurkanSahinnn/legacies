@@ -184,7 +184,7 @@ export function excludeFile(root) {
 
 // git reads the patterns in info/exclude from the top of the checkout. legacies writes them for its project
 // folder (`/.legacies/`), so in a project below the top they get that folder in front.
-function anchored(root, pattern) {
+export function anchored(root, pattern) {
   const prefix = (git(root, ['rev-parse', '--show-prefix'], { trim: false }) || '').replace(/\r?\n$/, '');
   return `/${prefix.replace(/[\\*?[\]]/g, '\\$&')}${pattern.slice(1)}`;
 }
