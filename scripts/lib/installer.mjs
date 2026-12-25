@@ -312,7 +312,7 @@ export async function analyzeClaude({ pluginRoot, cwd = os.homedir(), timeout })
   const ours = new Set(skillNames(pluginRoot));
   const seen = new Set();
   for (const p of listed) {
-    if (p.id === PLUGIN_ID || !(p.enabled || p.projectEnabled) || seen.has(p.id)) continue;
+    if (p.id === PLUGIN_ID || !p.enabled || seen.has(p.id)) continue;
     const root = p.readFromFolder || p.installPath;
     // Claude Code lists the plugins built into it too; they have no folder, and nothing to compare.
     if (!root) continue;
@@ -426,7 +426,9 @@ export function planInstall({ pluginRoot, env, report, options }) {
   }
 
   const existing = env.claude && report.legacies.find((e) => e.scope === scope && samePath(e.projectPath, projectRoot));
-  const active = Boolean(existing && (existing.enabled || existing.projectEnabled));
+  // `enabled` is what holds in this folder; `projectEnabled` only repeats the team's .claude/settings.json. On
+  // there and off here means this user turned it off, which only the local scope takes back.
+  const active = Boolean(existing && existing.enabled);
   // `none` only prepares the machine (marketplace, launcher, adapters); each project is set up later.
   if (env.claude && scope !== 'none') steps.push({
     id: 'plugin',
@@ -437,7 +439,7 @@ export function planInstall({ pluginRoot, env, report, options }) {
     run: async () => {
       if (active) return { skipped: 'zaten kurulu ve etkin' };
       if (existing) {
-        await claude(['plugin', 'enable', PLUGIN_ID, '--scope', scope], { cwd });
+        await claude(['plugin', 'enable', PLUGIN_ID, '--scope', existing.projectEnabled ? 'local' : scope], { cwd });
         return 'etkinleştirildi';
       }
       await claude(['plugin', 'install', PLUGIN_ID, '--scope', scope], { cwd });
@@ -544,7 +546,7 @@ export function planInstall({ pluginRoot, env, report, options }) {
     change: false,
     run: async () => {
       const listed = parseJsonOutput((await claude(['plugin', 'list', '--json'], { cwd })).stdout, []);
-      const ok = listed.some((p) => p.id === PLUGIN_ID && p.scope === scope && (p.enabled || p.projectEnabled));
+      const ok = listed.some((p) => p.id === PLUGIN_ID && p.scope === scope && p.enabled);
       if (!ok) throw new Error('legacies plugin listesinde etkin görünmüyor');
       return 'legacies etkin';
     },

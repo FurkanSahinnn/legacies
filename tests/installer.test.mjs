@@ -866,3 +866,26 @@ test('catalog add of a plugin from the catalog itself, or one that cannot be cop
   assert.ok(fs.existsSync(path.join(inside, 'plugins', 'deploy', 'skills', 'deploy', 'SKILL.md')));
   assert.deepEqual(fs.readdirSync(path.join(inside, 'plugins')), ['deploy'], 'no half-made copy stays');
 });
+
+// What Claude Code 2.1.358 lists after `claude plugin disable --scope local`: projectEnabled repeats the team's
+// .claude/settings.json, enabled is what holds here.
+const offHere = (id, projectPath, installPath = 'cache') => ({ id, scope: 'project', enabled: false, projectEnabled: true, installPath, projectPath });
+
+test('setup turns a team install of legacies back on that this user had turned off', () => {
+  const project = gitRepo();
+  const s = sandbox({ plugins: [offHere('legacies@legacies', project)] });
+  const r = s.setup(['install', '--yes', '--scope', 'project', '--no-codex', '--no-graphify'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(s.state().calls.includes('plugin enable legacies@legacies --scope local'), s.state().calls.join('\n'));
+  assert.equal(s.state().plugins[0].enabled, true);
+});
+
+test('the analysis does not warn about a team plugin this user turned off', () => {
+  const ecc = tempDir('fake-ecc-');
+  write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));
+  const project = gitRepo();
+  const s = sandbox({ plugins: [offHere('ecc@ecc', project, ecc)] });
+  const r = s.setup(['install', '--yes', '--scope', 'local', '--dry-run'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /ecc@ecc/);
+});
