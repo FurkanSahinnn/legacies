@@ -224,6 +224,19 @@ export function installHint(what, platform = process.platform) {
   return hints[what];
 }
 
+// How to put the launcher's folder on PATH, one command per row.
+// The user-level Path is read on its own: $env:Path also holds the machine Path, which must not be copied into it.
+export function pathAdvice(dir, { platform = process.platform, home = os.homedir(), shell = path.basename(process.env.SHELL || 'bash') } = {}) {
+  if (platform === 'win32') {
+    return [`$p = [Environment]::GetEnvironmentVariable('Path', 'User'); [Environment]::SetEnvironmentVariable('Path', "$p;${dir}", 'User')`];
+  }
+  const shown = dir.startsWith(`${home}/`) ? `$HOME${dir.slice(home.length)}` : dir;
+  // Terminal on macOS opens login shells. A login bash reads the first of these files that exists, not ~/.bashrc.
+  const login = ['.bash_profile', '.bash_login', '.profile'].find((f) => exists(path.join(home, f))) || '.bash_profile';
+  const rc = shell === 'zsh' ? '~/.zshrc' : platform === 'darwin' ? `~/${login}` : '~/.bashrc';
+  return shell === 'fish' ? [`fish_add_path ${shown}`] : [`echo 'export PATH="${shown}:$PATH"' >> ${rc} && source ${rc}`];
+}
+
 export function missingRequirements(env) {
   const missing = [];
   if (!env.node.ok) missing.push({ what: 'node', text: `Node ${MIN_NODE}+ (bulunan: ${env.node.version})` });

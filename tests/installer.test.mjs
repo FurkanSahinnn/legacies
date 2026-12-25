@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION } from '../scripts/lib/graphify.mjs';
+import { pathAdvice } from '../scripts/lib/installer.mjs';
 import { importToPersonal, removePersonal } from '../scripts/lib/personal.mjs';
 import { installRules, projectRulesDir, syncPackRules, uninstallRules } from '../scripts/lib/rules.mjs';
 import { commit, gitRepo, run, tempDir, write } from './helpers.mjs';
@@ -413,6 +414,19 @@ test('install prints the PATH command as one copyable row below the summary box'
   assert.doesNotMatch(command, /│|^\||\|$/);
   if (process.platform === 'win32') assert.doesNotMatch(command, /\$env:Path/, 'the machine Path is not copied into the user Path');
   else assert.match(command, /^(echo 'export PATH=|fish_add_path )/);
+});
+
+test('the PATH command for bash on macOS names the file a login shell reads there', () => {
+  const home = tempDir('legacies-home-');
+  const file = (platform, shell = 'bash') => / >> (\S+) && source \1$/.exec(pathAdvice(`${home}/.local/bin`, { platform, home, shell })[0])[1];
+  assert.equal(file('darwin'), '~/.bash_profile');
+  // bash reads only the first of its three files, so a new ~/.bash_profile would switch ~/.profile off.
+  write(home, '.profile', '');
+  assert.equal(file('darwin'), '~/.profile');
+  write(home, '.bash_profile', '');
+  assert.equal(file('darwin'), '~/.bash_profile');
+  assert.equal(file('linux'), '~/.bashrc');
+  assert.equal(file('darwin', 'zsh'), '~/.zshrc');
 });
 
 test('a missing Claude Code CLI stops the install before anything changes', () => {
