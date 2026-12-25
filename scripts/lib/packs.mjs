@@ -76,17 +76,17 @@ export function buildGroups({ catalog, detection, plugins, personal = [], hasBin
     const hit = packHits.get(pack.id);
     const value = packPluginId(pack.id);
     const hint = [hit ? null : pack.layer, packContents(pack.manifest), hit?.reasons.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
-    return { value, label: pack.id, hint, checked: on(value) || Boolean(hit && !hit.weak) };
+    return { value, label: pack.id, hint, on: on(value), checked: on(value) || Boolean(hit && !hit.weak) };
   };
   const officialOption = (plugin) => {
     const hit = officialHits.get(plugin.name);
     const value = `${plugin.name}@${OFFICIAL}`;
     const hint = [officialHint(plugin, hasBinary), hit?.reasons[0]].filter(Boolean).join(' · ');
-    return { value, label: `${plugin.name} (resmi)`, hint, checked: on(value) || Boolean(hit && !hit.weak && safeToPrecheck(plugin, hasBinary)) };
+    return { value, label: `${plugin.name} (resmi)`, hint, on: on(value), checked: on(value) || Boolean(hit && !hit.weak && safeToPrecheck(plugin, hasBinary)) };
   };
   const mine = personal.map((p) => {
     const value = `${p.name}@${PERSONAL_MARKETPLACE}`;
-    return { value, label: p.name, hint: p.description || '', checked: on(value) };
+    return { value, label: p.name, hint: p.description || '', on: on(value), checked: on(value) };
   });
   return [
     { title: 'Bu projede tespit edilenler', options: [...catalog.packs.filter((p) => packHits.has(p.id)).map(packOption), ...catalog.official.filter((o) => officialHits.has(o.name)).map(officialOption)] },

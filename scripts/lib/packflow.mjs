@@ -159,10 +159,11 @@ export function describeSuggestions(info) {
   };
 }
 
-export function printGroups(groups) {
+// [x] is what the checklist would start with, unless `marked` says otherwise.
+export function printGroups(groups, marked = (option) => option.checked) {
   for (const group of groups) {
     process.stdout.write(`\n${group.title}\n`);
-    for (const o of group.options) process.stdout.write(`  [${o.checked ? 'x' : ' '}] ${o.label}${o.hint ? ` · ${o.hint}` : ''}\n`);
+    for (const o of group.options) process.stdout.write(`  [${marked(o) ? 'x' : ' '}] ${o.label}${o.hint ? ` · ${o.hint}` : ''}\n`);
   }
 }
 

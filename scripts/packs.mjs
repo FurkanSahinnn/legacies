@@ -75,7 +75,7 @@ async function packs(flags) {
     const info = await inspectProject(PLUGIN_ROOT, root);
     const data = action === 'suggest' ? { root, ...describeSuggestions(info) } : { root, groups: info.groups };
     if (flags.json) process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
-    else if (action === 'list') printGroups(info.groups);
+    else if (action === 'list') printGroups(info.groups, (option) => option.on);
     else printGroups(info.groups.slice(0, 1));
     return;
   }

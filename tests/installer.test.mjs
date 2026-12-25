@@ -517,6 +517,15 @@ test('packs takes --scope=project like --scope project', () => {
   assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').scope, 'project');
 });
 
+test('packs list marks only the packs that are on, not the ones it suggests', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  assert.match(s.cli(['packs', 'list'], project).stdout, /\[ \] react ·/);
+  assert.match(s.cli(['packs', 'suggest'], project).stdout, /\[x\] react ·/, 'the suggestion stays pre-checked');
+  s.cli(['packs', 'on', 'react', '--no-anim'], project);
+  assert.match(s.cli(['packs', 'list'], project).stdout, /\[x\] react ·/);
+});
+
 test('packs refuses user scope, because packs are per project', () => {
   const s = sandbox();
   const r = s.cli(['packs', 'add', 'react', '--scope', 'user'], reactProject());
