@@ -103,3 +103,19 @@ test('a step whose title is wider than the terminal spins on one row', () => {
   const rows = screenOf(onTerminal("await tui.task('/home/user/' + 'p'.repeat(100), () => new Promise((r) => setTimeout(r, 400)));"));
   assert.equal(rows.filter((row) => row.includes('/home/user/')).length, 1, rows.join('\n'));
 });
+
+test('Ctrl+C during a step gives the cursor back', { skip: process.platform === 'win32' && 'a signal sent there ends the process at once' }, async () => {
+  const script = `
+    process.stdin.isTTY = true;
+    process.stdout.isTTY = true;
+    const tui = await import(${JSON.stringify(TUI)});
+    await tui.task('uzun adım', () => new Promise((r) => setTimeout(r, 20000)));`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script]);
+  let out = '';
+  child.stdout.setEncoding('utf8').on('data', (d) => {
+    if (!out.includes('uzun') && (out + d).includes('uzun')) child.kill('SIGINT');
+    out += d;
+  });
+  await new Promise((resolve) => child.on('close', resolve));
+  assert.match(out, /\x1b\[\?25h$/);
+});

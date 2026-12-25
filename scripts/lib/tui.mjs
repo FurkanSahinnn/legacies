@@ -41,6 +41,8 @@ export const visibleLength = (s) => [...String(s).replace(ANSI, '')].length;
 const hideCursor = () => interactive && write('\x1b[?25l');
 const showCursor = () => interactive && write('\x1b[?25h');
 process.on('exit', showCursor);
+// Ctrl+C outside a prompt ends the process with a signal, which runs no exit handler.
+if (interactive) process.once('SIGINT', () => process.exit(130));
 
 // Violet → blue → cyan → green, sampled per character.
 const STOPS = [
