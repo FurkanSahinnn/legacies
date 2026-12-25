@@ -594,3 +594,25 @@ test('uninstall stops before any change when Claude Code prints a plugin list it
   assert.ok(fs.existsSync(path.join(s.config, 'legacies-install.json')));
   assert.ok(fs.existsSync(path.join(project, CORE_RULE)));
 });
+
+test('a claude command that does not run stops neither an OpenCode install nor its uninstall', () => {
+  const s = sandbox();
+  Object.assign(s.env, { LEGACIES_OPENCODE_BIN: FAKE_OPENCODE, FAKE_CLAUDE_FAIL: '-' });
+  const project = gitRepo();
+  const r = installLocal(s, project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.equal(fs.existsSync(path.join(project, '.opencode')), false);
+});
+
+test('a claude command that does not run stops the uninstall while Claude Code still has legacies registered', () => {
+  const s = sandbox();
+  installLocal(s, gitRepo());
+  write(s.config, 'plugins/known_marketplaces.json', JSON.stringify({ legacies: { source: { source: 'directory', path: ROOT } } }));
+  s.env.FAKE_CLAUDE_FAIL = '-';
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 1, u.stdout + u.stderr);
+  assert.match(u.stdout, /Tarama başarısız/);
+  assert.ok(fs.existsSync(path.join(s.config, 'legacies-install.json')));
+});

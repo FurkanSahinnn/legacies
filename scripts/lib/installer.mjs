@@ -566,7 +566,10 @@ export async function detectInstalled({ pluginRoot }) {
   const manifest = readManifest();
   let listed = [];
   let markets = [];
-  if (claudeCommand()) {
+  // A command that is on PATH but does not run counts as missing, as in detectEnvironment, unless Claude
+  // Code has legacies registered: then the failing list call below stops the uninstall.
+  const registered = (readJson(path.join(claudeConfigDir(), 'plugins', 'known_marketplaces.json'), {}) || {})[MARKETPLACE];
+  if (claudeCommand() && (registered || versionOf(claudeCommand()))) {
     listed = await claudeList(['plugin', 'list', '--json'], 'id', { cwd: os.homedir() });
     markets = await claudeList(['plugin', 'marketplace', 'list', '--json'], 'name', { cwd: os.homedir() });
   }
