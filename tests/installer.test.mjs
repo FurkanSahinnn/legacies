@@ -569,6 +569,20 @@ test('catalog add keeps a skill in the personal marketplace and registers it onc
   assert.deepEqual(s.state().marketplaces.map((m) => m.name), ['legacies-personal']);
 });
 
+test('catalog remove works after a project that used the skill was deleted', () => {
+  const s = sandbox();
+  const skill = path.join(tempDir(), 'deploy-checklist');
+  write(skill, 'SKILL.md', '---\nname: deploy-checklist\ndescription: Our deploy steps.\n---\nSteps\n');
+  s.cli(['catalog', 'add', skill], s.home);
+  const [kept, deleted] = [reactProject(), reactProject()];
+  for (const project of [deleted, kept]) assert.equal(s.cli(['packs', 'on', 'deploy-checklist', '--no-anim'], project).status, 0);
+  fs.rmSync(deleted, { recursive: true, force: true });
+  const r = s.cli(['catalog', 'remove', 'deploy-checklist'], s.home);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(s.cli(['catalog', 'list'], s.home).stdout, /Kişisel katalog boş/);
+  assert.equal(s.state().calls.filter((c) => c.startsWith('plugin uninstall deploy-checklist')).length, 1);
+});
+
 test('install run from the plugin folder only prepares the machine and installs into no project', () => {
   const s = sandbox();
   const r = s.setup(['install', '--yes', '--no-codex', '--no-graphify'], ROOT);

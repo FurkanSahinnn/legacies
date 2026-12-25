@@ -9,6 +9,7 @@ import { buildGroups, changeSteps, loadCatalog, OFFICIAL, packIdOf, packPluginId
 import { importToPersonal, listPersonal, PERSONAL_MARKETPLACE, personalDir, removePersonal } from './personal.mjs';
 import { registerProject } from './runtime.mjs';
 import * as ui from './tui.mjs';
+import { exists } from './util.mjs';
 
 const hasBinary = (name) => Boolean(findExecutable(name));
 
@@ -188,10 +189,11 @@ export async function addToCatalog(source, { name } = {}) {
 }
 
 // Projects that turned the plugin on keep a record of it; it is uninstalled there before it disappears.
+// Claude Code still lists a project whose folder was deleted, and nothing can be run there.
 export async function removeFromCatalog(name) {
   const id = `${name}@${PERSONAL_MARKETPLACE}`;
   const listed = parseJsonOutput((await claude(['plugin', 'list', '--json'], { cwd: os.homedir() })).stdout, []);
-  for (const p of listed.filter((x) => x.id === id)) {
+  for (const p of listed.filter((x) => x.id === id && (!x.projectPath || exists(x.projectPath)))) {
     await claude(['plugin', 'uninstall', id, '--scope', p.scope, '-y'], { cwd: p.projectPath || os.homedir() });
   }
   removePersonal(name);
