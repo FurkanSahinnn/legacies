@@ -933,6 +933,40 @@ test('a byte order mark in a file legacies saves again costs none of its entries
   assert.deepEqual(Object.keys(catalog.plugins), ['one', 'two']);
 });
 
+test('a project registry that is not valid JSON keeps its projects, and uninstall still finds them', () => {
+  const s = sandbox();
+  const [first, second] = [gitRepo(), gitRepo()];
+  assert.equal(s.cli(['rules', 'install'], first).status, 0);
+  const dir = s.env.CLAUDE_PLUGIN_DATA;
+  const file = path.join(dir, 'projects.json');
+  // Cut off in the middle, as an interrupted write leaves it.
+  const broken = fs.readFileSync(file, 'utf8').replace(/\}\s*\}\s*\}\s*$/, '');
+  assert.throws(() => JSON.parse(broken));
+  fs.writeFileSync(file, broken);
+  assert.equal(s.cli(['init'], second).status, 0);
+  const hook = spawnSync(process.execPath, [CLI, 'hook', 'session-start'], { cwd: second, env: s.env, encoding: 'utf8', input: JSON.stringify({ cwd: second, session_id: 'x', source: 'startup' }) });
+  assert.equal(hook.status, 0, hook.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).projects), [first, second]);
+  const kept = fs.readdirSync(dir).filter((f) => f.startsWith('projects.json.'));
+  assert.equal(kept.length, 1, 'the broken file is kept once');
+  assert.equal(fs.readFileSync(path.join(dir, kept[0]), 'utf8'), broken);
+  // The same when nothing registered a project since the file broke.
+  fs.writeFileSync(file, broken);
+  assert.equal(s.setup(['uninstall', '--yes']).status, 0);
+  assert.equal(fs.existsSync(path.join(first, CORE_RULE)), false);
+});
+
+test('a project registry without a project list starts recording again', () => {
+  const s = sandbox();
+  const project = gitRepo();
+  const file = path.join(s.env.CLAUDE_PLUGIN_DATA, 'projects.json');
+  for (const text of ['{}', '', '[]', 'null']) {
+    write(s.env.CLAUDE_PLUGIN_DATA, 'projects.json', text);
+    assert.equal(s.cli(['rules', 'install'], project).status, 0);
+    assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).projects?.[project], JSON.stringify(text));
+  }
+});
+
 test('catalog add and remove stop at a personal catalog that is not valid JSON instead of saving over it', () => {
   const dir = path.join(tempDir(), 'catalog');
   const skill = (name) => path.dirname(write(tempDir(), `${name}/SKILL.md`, `---\nname: ${name}\n---\n`));
