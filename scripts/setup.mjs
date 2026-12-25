@@ -17,6 +17,7 @@ import {
   keepRecords,
   missingRequirements,
   nothingInstalled,
+  pathAdvice,
   planInstall,
   planUninstall,
   pluginLabel,
@@ -156,18 +157,6 @@ function printReport(report) {
   }
   for (const n of report.notes) ui.item('info', n);
   if (!report.warnings.length) ui.item('ok', report.uninspected.length ? "İncelenen plugin'lerde legacies ile çakışan bir hafıza sistemi yok" : 'legacies ile çakışan bir hafıza sistemi yok');
-}
-
-// The user-level Path is read on its own: $env:Path also holds the machine Path, which must not be copied into it.
-function pathAdvice(dir) {
-  if (process.platform === 'win32') {
-    return [`$p = [Environment]::GetEnvironmentVariable('Path', 'User'); [Environment]::SetEnvironmentVariable('Path', "$p;${dir}", 'User')`];
-  }
-  const home = os.homedir();
-  const shown = dir.startsWith(`${home}/`) ? `$HOME${dir.slice(home.length)}` : dir;
-  const shell = path.basename(process.env.SHELL || 'bash');
-  const rc = shell === 'zsh' ? '~/.zshrc' : '~/.bashrc';
-  return shell === 'fish' ? [`fish_add_path ${shown}`] : [`echo 'export PATH="${shown}:$PATH"' >> ${rc} && source ${rc}`];
 }
 
 async function install(flags) {

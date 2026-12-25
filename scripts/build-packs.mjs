@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildPacks, withPackEntries } from './lib/catalog.mjs';
-import { readJson } from './lib/util.mjs';
+import { pathKey, readJson } from './lib/util.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CATALOG = path.join(ROOT, 'catalog');
@@ -20,7 +20,11 @@ function fail(message) {
 
 const args = process.argv.slice(2);
 const eccArg = args.indexOf('--ecc');
-const eccRoot = path.resolve(eccArg >= 0 ? args[eccArg + 1] || '' : path.join(ROOT, '..', 'ECC'));
+const eccPath = eccArg >= 0 ? args[eccArg + 1] : path.join(ROOT, '..', 'ECC');
+if (!eccPath || eccPath.startsWith('--')) fail('--ecc needs a path: --ecc <path>');
+const eccRoot = path.resolve(eccPath);
+// It has a skills/ folder too, and a build from it would delete most of packs/.
+if (pathKey(eccRoot) === pathKey(ROOT)) fail(`${eccRoot} is this repository, not an ECC checkout; pass --ecc <path>`);
 const registry = readJson(path.join(CATALOG, 'registry.json'));
 if (!registry) fail('catalog/registry.json is missing or invalid');
 const marketplace = readJson(MARKETPLACE);

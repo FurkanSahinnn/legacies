@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cli, gitRepo, hook, initMemory, run, tempDir, write } from './helpers.mjs';
 
 const FAKE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-claude.mjs');
+const MIGRATE = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'lib', 'migrate.mjs')).href;
 const context = (res) => res.json?.hookSpecificOutput?.additionalContext || '';
 
 // Two projects with memory, one Claude config folder and one plugin data folder shared by every call,
@@ -241,6 +243,26 @@ test('migrate done updates the plan and status reports the progress', () => {
   assert.match(status.stdout, /web-mobil: .* 1\/4 tamam/);
   const md = fs.readFileSync(path.join(p.config, 'legacies-workspaces', 'web-mobil', 'migrations', 'web-mobil.md'), 'utf8');
   assert.match(md, /- \[x\] `route:settings\/profile` — .* · form doğrulaması eklendi/);
+});
+
+test('migrate keeps every mark when several sessions mark items at the same moment', async () => {
+  const p = twoProjects();
+  const web = tempDir('legacies-web-');
+  const names = Array.from({ length: 80 }, (_, i) => `page${i}`);
+  for (const name of names) write(web, `app/${name}/page.tsx`, 'export default function Page() {}\n');
+  const mobile = tempDir('legacies-mobile-');
+  write(mobile, 'app/index.tsx', 'export default function Home() {}\n');
+  p.run(web, ['migrate', 'start', 'plan', '--from', web, '--to', mobile]);
+  const migrations = path.join(p.config, 'legacies-workspaces', 'plan', 'migrations');
+  // Each session marks its own twenty pages one after the other, so their reads and writes overlap.
+  const code = `const { setStatus } = await import(${JSON.stringify(MIGRATE)});
+    for (const id of process.argv.slice(1)) setStatus({ migrations: ${JSON.stringify(migrations)} }, 'plan', [id], 'done');`;
+  await Promise.all([0, 20, 40, 60].map((at) => new Promise((resolve, reject) => {
+    const ids = names.slice(at, at + 20).map((name) => `route:${name}`);
+    execFile(process.execPath, ['--input-type=module', '-e', code, ...ids], (err) => (err ? reject(err) : resolve()));
+  })));
+  assert.deepEqual(planOf(p.config, 'plan').items.filter((i) => i.status !== 'done').map((i) => i.id), []);
+  assert.deepEqual(fs.readdirSync(migrations).sort(), ['plan.json', 'plan.md'], 'no lock stays behind');
 });
 
 test('migrate refresh keeps each file its own status when files share a name', () => {

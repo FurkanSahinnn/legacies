@@ -31,14 +31,15 @@ export function loadCatalog(pluginRoot) {
 
 // This folder's plugins from `claude plugin list --json`. Local scope wins over project scope, as in
 // Claude Code; `scopes` lists every scope the plugin is installed at here. `enabled` is what holds in this
-// folder; `projectEnabled` only repeats .claude/settings.json, also when this user turned the plugin off.
+// folder; `projectEnabled` only repeats .claude/settings.json, also when this user turned the plugin off, so it
+// says whether the team has the plugin on (`team`).
 export function projectPlugins(listed, root) {
   const here = new Map();
   for (const p of listed) {
     if (p.scope === 'user' || !samePath(p.projectPath, root)) continue;
     const previous = here.get(p.id);
     const effective = previous && p.scope !== 'local' ? previous : { scope: p.scope, on: Boolean(p.enabled) };
-    here.set(p.id, { scope: effective.scope, on: effective.on, scopes: [...(previous?.scopes || []), p.scope] });
+    here.set(p.id, { scope: effective.scope, on: effective.on, team: Boolean(previous?.team || (p.projectEnabled ?? (p.scope === 'project' && p.enabled))), scopes: [...(previous?.scopes || []), p.scope] });
   }
   return here;
 }
@@ -70,19 +71,21 @@ function safeToPrecheck(plugin, hasBinary) {
 
 export function buildGroups({ catalog, detection, plugins, personal = [], hasBinary = () => false }) {
   const on = (id) => plugins.get(id)?.on === true;
+  // One that is installed here but off was turned off on purpose; detecting its stack must not undo that.
+  const precheck = (id, suggested) => on(id) || (suggested && !plugins.has(id));
   const packHits = new Map(detection.packs.map((d) => [d.id, d]));
   const officialHits = new Map(detection.official.map((d) => [d.name, d]));
   const packOption = (pack) => {
     const hit = packHits.get(pack.id);
     const value = packPluginId(pack.id);
     const hint = [hit ? null : pack.layer, packContents(pack.manifest), hit?.reasons.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
-    return { value, label: pack.id, hint, on: on(value), checked: on(value) || Boolean(hit && !hit.weak) };
+    return { value, label: pack.id, hint, on: on(value), checked: precheck(value, Boolean(hit && !hit.weak)) };
   };
   const officialOption = (plugin) => {
     const hit = officialHits.get(plugin.name);
     const value = `${plugin.name}@${OFFICIAL}`;
     const hint = [officialHint(plugin, hasBinary), hit?.reasons[0]].filter(Boolean).join(' · ');
-    return { value, label: `${plugin.name} (resmi)`, hint, on: on(value), checked: on(value) || Boolean(hit && !hit.weak && safeToPrecheck(plugin, hasBinary)) };
+    return { value, label: `${plugin.name} (resmi)`, hint, on: on(value), checked: precheck(value, Boolean(hit && !hit.weak && safeToPrecheck(plugin, hasBinary))) };
   };
   const mine = personal.map((p) => {
     const value = `${p.name}@${PERSONAL_MARKETPLACE}`;
@@ -96,13 +99,28 @@ export function buildGroups({ catalog, detection, plugins, personal = [], hasBin
   ].filter((g) => g.options.length);
 }
 
-// What to run so that exactly `selected` (out of `options`) is on in this project.
-export function planPackChanges({ selected, options, plugins, scope }) {
+// Project scope is about the team's .claude/settings.json: `claude plugin enable --scope project` refuses a
+// plugin installed only locally, so that one is installed there. An "off" of this user still wins here
+// afterwards, and only the local scope takes it back.
+function turnOn(id, current, scope) {
+  if (!current) return [{ id, action: 'install', scope }];
+  if (scope !== 'project') return [{ id, action: 'enable', scope }];
+  const offHere = !current.on && (current.team || current.scope === 'local');
+  return [
+    ...(current.team ? [] : [{ id, action: current.scopes.includes('project') ? 'enable' : 'install', scope }]),
+    ...(offHere ? [{ id, action: 'enable', scope: 'local' }] : []),
+  ];
+}
+
+// What to run so that exactly `selected` (out of `options`) is on in this project. With `share`, project scope
+// also covers the ones on here that the team does not have; the checklist leaves those as they are, because
+// their box was checked already.
+export function planPackChanges({ selected, options, plugins, scope, share = false }) {
   const add = [];
   const remove = [];
   for (const id of options) {
     const current = plugins.get(id);
-    if (selected.has(id) && !current?.on) add.push({ id, action: current ? 'enable' : 'install', scope });
+    if (selected.has(id) && (!current?.on || (share && scope === 'project' && !current.team))) add.push(...turnOn(id, current, scope));
     if (selected.has(id) || !current?.on) continue;
     // Turning a plugin off keeps it installed, so turning it on again is instant and nobody hesitates to
     // switch one off. One the team enabled in .claude/settings.json is turned off only for this user.

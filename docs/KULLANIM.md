@@ -173,7 +173,7 @@ legacies help                    # tüm komutlar
   - Kurallar güncel sürümle yeniden yazılır; senin kendi kural dosyalarına dokunulmaz.
   - Hafızaya (`.legacies/`) dokunulmaz.
   - Onay vermeden hiçbir şey değişmez. Yalnız planı görmek için: `legacies setup --dry-run`.
-- **Paket ekranında dikkat:** Açık paketler işaretli gelir. Projede tespit edilip kapalı olanlar da öneri olarak işaretli gelir; bilerek kapattığın bir paket varsa işaretini tekrar kaldır.
+- **Paket ekranında dikkat:** Açık paketler işaretli gelir. Projede tespit edilen ama henüz kurulu olmayanlar da öneri olarak işaretli gelir. Bu projede kapattığın bir paket işaretsiz gelir ve sen işaretlemeden açılmaz.
 
 ## 12. Kaldırma
 

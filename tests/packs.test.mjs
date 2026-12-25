@@ -31,7 +31,7 @@ test('projectPlugins keeps this project\'s plugins and lets local scope win over
   ];
   const plugins = projectPlugins(listed, ROOT);
   assert.deepEqual([...plugins.keys()], ['legacies-go@legacies']);
-  assert.deepEqual(plugins.get('legacies-go@legacies'), { scope: 'local', on: false, scopes: ['project', 'local'] });
+  assert.deepEqual(plugins.get('legacies-go@legacies'), { scope: 'local', on: false, team: true, scopes: ['project', 'local'] });
 });
 
 // What Claude Code 2.1.358 lists after `claude plugin disable --scope local`: projectEnabled is what the
@@ -51,6 +51,15 @@ test('buildGroups pre-checks strong detections, offers weak ones unchecked and k
   assert.equal(option(groups, 'legacies-go@legacies').checked, true);
   assert.equal(option(groups, 'legacies-rust@legacies').checked, false);
   assert.equal(option(groups, 'legacies-react@legacies').checked, true);
+});
+
+test('buildGroups does not pre-check a detected pack or plugin that is installed here but turned off', () => {
+  const detection = { packs: [{ id: 'go', reasons: ['go.mod'], weak: false }], official: [{ name: 'commit-commands', reasons: ['go.mod'], weak: false }] };
+  const off = { scope: 'local', on: false, scopes: ['local'] };
+  const plugins = new Map([['legacies-go@legacies', off], ['commit-commands@claude-plugins-official', off]]);
+  const groups = buildGroups({ catalog: CATALOG, detection, plugins });
+  assert.equal(option(groups, 'legacies-go@legacies').checked, false);
+  assert.equal(option(groups, 'commit-commands@claude-plugins-official').checked, false);
 });
 
 test('buildGroups pre-checks a detected official plugin only when it is safe to turn on', () => {
@@ -75,6 +84,23 @@ test('planPackChanges installs new selections and turns deselected plugins off a
   const changes = planPackChanges({ selected: new Set(['legacies-go@legacies', 'legacies-react@legacies']), options, plugins, scope: 'local' });
   assert.deepEqual(changes.add, [{ id: 'legacies-go@legacies', action: 'install', scope: 'local' }, { id: 'legacies-react@legacies', action: 'enable', scope: 'local' }]);
   assert.deepEqual(changes.remove, [{ id: 'legacies-rust@legacies', action: 'disable', scope: 'local' }]);
+});
+
+test('projectPlugins takes a project plugin that is on as on for the team when the list does not say it apart', () => {
+  const plugins = projectPlugins([{ id: 'legacies-go@legacies', scope: 'project', projectPath: ROOT, enabled: true }], ROOT);
+  assert.equal(plugins.get('legacies-go@legacies').team, true);
+});
+
+test('planPackChanges at project scope reaches the team\'s settings and lifts an "off" of this user', () => {
+  const id = 'legacies-go@legacies';
+  const plan = (current, share = true) => planPackChanges({ selected: new Set([id]), options: [id], plugins: new Map([[id, current]]), scope: 'project', share }).add.map((c) => `${c.action} ${c.scope}`);
+  assert.deepEqual(plan({ scope: 'local', on: false, team: false, scopes: ['local'] }), ['install project', 'enable local']);
+  assert.deepEqual(plan({ scope: 'local', on: true, team: false, scopes: ['local'] }), ['install project']);
+  assert.deepEqual(plan({ scope: 'project', on: false, team: true, scopes: ['project'] }), ['enable local'], 'on for the team, turned off here');
+  assert.deepEqual(plan({ scope: 'project', on: false, team: false, scopes: ['project'] }), ['enable project']);
+  assert.deepEqual(plan({ scope: 'project', on: true, team: false, scopes: ['project'] }), ['enable project'], 'off for the team, turned on here');
+  assert.deepEqual(plan({ scope: 'project', on: true, team: true, scopes: ['project'] }), []);
+  assert.deepEqual(plan({ scope: 'local', on: true, team: false, scopes: ['local'] }, false), [], 'the checklist does not share what was already on');
 });
 
 test('planPackChanges turns a team-enabled plugin off only for this user', () => {

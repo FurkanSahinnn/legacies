@@ -21,11 +21,15 @@ async function readState(root) {
   return { plugins: projectPlugins(parseJsonOutput(listed.stdout, []), root), marketplaces: parseJsonOutput(markets.stdout, []) };
 }
 
-// Everything the screens need about one project, gathered once.
-export async function inspectProject(pluginRoot, root) {
+// Everything the screens need about one project, gathered once. What the project's files point to is known without
+// Claude Code; with `stateOptional`, `unknown` then says why it is not known what is on here.
+export async function inspectProject(pluginRoot, root, { stateOptional = false } = {}) {
   const catalog = loadCatalog(pluginRoot);
   const detection = detectCatalog(catalog.registry, scanProject(root));
-  const state = await readState(root);
+  const state = await readState(root).catch((err) => {
+    if (!stateOptional) throw err;
+    return { plugins: new Map(), marketplaces: [], unknown: err.message };
+  });
   const personal = listPersonal();
   const groups = buildGroups({ catalog, detection, plugins: state.plugins, personal, hasBinary });
   return { catalog, detection, personal, groups, ...state };
@@ -117,7 +121,7 @@ export async function changePacks({ pluginRoot, root, names, enable, scope = 'lo
   const info = await inspectProject(pluginRoot, root);
   const { ids, unknown } = resolvePluginIds(names, { catalog: info.catalog, personal: info.personal });
   if (unknown.length) throw new Error(`Katalogda yok: ${unknown.join(', ')} (legacies packs list ile bak)`);
-  const changes = planPackChanges({ selected: new Set(enable ? ids : []), options: ids, plugins: info.plugins, scope });
+  const changes = planPackChanges({ selected: new Set(enable ? ids : []), options: ids, plugins: info.plugins, scope, share: true });
   if (!changes.add.length && !changes.remove.length) {
     ui.item('ok', enable ? 'Hepsi zaten açık.' : 'Hiçbiri açık değil.');
     return;
@@ -161,7 +165,7 @@ export async function removePacks({ pluginRoot, root, names, scope = 'local', ye
 }
 
 export function describeSuggestions(info) {
-  const on = (id) => info.plugins.get(id)?.on === true;
+  const on = (id) => (info.unknown ? null : info.plugins.get(id)?.on === true);
   return {
     packs: info.detection.packs.map((d) => ({ ...d, enabled: on(packPluginId(d.id)) })),
     official: info.detection.official.map((d) => ({ ...d, enabled: on(`${d.name}@${OFFICIAL}`) })),

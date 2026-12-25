@@ -101,6 +101,18 @@ test('multiagent does not write over a settings file it cannot read, and the ses
   assert.match(m.start(root), /legacies/);
 });
 
+test('multiagent status says when the settings file cannot be read instead of passing the defaults off as saved', () => {
+  const m = machine();
+  const root = project();
+  assert.doesNotMatch(m.run(root, ['status']), /geçerli JSON değil/);
+  fs.writeFileSync(path.join(m.env.CLAUDE_CONFIG_DIR, 'legacies-multiagent.json'), '{ "default": { "on": true, } }');
+  for (const args of [['status'], [], ['default', 'status']]) {
+    const text = m.run(root, args);
+    assert.match(text, /legacies-multiagent\.json geçerli JSON değil/, args.join(' '));
+    assert.match(text, /varsayılan ayarlar/);
+  }
+});
+
 test('multiagent off takes the rules away and keeps the chosen balance for next time', () => {
   const m = machine();
   const root = project();

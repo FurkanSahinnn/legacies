@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { adapt, buildPacks, escapeArgumentTokens, findDanglingReferences, stripPromptDefense, withPackEntries } from '../scripts/lib/catalog.mjs';
 import { tempDir, write } from './helpers.mjs';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ECC = { name: 'ECC', license: 'MIT', copyright: 'Copyright (c) 2026 Affaan Mustafa' };
 const OWN = { name: 'legacies', license: 'MIT', copyright: 'Copyright (c) 2026 Test', verbatim: true, derivedFrom: 'ECC' };
 const OWN_SKILL = '---\nname: react-patterns\ndescription: React idioms\nmetadata: kept\n---\n<!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): skills/react-patterns/SKILL.md -->\nReview with the `legacies:react-reviewer` subagent, save with /legacies:remember, bind \\$1.\n';
@@ -327,4 +330,17 @@ test('buildPacks reports a patch whose text no longer matches exactly once', () 
   const { report } = buildFixture({ patches });
   assert.deepEqual(report.patchFailures, [{ file: 'ecc/agents/go-reviewer.md', find: 'not in the file', count: 0 }]);
   assert.deepEqual(report.unusedPatches, ['ecc/skills/not-in-registry/SKILL.md']);
+});
+
+test('build-packs refuses --ecc without a path and never takes this repository for the ECC checkout', () => {
+  // A copy: without the check the build deletes most of packs/.
+  const repo = tempDir('legacies-repo-');
+  for (const part of ['scripts', 'catalog', '.claude-plugin', 'skills', 'package.json']) fs.cpSync(path.join(ROOT, part), path.join(repo, part), { recursive: true });
+  const pack = write(repo, 'packs/react/pack.json', '{}');
+  for (const args of [['--ecc'], ['--ecc', '--verbose'], ['--ecc', '.']]) {
+    const res = spawnSync(process.execPath, [path.join(repo, 'scripts', 'build-packs.mjs'), ...args], { cwd: repo, encoding: 'utf8' });
+    assert.equal(res.status, 1, args.join(' '));
+    assert.match(res.stderr, /--ecc <path>/, args.join(' '));
+    assert.equal(fs.readFileSync(pack, 'utf8'), '{}', args.join(' '));
+  }
 });
