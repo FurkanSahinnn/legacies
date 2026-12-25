@@ -475,6 +475,18 @@
     {
       "find": "- Ruby patterns rules (`rules/ruby/patterns.md`, installed as `rules/ecc/ruby/patterns.md`) — the decisions",
       "replace": "- Ruby patterns rules (`rules/ruby-patterns.md` in this pack) — the decisions"
+    },
+    {
+      "find": "validates :terms_accepted, acceptance: true",
+      "replace": "validates :terms_accepted, acceptance: { allow_nil: false } # the default allows nil, i.e. an omitted param"
+    },
+    {
+      "find": "      invoice.line_items.build(params[:line_items])\n",
+      "replace": "      invoice.line_items.build(params[:line_items] || []) # build(nil) would add an empty line item\n"
+    },
+    {
+      "find": "render :new, status: :unprocessable_entity",
+      "replace": "render :new, status: 422 # :unprocessable_content on Rack 3.1+, :unprocessable_entity before"
     }
   ],
   "ecc/skills/codehealth-mcp/SKILL.md": [
@@ -863,6 +875,14 @@
     {
       "find": "Use for all Ruby code changes. MUST BE USED for Ruby and Rails projects.",
       "replace": "Use to review Ruby or Rails changes larger than a few lines, or when asked for a Ruby or Rails review."
+    },
+    {
+      "find": "adding columns with defaults or indexes on large tables without `algorithm: :concurrently`",
+      "replace": "adding columns with volatile defaults, or indexes without `algorithm: :concurrently`, on large tables"
+    },
+    {
+      "find": "see rules: `ruby/coding-style`, `ruby/patterns`, `ruby/security`, `ruby/testing`, and",
+      "replace": "see rules: `ruby-coding-style`, `ruby-patterns`, `ruby-security`, `ruby-testing`, and"
     }
   ],
   "ecc/agents/rust-reviewer.md": [
