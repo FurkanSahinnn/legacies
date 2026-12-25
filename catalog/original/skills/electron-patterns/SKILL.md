@@ -5,7 +5,7 @@ description: Electron 45 desktop app patterns covering the main, renderer, prelo
 
 # Electron
 
-Targets **Electron 45** (stable on 2026-10-20, with Chromium 156 and Node 24.22). A new major ships about every 8 weeks, and only the latest three get fixes (45, 44 and 43 now; 42 reached end of life on 2026-10-20). Check `electron` in `package.json` and read the breaking-changes page for each major you cross. **Electron Forge 8** (2026-09-29) is ESM-only and needs Node 22.17+. Renderer UI code follows its framework's pack (React, Vue); this skill covers the Electron layer.
+Targets **Electron 45** (stable on 2026-10-20, with Chromium 156 and Node 24.22). A new major ships about every 8 weeks, and only the latest three get fixes (45, 44 and 43 now; 42 reached end of life on 2026-10-20). Check `electron` in `package.json` and read the breaking-changes page for each major you cross. **Electron Forge 8** (2026-09-29) is ESM-only and needs Node 22.13+. Renderer UI code follows its framework's pack (React, Vue); this skill covers the Electron layer.
 
 ## Process model
 
@@ -94,7 +94,9 @@ ipcMain.handle('notes:save', async (event, payload: unknown) => {
 ```ts
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event, url) => {
-    if (new URL(url).origin !== APP_ORIGIN) event.preventDefault();
+    // Node returns the string 'null' as .origin of app:// URLs, so compare protocol and host
+    const { protocol, host } = new URL(url);
+    if (`${protocol}//${host}` !== APP_ORIGIN) event.preventDefault(); // 'app://bundle', or the dev server
   });
   contents.setWindowOpenHandler(({ url }) => {
     if (isAllowedExternal(url)) void shell.openExternal(url); // https: and known hosts only
