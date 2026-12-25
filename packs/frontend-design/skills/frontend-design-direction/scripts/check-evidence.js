@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
+// Runs as CommonJS or as an ES module, depending on the nearest package.json.
+const fs = process.getBuiltinModule('node:fs');
+const path = process.getBuiltinModule('node:path');
 
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const viewportKey = value => value.trim().toLowerCase().replace(/\s+/g, '');
@@ -65,5 +66,5 @@ function main(args) {
   }
 }
 
-if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { checkEvidence };
+if (typeof module === 'undefined' || require.main === module) process.exitCode = main(process.argv.slice(2));
+if (typeof module !== 'undefined') module.exports = { checkEvidence };
