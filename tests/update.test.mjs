@@ -399,3 +399,18 @@ test('a marketplace registered through a link to this copy is this copy', { skip
   assert.doesNotMatch(r.stdout, /başka bir kopya/);
   assert.match(read(s.env.LEGACIES_BIN_DIR, 'legacies'), /exec node /, 'its launcher is refreshed');
 });
+
+test('a pull that an untracked file blocks names that file', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  write(p.publisher, 'NEW.md', 'published\n');
+  commit(p.publisher, 'one more file');
+  git(p.publisher, 'push', '-q');
+  write(p.loaded, 'NEW.md', 'mine\n');
+  const before = p.head();
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /NEW\.md/);
+  assert.equal(p.head(), before);
+  assert.equal(read(p.loaded, 'NEW.md'), 'mine\n');
+});

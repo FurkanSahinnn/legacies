@@ -165,7 +165,8 @@ export function pullPlan(root) {
 // Merges exactly the commit the plan showed, even if the upstream moved since the fetch.
 function fastForward(root, plan) {
   const res = gitRun(root, ['merge', '--ff-only', '--quiet', plan.to], 120000);
-  if (!res.ok) throw new Error(lastLine(res.err) || 'git merge --ff-only başarısız');
+  // All of it: git names the files in the way above a last line that says only "Aborting".
+  if (!res.ok) throw new Error(oneLine(res.err, 400) || 'git merge --ff-only başarısız');
   return `${short(plan.from)} → ${short(plan.to)}`;
 }
 
