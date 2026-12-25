@@ -680,3 +680,15 @@ test('an install stopped halfway has already recorded its project', () => {
   assert.equal(u.status, 0, u.stdout + u.stderr);
   assert.equal(fs.existsSync(path.join(project, '.opencode')), false);
 });
+
+// `curl … | sh` ends with sh's exit code, and sh is happy with the empty script of a failed download.
+test('a failed uv download is reported as failed', { skip: process.platform === 'win32' && 'uv comes through PowerShell there' }, () => {
+  const s = sandbox();
+  const bin = path.join(s.home, 'fake-bin');
+  fs.chmodSync(write(bin, 'curl', '#!/bin/sh\necho "curl: (6) Could not resolve host: astral.sh" >&2\nexit 6\n'), 0o755);
+  Object.assign(s.env, { LEGACIES_UV_BIN: '__none__', PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+  const r = s.setup(['install', '--yes', '--scope', 'local', '--no-codex'], gitRepo());
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /[✔+] \d+\/\d+ uv \(/);
+  assert.match(r.stdout, /Could not resolve host: astral\.sh/);
+});

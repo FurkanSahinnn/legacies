@@ -201,7 +201,8 @@ function uvInstallStep(platform) {
       const res = win
         ? await run({ cmd: 'powershell', pre: [], shell: false }, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `irm ${url} | iex`])
         : await run({ cmd: 'sh', pre: [], shell: false }, ['-c', `curl -LsSf ${url} | sh`]);
-      if (res.code !== 0) throw new Error(lastLines(res));
+      // `curl | sh` succeeds even when curl got nothing, so the result is checked too.
+      if (res.code !== 0 || !uvCommand()) throw new Error(lastLines(res) || 'uv kurulamadı');
       return UV_VERSION;
     },
   };
