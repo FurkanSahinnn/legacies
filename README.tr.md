@@ -436,7 +436,7 @@ Effort, modelin cevap vermeden önce ne kadar düşündüğüdür (low, medium, 
   | İnceleme | senin modelin · high | senin modelin · high | Sonnet · high |
   | Tasarım ve teşhis | senin modelin · high | senin modelin · high | Sonnet · high |
   | Uygulama | Sonnet · medium | senin modelin · high | Sonnet · low |
-  | Arama | Haiku · low | Haiku · low | Haiku · low |
+  | Arama | Haiku · medium | Haiku · medium | Haiku · medium |
 
 - **Roller:**
   - İnceleme: adı `-reviewer` ya da `-analyzer` ile bitenler ve `silent-failure-hunter`.

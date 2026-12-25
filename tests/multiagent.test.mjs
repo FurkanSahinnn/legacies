@@ -45,6 +45,15 @@ test('multiagent on gives the lead the balanced role table at session start', ()
   assert.match(text, /en fazla 4 ajan/);
 });
 
+test('the search role runs Haiku at medium effort in every ready-made balance', () => {
+  const m = machine();
+  const root = project();
+  for (const balance of ['dengeli', 'kalite', 'maliyet']) {
+    m.run(root, ['on', balance]);
+    assert.match(m.start(root), /\| Arama \| [^|]+ \| Haiku \| medium \|/, balance);
+  }
+});
+
 test('multiagent settings hold for a project opened through a link to its folder', () => {
   const m = machine();
   const root = project();

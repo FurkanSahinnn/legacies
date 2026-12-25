@@ -11,9 +11,9 @@ export const MODEL_LABEL = { inherit: 'senin modelin', fable: 'Fable', opus: 'Op
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const PROFILE_LABEL = { dengeli: 'Dengeli', kalite: 'Kalite', maliyet: 'Maliyet', ozel: 'Özel' };
 export const PROFILES = {
-  dengeli: { inceleme: ['inherit', 'high'], tasarim: ['inherit', 'high'], uygulama: ['sonnet', 'medium'], arama: ['haiku', 'low'] },
-  kalite: { inceleme: ['inherit', 'high'], tasarim: ['inherit', 'high'], uygulama: ['inherit', 'high'], arama: ['haiku', 'low'] },
-  maliyet: { inceleme: ['sonnet', 'high'], tasarim: ['sonnet', 'high'], uygulama: ['sonnet', 'low'], arama: ['haiku', 'low'] },
+  dengeli: { inceleme: ['inherit', 'high'], tasarim: ['inherit', 'high'], uygulama: ['sonnet', 'medium'], arama: ['haiku', 'medium'] },
+  kalite: { inceleme: ['inherit', 'high'], tasarim: ['inherit', 'high'], uygulama: ['inherit', 'high'], arama: ['haiku', 'medium'] },
+  maliyet: { inceleme: ['sonnet', 'high'], tasarim: ['sonnet', 'high'], uygulama: ['sonnet', 'low'], arama: ['haiku', 'medium'] },
 };
 export const MAX_PARALLEL = 8;
 const BUILTIN = { on: false, profile: 'dengeli', roles: {}, agents: {}, maxParallel: 4, escalate: true };
