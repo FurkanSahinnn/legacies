@@ -247,7 +247,7 @@ func FetchAll(ctx context.Context, urls []string) ([][]byte, error) {
     results := make([][]byte, len(urls))
 
     for i, url := range urls {
-        i, url := i, url // Capture loop variables
+        i, url := i, url // Only needed when go.mod says go < 1.22
         g.Go(func() error {
             data, err := FetchWithTimeout(ctx, url)
             if err != nil {
@@ -282,6 +282,7 @@ func leakyFetch(ctx context.Context, url string) <-chan []byte {
 func safeFetch(ctx context.Context, url string) <-chan []byte {
     ch := make(chan []byte, 1) // Buffered channel
     go func() {
+        defer close(ch) // The receiver is released on error too
         data, err := fetch(url)
         if err != nil {
             return
@@ -533,7 +534,7 @@ func ProcessRequest(data []byte) []byte {
 
     buf.Write(data)
     // Process...
-    return buf.Bytes()
+    return bytes.Clone(buf.Bytes()) // buf goes back to the pool; its memory must not escape
 }
 ```
 
@@ -598,29 +599,25 @@ goimports -w .
 ### Recommended Linter Configuration (.golangci.yml)
 
 ```yaml
+version: "2" # golangci-lint v2; `golangci-lint migrate` converts a v1 file
+
 linters:
+  # On by default: errcheck, govet, ineffassign, staticcheck, unused
   enable:
-    - errcheck
-    - gosimple
-    - govet
-    - ineffassign
-    - staticcheck
-    - unused
-    - gofmt
-    - goimports
     - misspell
     - unconvert
     - unparam
+  settings:
+    errcheck:
+      check-type-assertions: true
+    govet:
+      enable:
+        - shadow
 
-linters-settings:
-  errcheck:
-    check-type-assertions: true
-  govet:
-    enable:
-      - shadow
-
-issues:
-  exclude-use-default: false
+formatters:
+  enable:
+    - gofmt
+    - goimports
 ```
 
 ## Quick Reference: Go Idioms

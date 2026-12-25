@@ -1108,5 +1108,51 @@
       "find": "# Consumer group — guarantees at-least-once delivery\n",
       "replace": "# Consumer group — at-least-once delivery, provided entries left pending by a crashed\n# consumer are reclaimed (XAUTOCLAIM); reading '>' never returns them\n"
     }
+  ],
+  "ecc/skills/golang-patterns/SKILL.md": [
+    {
+      "find": "    return buf.Bytes()\n}",
+      "replace": "    return bytes.Clone(buf.Bytes()) // buf goes back to the pool; its memory must not escape\n}"
+    },
+    {
+      "find": "    ch := make(chan []byte, 1) // Buffered channel\n    go func() {\n",
+      "replace": "    ch := make(chan []byte, 1) // Buffered channel\n    go func() {\n        defer close(ch) // The receiver is released on error too\n"
+    },
+    {
+      "find": "        i, url := i, url // Capture loop variables\n",
+      "replace": "        i, url := i, url // Only needed when go.mod says go < 1.22\n"
+    },
+    {
+      "find": "linters:\n  enable:\n    - errcheck\n    - gosimple\n    - govet\n    - ineffassign\n    - staticcheck\n    - unused\n    - gofmt\n    - goimports\n    - misspell\n    - unconvert\n    - unparam\n\nlinters-settings:\n  errcheck:\n    check-type-assertions: true\n  govet:\n    enable:\n      - shadow\n\nissues:\n  exclude-use-default: false\n",
+      "replace": "version: \"2\" # golangci-lint v2; `golangci-lint migrate` converts a v1 file\n\nlinters:\n  # On by default: errcheck, govet, ineffassign, staticcheck, unused\n  enable:\n    - misspell\n    - unconvert\n    - unparam\n  settings:\n    errcheck:\n      check-type-assertions: true\n    govet:\n      enable:\n        - shadow\n\nformatters:\n  enable:\n    - gofmt\n    - goimports\n"
+    }
+  ],
+  "ecc/skills/golang-testing/SKILL.md": [
+    {
+      "find": "        tt := tt // Capture range variable\n",
+      "replace": "        tt := tt // Only needed when go.mod says go < 1.22\n"
+    },
+    {
+      "find": "        t.Fatalf(\"failed to open database: %v\", err)\n    }\n",
+      "replace": "        t.Fatalf(\"failed to open database: %v\", err)\n    }\n    db.SetMaxOpenConns(1) // Each connection to :memory: is a separate, empty database\n"
+    },
+    {
+      "find": "// In coverage profile, exclude with build tags:\n// go test -cover -tags=!generate ./...",
+      "replace": "// Filter generated files out of the coverage profile:\n// go test -coverprofile=coverage.out ./...\n// grep -v 'mock_' coverage.out > coverage.filtered.out"
+    },
+    {
+      "find": "# Run fuzzing\ngo test -fuzz=FuzzParse -fuzztime=30s ./...",
+      "replace": "# Run fuzzing (one package and one fuzz target at a time)\ngo test -fuzz='^FuzzParseJSON$' -fuzztime=30s ./parser"
+    }
+  ],
+  "ecc/agents/go-build-resolver.md": [
+    {
+      "find": "| `declared but not used` |",
+      "replace": "| `declared and not used` |"
+    },
+    {
+      "find": "go mod why -m package              # Why a version is selected",
+      "replace": "go mod why -m package              # Which import path needs the module\ngo mod graph | grep package        # Who requires which version"
+    }
   ]
 }

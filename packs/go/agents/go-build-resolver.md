@@ -51,7 +51,7 @@ go mod tidy -v
 | `import cycle not allowed` | Circular dependency | Extract shared types to new package |
 | `cannot find package` | Missing dependency | `go get pkg@version` or `go mod tidy` |
 | `missing return` | Incomplete control flow | Add return statement |
-| `declared but not used` | Unused var/import | Remove or use blank identifier |
+| `declared and not used` | Unused var/import | Remove or use blank identifier |
 | `multiple-value in single-value context` | Unhandled return | `result, err := func()` |
 | `cannot assign to struct field in map` | Map value mutation | Use pointer map or copy-modify-reassign |
 | `invalid type assertion` | Assert on non-interface | Only assert from `interface{}` |
@@ -60,7 +60,8 @@ go mod tidy -v
 
 ```bash
 grep "replace" go.mod              # Check local replaces
-go mod why -m package              # Why a version is selected
+go mod why -m package              # Which import path needs the module
+go mod graph | grep package        # Who requires which version
 go get package@v1.2.3              # Pin specific version
 go clean -modcache && go mod download  # Fix checksum issues
 ```
