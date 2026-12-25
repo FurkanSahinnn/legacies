@@ -30,13 +30,14 @@ export function loadCatalog(pluginRoot) {
 }
 
 // This folder's plugins from `claude plugin list --json`. Local scope wins over project scope, as in
-// Claude Code; `scopes` lists every scope the plugin is installed at here.
+// Claude Code; `scopes` lists every scope the plugin is installed at here. `enabled` is what holds in this
+// folder; `projectEnabled` only repeats .claude/settings.json, also when this user turned the plugin off.
 export function projectPlugins(listed, root) {
   const here = new Map();
   for (const p of listed) {
     if (p.scope === 'user' || !samePath(p.projectPath, root)) continue;
     const previous = here.get(p.id);
-    const effective = previous && p.scope !== 'local' ? previous : { scope: p.scope, on: Boolean(p.projectEnabled || p.enabled) };
+    const effective = previous && p.scope !== 'local' ? previous : { scope: p.scope, on: Boolean(p.enabled) };
     here.set(p.id, { scope: effective.scope, on: effective.on, scopes: [...(previous?.scopes || []), p.scope] });
   }
   return here;

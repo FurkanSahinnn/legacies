@@ -458,7 +458,7 @@ test('packs off turns a pack off without uninstalling it and takes its rules awa
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const entry = s.state().plugins.find((p) => p.id === 'legacies-react@legacies');
   assert.ok(entry, 'the pack stays installed');
-  assert.equal(entry.projectEnabled, false);
+  assert.equal(entry.enabled, false);
   assert.equal(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')), false);
 });
 
@@ -470,7 +470,7 @@ test('packs on turns a pack that was off back on without installing it again', (
   const r = s.cli(['packs', 'on', 'react', '--no-anim'], project);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(s.state().calls.filter((c) => c.startsWith('plugin install legacies-react')).length, 1);
-  assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').projectEnabled, true);
+  assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').enabled, true);
   assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
 });
 

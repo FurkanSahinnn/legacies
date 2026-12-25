@@ -62,17 +62,17 @@ else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
 } else if (a0 === 'plugin' && a1 === 'install') {
   const scope = opt('--scope') || 'user';
   const local = scope !== 'user';
-  state.plugins.push({ id: a2, scope, enabled: !local, projectEnabled: local, installPath: 'cache', ...(local ? { projectPath: process.cwd() } : {}) });
+  state.plugins.push({ id: a2, scope, enabled: true, projectEnabled: scope === 'project', installPath: 'cache', ...(local ? { projectPath: process.cwd() } : {}) });
 } else if (a0 === 'plugin' && (a1 === 'uninstall' || a1 === 'remove')) {
   const scope = opt('--scope') || 'user';
   state.plugins = state.plugins.filter((p) => !(p.id === a2 && p.scope === scope));
 } else if (a0 === 'plugin' && (a1 === 'enable' || a1 === 'disable')) {
-  // Like the real CLI: a local or project setting shows up as projectEnabled, a user setting as enabled.
+  // Like the real CLI: enabled is what holds in this folder, projectEnabled what the shared project settings say.
   const scope = opt('--scope') || 'user';
   for (const p of state.plugins) {
     if (p.id !== a2) continue;
-    if (scope === 'user') p.enabled = a1 === 'enable';
-    else p.projectEnabled = a1 === 'enable';
+    p.enabled = a1 === 'enable';
+    if (scope === 'project') p.projectEnabled = a1 === 'enable';
   }
 } else {
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
