@@ -139,9 +139,12 @@ Use the row-alias form only after confirming the target is MySQL. Use
 ### Keyset Pagination
 
 ```sql
+-- Not (created_at, id) < (?, ?): MySQL scans the index from its end for a row
+-- comparison, so deep pages are as slow as OFFSET
 SELECT id, name, created_at
 FROM products
-WHERE (created_at, id) < (?, ?)
+WHERE created_at <= ?
+  AND (created_at < ? OR id < ?)
 ORDER BY created_at DESC, id DESC
 LIMIT 50;
 ```
@@ -313,7 +316,7 @@ permission checks, or idempotency-key reads to a replica immediately after a
 write.
 
 ```sql
--- MySQL legacy terminology, still common in existing fleets
+-- MariaDB and older MySQL; removed in MySQL 8.4
 SHOW SLAVE STATUS\G;
 
 -- Newer terminology where supported

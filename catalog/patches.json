@@ -1072,5 +1072,15 @@
       "find": "from fastapi import APIRouter, HTTPException, Query, status",
       "replace": "from fastapi import APIRouter, Depends, HTTPException, Query, status"
     }
+  ],
+  "ecc/skills/mysql-patterns/SKILL.md": [
+    {
+      "find": "SELECT id, name, created_at\nFROM products\nWHERE (created_at, id) < (?, ?)\nORDER BY",
+      "replace": "-- Not (created_at, id) < (?, ?): MySQL scans the index from its end for a row\n-- comparison, so deep pages are as slow as OFFSET\nSELECT id, name, created_at\nFROM products\nWHERE created_at <= ?\n  AND (created_at < ? OR id < ?)\nORDER BY"
+    },
+    {
+      "find": "-- MySQL legacy terminology, still common in existing fleets\n",
+      "replace": "-- MariaDB and older MySQL; removed in MySQL 8.4\n"
+    }
   ]
 }
