@@ -17,6 +17,8 @@ paths:
 
 ## ViewModel Testing with Turbine
 
+`viewModelScope` needs a main dispatcher: call `Dispatchers.setMain(StandardTestDispatcher())` before each test and `Dispatchers.resetMain()` after it. With `UnconfinedTestDispatcher` the loading state is conflated away.
+
 ```kotlin
 @Test
 fun `loading state emitted then data`() = runTest {
@@ -41,6 +43,9 @@ Prefer hand-written fakes over mocking frameworks:
 class FakeItemRepository : ItemRepository {
     private val items = mutableListOf<Item>()
     var fetchError: Throwable? = null
+
+    override suspend fun getById(id: String): Result<Item> =
+        runCatching { items.first { it.id == id } }
 
     override suspend fun getAll(): Result<List<Item>> {
         fetchError?.let { return Result.failure(it) }

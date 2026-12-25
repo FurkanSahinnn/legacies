@@ -82,24 +82,24 @@ it('renders user on navigation', async () => {
 
 ## Async Testing
 
-Use `fakeAsync` + `tick` for controlled async. Use `waitForAsync` for real async with `fixture.whenStable()`.
+Use native `async` tests with `await fixture.whenStable()`, and the runner's fake timers for controlled time. `fakeAsync`, `tick` and `waitForAsync` need `zone.js` (with Vitest also the `zone.js/plugins/vitest-patch` polyfill) and are no longer recommended.
 
 ```typescript
-it('loads user after delay', fakeAsync(() => {
+it('loads user', async () => {
   const service = TestBed.inject(UserService);
   vi.spyOn(service, 'getUser').mockReturnValue(of(mockUser));
 
-  fixture.detectChanges();
-  tick();
-  fixture.detectChanges();
+  fixture = TestBed.createComponent(UserCardComponent);
+  await fixture.whenStable();
 
   expect(fixture.nativeElement.querySelector('.name').textContent).toBe(mockUser.name);
-}));
+});
 ```
 
 ## HTTP Testing
 
 ```typescript
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 

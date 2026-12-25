@@ -94,7 +94,9 @@ ipcMain.handle('notes:save', async (event, payload: unknown) => {
 ```ts
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event, url) => {
-    if (new URL(url).origin !== APP_ORIGIN) event.preventDefault();
+    // Node returns the string 'null' as .origin of app:// URLs, so compare protocol and host
+    const { protocol, host } = new URL(url);
+    if (`${protocol}//${host}` !== APP_ORIGIN) event.preventDefault(); // 'app://bundle', or the dev server
   });
   contents.setWindowOpenHandler(({ url }) => {
     if (isAllowedExternal(url)) void shell.openExternal(url); // https: and known hosts only

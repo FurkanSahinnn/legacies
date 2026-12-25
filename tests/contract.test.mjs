@@ -48,8 +48,8 @@ test('claude plugin list --json gives entries in the shape the installer reads',
     assert.match(p.id, /^.+@[^@\s]+$/, `id is plugin@marketplace: ${shown(p)}`);
     // Matched against the scope setup installs at, and passed back as --scope.
     assert.equal(typeof p.scope, 'string', `a string scope: ${shown(p)}`);
-    // "On" is read as enabled || projectEnabled: a missing pair reads as off, a string "false" as on.
-    assert.ok(p.enabled != null || p.projectEnabled != null, `enabled or projectEnabled: ${shown(p)}`);
+    // "On" is read from `enabled` alone, which holds in this folder: missing reads as off, a string "false" as on.
+    assert.ok(p.enabled != null, `enabled: ${shown(p)}`);
     for (const key of ['enabled', 'projectEnabled']) {
       if (p[key] != null) assert.equal(typeof p[key], 'boolean', `${key} is a boolean: ${shown(p)}`);
     }

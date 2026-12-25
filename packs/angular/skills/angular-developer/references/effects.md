@@ -63,10 +63,10 @@ export class Chart {
       earlyRead: () => {
         return this.canvas().nativeElement.getBoundingClientRect().width;
       },
-      // 2. Write to the DOM (receives the result of the previous phase)
+      // 2. Write to the DOM (receives the result of the previous phase as a Signal)
       write: (width) => {
         // Do not read from the DOM here: it forces a synchronous layout.
-        setupChart(this.canvas().nativeElement, width);
+        setupChart(this.canvas().nativeElement, width());
       }
     });
   }

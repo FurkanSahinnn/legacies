@@ -21,11 +21,15 @@ async function readState(root) {
   return { plugins: projectPlugins(parseJsonOutput(listed.stdout, []), root), marketplaces: parseJsonOutput(markets.stdout, []) };
 }
 
-// Everything the screens need about one project, gathered once.
-export async function inspectProject(pluginRoot, root) {
+// Everything the screens need about one project, gathered once. What the project's files point to is known without
+// Claude Code; with `stateOptional`, `unknown` then says why it is not known what is on here.
+export async function inspectProject(pluginRoot, root, { stateOptional = false } = {}) {
   const catalog = loadCatalog(pluginRoot);
   const detection = detectCatalog(catalog.registry, scanProject(root));
-  const state = await readState(root);
+  const state = await readState(root).catch((err) => {
+    if (!stateOptional) throw err;
+    return { plugins: new Map(), marketplaces: [], unknown: err.message };
+  });
   const personal = listPersonal();
   const groups = buildGroups({ catalog, detection, plugins: state.plugins, personal, hasBinary });
   return { catalog, detection, personal, groups, ...state };
@@ -42,11 +46,11 @@ function finalPacks(plugins, changes) {
   return [...on].map(packIdOf).filter(Boolean);
 }
 
-async function applyChanges({ pluginRoot, root, scope, info, changes }) {
+async function applyChanges({ pluginRoot, root, info, changes }) {
   const failedIds = new Set();
   const done = (list) => list.filter((c) => !failedIds.has(c.id));
   const packsAfter = () => finalPacks(info.plugins, { add: done(changes.add), remove: done(changes.remove) });
-  const steps = changeSteps({ pluginRoot, root, scope, changes, packsAfter, marketplaces: info.marketplaces });
+  const steps = changeSteps({ pluginRoot, root, changes, packsAfter, marketplaces: info.marketplaces });
   let failed = 0;
   for (const step of steps) {
     if ((await ui.task(step.title, step.run)).ok) continue;
@@ -110,14 +114,14 @@ export async function choosePacks({ pluginRoot, root, scope = 'local', yes = fal
     return;
   }
   ui.section('Uygulanıyor');
-  finish(await applyChanges({ pluginRoot, root, scope, info, changes }));
+  finish(await applyChanges({ pluginRoot, root, info, changes }));
 }
 
 export async function changePacks({ pluginRoot, root, names, enable, scope = 'local', dryRun = false }) {
   const info = await inspectProject(pluginRoot, root);
   const { ids, unknown } = resolvePluginIds(names, { catalog: info.catalog, personal: info.personal });
   if (unknown.length) throw new Error(`Katalogda yok: ${unknown.join(', ')} (legacies packs list ile bak)`);
-  const changes = planPackChanges({ selected: new Set(enable ? ids : []), options: ids, plugins: info.plugins, scope });
+  const changes = planPackChanges({ selected: new Set(enable ? ids : []), options: ids, plugins: info.plugins, scope, share: true });
   if (!changes.add.length && !changes.remove.length) {
     ui.item('ok', enable ? 'Hepsi zaten açık.' : 'Hiçbiri açık değil.');
     return;
@@ -127,7 +131,7 @@ export async function changePacks({ pluginRoot, root, names, enable, scope = 'lo
     showDryRun();
     return;
   }
-  finish(await applyChanges({ pluginRoot, root, scope, info, changes }));
+  finish(await applyChanges({ pluginRoot, root, info, changes }));
 }
 
 // Deleting a pack for good: it is uninstalled at its own scope and its rules leave the project. Turning
@@ -157,11 +161,11 @@ export async function removePacks({ pluginRoot, root, names, scope = 'local', ye
     process.exitCode = 1;
     return;
   }
-  finish(await applyChanges({ pluginRoot, root, scope, info, changes }));
+  finish(await applyChanges({ pluginRoot, root, info, changes }));
 }
 
 export function describeSuggestions(info) {
-  const on = (id) => info.plugins.get(id)?.on === true;
+  const on = (id) => (info.unknown ? null : info.plugins.get(id)?.on === true);
   return {
     packs: info.detection.packs.map((d) => ({ ...d, enabled: on(packPluginId(d.id)) })),
     official: info.detection.official.map((d) => ({ ...d, enabled: on(`${d.name}@${OFFICIAL}`) })),

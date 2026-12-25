@@ -283,6 +283,7 @@ export function Dropdown({ options, onSelect }: { options: string[]; onSelect: (
       aria-expanded={isOpen}
       aria-haspopup="listbox"
       aria-controls={listId}
+      aria-activedescendant={isOpen ? `${listId}-${activeIndex}` : undefined}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onClick={() => setIsOpen(prev => !prev)}
@@ -293,9 +294,12 @@ export function Dropdown({ options, onSelect }: { options: string[]; onSelect: (
           {options.map((option, index) => (
             <li
               key={option}
+              id={`${listId}-${index}`}
               role="option"
               aria-selected={index === activeIndex}
-              onClick={() => {
+              onClick={e => {
+                e.stopPropagation(); // or the combobox onClick toggles the list open again
+                setActiveIndex(index);
                 onSelect(option);
                 setIsOpen(false);
               }}

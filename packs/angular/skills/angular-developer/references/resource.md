@@ -1,7 +1,7 @@
 # Async Reactivity with `resource`
 
 > [!IMPORTANT]
-> The `resource` API is currently experimental in Angular.
+> The `resource` API is stable since Angular v22 and experimental before that.
 
 A `Resource` incorporates asynchronous data fetching into Angular's signal-based reactivity. It executes an async loader function whenever its dependencies change, exposing the status and result as synchronous signals.
 
@@ -58,7 +58,7 @@ this.userResource.reload();
 
 The `Resource` object provides several signals to read its current state:
 
-- `value()`: The resolved data, or `undefined`.
+- `value()`: The resolved data, or `undefined`. Throws while the resource is in the `'error'` status, so check `hasValue()` or `error()` first.
 - `hasValue()`: Type-guard boolean. `true` if a value exists.
 - `isLoading()`: Boolean indicating if the loader is currently running.
 - `error()`: The error thrown by the loader, or `undefined`.

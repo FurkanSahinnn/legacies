@@ -76,9 +76,11 @@ class CartItemRemoved extends CartEvent { CartItemRemoved(this.id); final String
 class CartCleared extends CartEvent {}
 
 @immutable
-class CartState {
+class CartState extends Equatable {
   const CartState({this.items = const []});
   final List<Item> items;
+  @override
+  List<Object?> get props => [items]; // value equality: bloc and bloc_test compare states
   CartState copyWith({List<Item>? items}) => CartState(items: items ?? this.items);
 }
 
@@ -120,7 +122,8 @@ class CartPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(cartNotifierProvider);
+    // riverpod_generator 3+ strips the Notifier suffix (2.x: cartNotifierProvider)
+    final items = ref.watch(cartProvider);
     return ListView(
       children: items.map((item) => CartItemTile(item: item)).toList(),
     );
@@ -138,7 +141,7 @@ void setupDependencies() {
   final di = GetIt.instance;
   di.registerSingleton<ApiClient>(ApiClient(baseUrl: Env.apiUrl));
   di.registerSingleton<UserRepository>(
-    UserRepositoryImpl(di<ApiClient>(), di<LocalDatabase>()),
+    UserRepositoryImpl(UserRemoteDataSource(di<ApiClient>()), UserLocalDataSource()),
   );
   di.registerFactory(() => UserListViewModel(di<UserRepository>()));
 }
@@ -196,7 +199,7 @@ class CreateUserUseCase {
 
 ```dart
 @freezed
-class UserState with _$UserState {
+abstract class UserState with _$UserState { // freezed 3+ needs abstract or sealed
   const factory UserState({
     @Default([]) List<User> users,
     @Default(false) bool isLoading,
@@ -254,9 +257,22 @@ final router = GoRouter(
     return null;
   },
 );
+
+// go_router removed GoRouterRefreshStream in 5.0 — define the adapter yourself
+class GoRouterRefreshStream extends ChangeNotifier {
+  GoRouterRefreshStream(Stream<dynamic> stream) {
+    _subscription = stream.listen((_) => notifyListeners());
+  }
+  late final StreamSubscription<dynamic> _subscription;
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+}
 ```
 
 ## References
 
 See skill: `flutter-dart-code-review` for the comprehensive review checklist.
-See skill: `compose-multiplatform-patterns` for Kotlin Multiplatform/Flutter interop patterns.

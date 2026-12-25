@@ -50,8 +50,9 @@ async function sendEmail(to: string, subject: string, html: string) {
 ```
 
 ```typescript
-// Same call, routed to Sandbox in non-production environments
-const MAILTRAP_ENDPOINT = process.env.NODE_ENV === "production"
+// Same call, routed to Sandbox unless production turns it off explicitly
+// (don't test NODE_ENV: staging deployments usually run with NODE_ENV=production too)
+const MAILTRAP_ENDPOINT = process.env.MAILTRAP_USE_SANDBOX === "false"
   ? "https://send.api.mailtrap.io/api/send"
   : `https://sandbox.api.mailtrap.io/api/send/${process.env.MAILTRAP_INBOX_ID}`;
 ```
@@ -71,7 +72,3 @@ const MAILTRAP_ENDPOINT = process.env.NODE_ENV === "production"
 - Verify sending domain DNS records before any production launch involving email
 - Log delivery failures with enough context to debug (recipient, template, timestamp, response code)
 - Treat email sending as a fallible network call: wrap in try/catch, never assume success
-
-## Related Skills
-
-`api-and-interface-design`, `security-and-hardening`, `ci-cd-and-automation`

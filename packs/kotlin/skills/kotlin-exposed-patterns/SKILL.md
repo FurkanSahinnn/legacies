@@ -19,7 +19,7 @@ Comprehensive patterns for database access with JetBrains Exposed ORM, including
 
 ## How It Works
 
-Exposed provides two query styles: DSL for direct SQL-like expressions and DAO for entity lifecycle management. HikariCP manages a pool of reusable database connections configured via `HikariConfig`. Flyway runs versioned SQL migration scripts at startup to keep the schema in sync. All database operations run inside `newSuspendedTransaction` blocks for coroutine safety and atomicity. The repository pattern wraps Exposed queries behind an interface so business logic stays decoupled from the data layer and tests can use an in-memory H2 database.
+Exposed provides two query styles: DSL for direct SQL-like expressions and DAO for entity lifecycle management. HikariCP manages a pool of reusable database connections configured via `HikariConfig`. Flyway runs versioned SQL migration scripts at startup to keep the schema in sync. All database operations run inside suspend transaction blocks for coroutine safety and atomicity. The examples use `newSuspendedTransaction`; Exposed 1.0 deprecated it in favor of `suspendTransaction` (`org.jetbrains.exposed.v1.jdbc.transactions`), which takes the same block, so prefer that in new code. Both run blocking JDBC calls on the caller's dispatcher: wrap them in `withContext(Dispatchers.IO)`. The repository pattern wraps Exposed queries behind an interface so business logic stays decoupled from the data layer and tests can use an in-memory H2 database.
 
 ## Examples
 
@@ -143,8 +143,13 @@ CREATE INDEX idx_users_role ON users(role);
 
 ### DSL Style Tables
 
+Exposed 1.0 moved to `org.jetbrains.exposed.v1.*`, and its default `uuid()` and `UuidTable` use `kotlin.uuid.Uuid`. For `java.util.UUID`, import the Java variants:
+
 ```kotlin
 // tables/UsersTable.kt
+import org.jetbrains.exposed.v1.core.dao.id.java.UUIDTable
+import org.jetbrains.exposed.v1.core.java.javaUUID
+
 object UsersTable : UUIDTable("users") {
     val name = varchar("name", 100)
     val email = varchar("email", 255).uniqueIndex()
@@ -155,7 +160,7 @@ object UsersTable : UUIDTable("users") {
 }
 
 object OrdersTable : UUIDTable("orders") {
-    val userId = uuid("user_id").references(UsersTable.id)
+    val userId = javaUUID("user_id").references(UsersTable.id)
     val status = enumerationByName<OrderStatus>("status", 20)
     val totalAmount = long("total_amount")
     val currency = varchar("currency", 3)
@@ -163,8 +168,8 @@ object OrdersTable : UUIDTable("orders") {
 }
 
 object OrderItemsTable : UUIDTable("order_items") {
-    val orderId = uuid("order_id").references(OrdersTable.id, onDelete = ReferenceOption.CASCADE)
-    val productId = uuid("product_id")
+    val orderId = javaUUID("order_id").references(OrdersTable.id, onDelete = ReferenceOption.CASCADE)
+    val productId = javaUUID("product_id")
     val quantity = integer("quantity")
     val unitPrice = long("unit_price")
 }
@@ -174,8 +179,8 @@ object OrderItemsTable : UUIDTable("order_items") {
 
 ```kotlin
 object UserRolesTable : Table("user_roles") {
-    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
-    val roleId = uuid("role_id").references(RolesTable.id, onDelete = ReferenceOption.CASCADE)
+    val userId = javaUUID("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
+    val roleId = javaUUID("role_id").references(RolesTable.id, onDelete = ReferenceOption.CASCADE)
     override val primaryKey = PrimaryKey(userId, roleId)
 }
 ```
@@ -341,7 +346,8 @@ suspend fun insertUsers(users: List<CreateUserRequest>): List<UUID> =
 // Upsert (insert or update on conflict)
 suspend fun upsertUser(id: UUID, name: String, email: String) {
     newSuspendedTransaction {
-        UsersTable.upsert(UsersTable.email) {
+        // Without the exclusion a conflict would overwrite the existing primary key
+        UsersTable.upsert(UsersTable.email, onUpdateExclude = listOf(UsersTable.id)) {
             it[UsersTable.id] = EntityID(id, UsersTable)
             it[UsersTable.name] = name
             it[UsersTable.email] = email
@@ -357,6 +363,9 @@ suspend fun upsertUser(id: UUID, name: String, email: String) {
 
 ```kotlin
 // entities/UserEntity.kt
+import org.jetbrains.exposed.v1.dao.java.UUIDEntity
+import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
+
 class UserEntity(id: EntityID<UUID>) : UUIDEntity(id) {
     companion object : UUIDEntityClass<UserEntity>(UsersTable)
 
@@ -438,13 +447,14 @@ suspend fun performDatabaseOperation(): Result<User> =
             // All operations in this block are atomic
             user.toModel()
         }
-    }
+    }.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation
 
-// Good: Nested transactions with savepoints
+// Good: One transaction, with row locks so concurrent transfers can't overwrite each other
+// (assumes a balance column; lock rows in a fixed order to avoid deadlocks)
 suspend fun transferFunds(fromId: UUID, toId: UUID, amount: Long) {
     newSuspendedTransaction {
-        val from = UserEntity.findById(fromId) ?: throw NotFoundException("User $fromId not found")
-        val to = UserEntity.findById(toId) ?: throw NotFoundException("User $toId not found")
+        val from = UserEntity.find { UsersTable.id eq fromId }.forUpdate().firstOrNull() ?: throw NotFoundException("User $fromId not found")
+        val to = UserEntity.find { UsersTable.id eq toId }.forUpdate().firstOrNull() ?: throw NotFoundException("User $toId not found")
 
         // Debit
         from.balance -= amount
@@ -536,11 +546,13 @@ class ExposedUserRepository(
 
     override suspend fun create(request: CreateUserRequest): User =
         newSuspendedTransaction(db = database) {
-            UsersTable.insert {
+            val id = UsersTable.insertAndGetId {
                 it[name] = request.name
                 it[email] = request.email
                 it[role] = request.role
-            }.resultedValues!!.first().toUser()
+            }
+            // Read the row back: created_at and updated_at are set by the database
+            UsersTable.selectAll().where { UsersTable.id eq id }.single().toUser()
         }
 
     override suspend fun update(id: UUID, request: UpdateUserRequest): User? =
@@ -706,7 +718,7 @@ dependencies {
 | Pattern | Description |
 |---------|-------------|
 | `object Table : UUIDTable("name")` | Define table with UUID primary key |
-| `newSuspendedTransaction { }` | Coroutine-safe transaction block |
+| `suspendTransaction { }` | Transaction block that can call suspend functions (`newSuspendedTransaction` before 1.0) |
 | `Table.selectAll().where { }` | Query with conditions |
 | `Table.insertAndGetId { }` | Insert and return generated ID |
 | `Table.update({ condition }) { }` | Update matching rows |
@@ -716,4 +728,4 @@ dependencies {
 | `orderBy` / `limit` / `offset` | Sort and paginate |
 | `count()` / `sum()` / `avg()` | Aggregation functions |
 
-**Remember**: Use the DSL style for simple queries and the DAO style when you need entity lifecycle management. Always use `newSuspendedTransaction` for coroutine support, and wrap database operations behind a repository interface for testability.
+**Remember**: Use the DSL style for simple queries and the DAO style when you need entity lifecycle management. Always use a suspend transaction on `Dispatchers.IO` in coroutines, and wrap database operations behind a repository interface for testability.

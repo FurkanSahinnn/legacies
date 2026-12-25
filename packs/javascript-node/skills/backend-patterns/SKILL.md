@@ -42,6 +42,7 @@ GET /api/markets?status=active&sort=volume&limit=20&offset=0
 interface MarketRepository {
   findAll(filters?: MarketFilters): Promise<Market[]>
   findById(id: string): Promise<Market | null>
+  findByIds(ids: string[]): Promise<Market[]>
   create(data: CreateMarketDto): Promise<Market>
   update(id: string, data: UpdateMarketDto): Promise<Market>
   delete(id: string): Promise<void>
@@ -84,11 +85,11 @@ class MarketService {
     // Fetch full data
     const markets = await this.marketRepo.findByIds(results.map(r => r.id))
 
-    // Sort by similarity
+    // Most similar first
     return markets.sort((a, b) => {
       const scoreA = results.find(r => r.id === a.id)?.score || 0
       const scoreB = results.find(r => r.id === b.id)?.score || 0
-      return scoreA - scoreB
+      return scoreB - scoreA
     })
   }
 
@@ -190,15 +191,16 @@ CREATE OR REPLACE FUNCTION create_market_with_position(
 RETURNS jsonb
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  new_market_id markets.id%TYPE;
 BEGIN
-  -- Start transaction automatically
-  INSERT INTO markets VALUES (market_data);
-  INSERT INTO positions VALUES (position_data);
-  RETURN jsonb_build_object('success', true);
-EXCEPTION
-  WHEN OTHERS THEN
-    -- Rollback happens automatically
-    RETURN jsonb_build_object('success', false, 'error', SQLERRM);
+  -- Runs in one transaction: any error rolls back both inserts and reaches the caller as `error`.
+  -- An EXCEPTION block that returns success:false would hide it.
+  INSERT INTO markets (name) VALUES (market_data->>'name')
+  RETURNING id INTO new_market_id;
+  INSERT INTO positions (market_id, amount)
+  VALUES (new_market_id, (position_data->>'amount')::numeric);
+  RETURN jsonb_build_object('market_id', new_market_id);
 END;
 $$;
 ```
@@ -377,11 +379,13 @@ export async function requireAuth(request: Request) {
 
 // Usage in API route
 export async function GET(request: Request) {
-  const user = await requireAuth(request)
-
-  const data = await getDataForUser(user.userId)
-
-  return NextResponse.json({ success: true, data })
+  try {
+    const user = await requireAuth(request)
+    const data = await getDataForUser(user.userId)
+    return NextResponse.json({ success: true, data })
+  } catch (error) {
+    return errorHandler(error, request) // an uncaught ApiError would become a 500
+  }
 }
 ```
 
@@ -391,7 +395,7 @@ export async function GET(request: Request) {
 type Permission = 'read' | 'write' | 'delete' | 'admin'
 
 interface User {
-  id: string
+  userId: string
   role: 'admin' | 'moderator' | 'user'
 }
 
@@ -408,13 +412,17 @@ export function hasPermission(user: User, permission: Permission): boolean {
 export function requirePermission(permission: Permission) {
   return (handler: (request: Request, user: User) => Promise<Response>) => {
     return async (request: Request) => {
-      const user = await requireAuth(request)
+      try {
+        const user = await requireAuth(request)
 
-      if (!hasPermission(user, permission)) {
-        throw new ApiError(403, 'Insufficient permissions')
+        if (!hasPermission(user, permission)) {
+          throw new ApiError(403, 'Insufficient permissions')
+        }
+
+        return await handler(request, user)
+      } catch (error) {
+        return errorHandler(error, request)
       }
-
-      return handler(request, user)
     }
   }
 }

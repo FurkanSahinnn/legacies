@@ -12,11 +12,15 @@ import {
   globalLeftovers,
   hasGlobalLeftovers,
   INSTALL_SCOPES,
+  inPluginCache,
   installHint,
+  keepRecords,
   missingRequirements,
   nothingInstalled,
+  pathAdvice,
   planInstall,
   planUninstall,
+  pluginLabel,
   readManifest,
   SCOPE_LABEL,
   TESTED_CLAUDE,
@@ -30,10 +34,12 @@ import { choosePacks } from './lib/packflow.mjs';
 import { findProjectRoot } from './lib/project.mjs';
 import { bundledRules, unscopedBytes } from './lib/rules.mjs';
 import * as ui from './lib/tui.mjs';
-import { claudeConfigDir, readJson, samePath } from './lib/util.mjs';
+import { pathKey, readJson, samePath } from './lib/util.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = (readJson(path.join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), {}) || {}).version || '?';
+
+const uninstaller = process.platform === 'win32' ? '.\\uninstall.cmd' : './uninstall.sh';
 
 const HELP = `legacies kurulum programı
 
@@ -88,6 +94,20 @@ function parseFlags(argv) {
   return flags;
 }
 
+const KNOWN_FLAGS = {
+  install: ['yes', 'dry-run', 'scope', 'packs', 'keep-global', 'rules', 'launcher', 'codex', 'opencode', 'graphify', 'multiagent', 'disable-ecc', 'anim'],
+  uninstall: ['yes', 'delete-memories', 'anim'],
+};
+
+// Ignored, a typo would do more than was asked: `--dryrun` would install, `uninstall --dry-run` would remove.
+function unknownArgument(mode, flags) {
+  const { _: words, ...rest } = flags;
+  const name = Object.keys(rest).find((k) => !KNOWN_FLAGS[mode].includes(k));
+  if (name) return `Bilinmeyen seçenek: --${rest[name] === false ? 'no-' : ''}${name}`;
+  if ('scope' in rest && ![...INSTALL_SCOPES, 'user'].includes(rest.scope)) return `Bilinmeyen kapsam: --scope ${rest.scope ?? ''}`.trim();
+  return words.length > 1 ? `Bilinmeyen argüman: ${words[1]}` : null;
+}
+
 function printEnvironment(env) {
   ui.item(env.node.ok ? 'ok' : 'fail', `Node ${env.node.version}`, env.node.ok ? 'en az 18' : 'en az 18 gerekli');
   ui.item(env.git ? 'ok' : 'fail', env.git ? `git ${env.git}` : 'git bulunamadı');
@@ -122,8 +142,7 @@ function printReport(report) {
   }
   // A marketplace registered from another folder means Claude Code loads the plugin from there, not from here.
   const marketPath = report.marketplace && (report.marketplace.path || report.marketplace.installLocation);
-  const inCache = PLUGIN_ROOT.startsWith(path.join(claudeConfigDir(), 'plugins'));
-  if (marketPath && !inCache && !samePath(marketPath, PLUGIN_ROOT) && report.marketplace.source === 'directory') {
+  if (marketPath && !inPluginCache(PLUGIN_ROOT) && pathKey(marketPath) !== pathKey(PLUGIN_ROOT) && report.marketplace.source === 'directory') {
     ui.item('warn', `Marketplace başka bir klasörden kayıtlı: ${marketPath}`);
     ui.detail(`Claude Code plugin'i oradan yükler; bu klasördeki (${PLUGIN_ROOT}) değişiklikler devreye girmez.`);
     ui.detail('Güncellemek için o klasörde git pull çalıştır.');
@@ -138,18 +157,6 @@ function printReport(report) {
   }
   for (const n of report.notes) ui.item('info', n);
   if (!report.warnings.length) ui.item('ok', report.uninspected.length ? "İncelenen plugin'lerde legacies ile çakışan bir hafıza sistemi yok" : 'legacies ile çakışan bir hafıza sistemi yok');
-}
-
-// The user-level Path is read on its own: $env:Path also holds the machine Path, which must not be copied into it.
-function pathAdvice(dir) {
-  if (process.platform === 'win32') {
-    return [`$p = [Environment]::GetEnvironmentVariable('Path', 'User'); [Environment]::SetEnvironmentVariable('Path', "$p;${dir}", 'User')`];
-  }
-  const home = os.homedir();
-  const shown = dir.startsWith(`${home}/`) ? `$HOME${dir.slice(home.length)}` : dir;
-  const shell = path.basename(process.env.SHELL || 'bash');
-  const rc = shell === 'zsh' ? '~/.zshrc' : '~/.bashrc';
-  return shell === 'fish' ? [`fish_add_path ${shown}`] : [`echo 'export PATH="${shown}:$PATH"' >> ${rc} && source ${rc}`];
 }
 
 async function install(flags) {
@@ -287,23 +294,29 @@ async function install(flags) {
   ui.section('Kuruluyor', [5, STAGES]);
   const done = [];
   let failed = null;
+  const previous = readManifest();
+  // Written before the first step and again as steps finish: an install stopped halfway (Ctrl+C during a long
+  // download) has already changed the project, and uninstall must find it.
+  const record = () => {
+    const kept = (previous.scopes || []).filter((s) => !(s.scope === scope && s.projectRoot === projectRoot) && !(s.scope === 'user' && done.includes('global-plugin')));
+    writeManifest({
+      version: VERSION,
+      pluginRoot: PLUGIN_ROOT,
+      scopes: scope === 'none' ? kept : [...kept, { scope, projectRoot }],
+      eccDisabledByUs: [...(previous.eccDisabledByUs || []), ...(done.includes('ecc') ? [{ id: ecc.id, projectRoot }] : [])],
+    });
+  };
+  record();
   for (const [i, step] of plan.steps.entries()) {
     const r = await ui.task(step.title, step.run, { progress: [i + 1, plan.steps.length] });
-    if (r.ok) done.push(step.id);
-    else if (step.critical) {
+    if (r.ok) {
+      done.push(step.id);
+      record();
+    } else if (step.critical) {
       failed = step;
       break;
     } else failed = failed || step;
   }
-
-  const previous = readManifest();
-  const kept = (previous.scopes || []).filter((s) => !(s.scope === scope && s.projectRoot === projectRoot) && !(s.scope === 'user' && done.includes('global-plugin')));
-  writeManifest({
-    version: VERSION,
-    pluginRoot: PLUGIN_ROOT,
-    scopes: scope === 'none' ? kept : [...kept, { scope, projectRoot }],
-    eccDisabledByUs: [...new Set([...(previous.eccDisabledByUs || []), ...(done.includes('ecc') ? [ecc.id] : [])])],
-  });
 
   // The project's stack decides its packs; interactive installs go straight to the checklist,
   // a scripted one only with --packs.
@@ -326,7 +339,6 @@ async function install(flags) {
   if (done.includes('global-plugin')) steps.push(`legacies'i kullandığın diğer projelerde bir kez: ${ui.code('legacies setup')}`);
   if (pathCommands.length) steps.push("'legacies' komutu için PATH'e ekle; komut kutunun altında.");
   if (done.includes('codex')) steps.push(`Codex'te bu projeyi aç, güven ve ${ui.code('/hooks')} ekranında legacies hook'larını onayla.`);
-  const uninstaller = process.platform === 'win32' ? '.\\uninstall.cmd' : './uninstall.sh';
   const next = [
     ...steps.map((s, i) => `${i + 1}. ${s}`),
     '',
@@ -341,7 +353,8 @@ async function install(flags) {
       for (const cmd of pathCommands) ui.command(cmd);
     }
   }
-  process.exitCode = failed ? 1 : 0;
+  // The pack selection has set its own exit code when a pack failed.
+  if (failed) process.exitCode = 1;
 }
 
 async function uninstall(flags) {
@@ -358,12 +371,12 @@ async function uninstall(flags) {
     ui.box('Kaldırılacak bir şey yok', ['legacies bu bilgisayarda kurulu görünmüyor.']);
     return;
   }
-  for (const p of found.plugins) ui.item('info', `Plugin: ${SCOPE_LABEL[p.scope] || p.scope}`, p.projectPath || '');
+  for (const p of found.plugins) ui.item('info', `${pluginLabel(p)}: ${SCOPE_LABEL[p.scope] || p.scope}`, p.projectPath || '');
   if (found.marketplace) ui.item('info', 'Marketplace kaydı', found.marketplace.path || found.marketplace.repo || '');
   if (found.userRules.length) ui.item('info', `Global kurallar: ${found.userRules.length} dosya`);
   if (found.launchers.length) ui.item('info', "'legacies' komutu", found.launchers.join(', '));
   if (found.codex) ui.item('info', "Codex'in eski global adaptörü", found.codex.home);
-  for (const p of found.projects) ui.item('info', `Proje: ${p.root}`, [p.memory && 'hafıza', p.rules && 'kurallar', p.codex && "Codex hook'ları", p.opencode && 'OpenCode adaptörü'].filter(Boolean).join(' + '));
+  for (const p of found.projects) ui.item('info', `Proje: ${p.root}`, [p.memory && 'hafıza', p.rules && 'kurallar', p.packRules && 'paket kuralları', p.codex && "Codex hook'ları", p.opencode && 'OpenCode adaptörü'].filter(Boolean).join(' + '));
   if (found.graphify) ui.item('info', "legacies'in graphify kopyası", found.graphify);
 
   ui.section('Seçenekler', [2, 4]);
@@ -375,7 +388,7 @@ async function uninstall(flags) {
   }
   if (!withMemory.length) ui.item('skip', 'Silinecek proje hafızası yok');
   else if (!memories.length) ui.item('keep', `${withMemory.length} projenin hafızası korunacak`);
-  const restoreEcc = found.eccDisabled.length ? (flags.yes ? true : await ui.confirm(`Kurulumda kapatılan ${found.eccDisabled.join(', ')} yeniden açılsın mı?`, { initial: true })) : false;
+  const restoreEcc = found.eccDisabled.length ? (flags.yes ? true : await ui.confirm(`Kurulumda kapatılan ${[...new Set(found.eccDisabled.map((e) => e.id))].join(', ')} yeniden açılsın mı?`, { initial: true })) : false;
 
   const plan = planUninstall({ pluginRoot: PLUGIN_ROOT, found, options: { memories, restoreEcc } });
   ui.section('Kaldırılacaklar', [3, 4]);
@@ -388,8 +401,17 @@ async function uninstall(flags) {
 
   ui.section('Kaldırılıyor', [4, 4]);
   let failures = 0;
-  for (const [i, step] of plan.steps.entries()) if (!(await ui.task(step.title, step.run, { progress: [i + 1, plan.steps.length] })).ok) failures += 1;
-  if (failures) ui.box('Kaldırma kısmen tamamlandı', [`${failures} adım başarısız oldu; yukarıdaki hataları kontrol et.`], { tone: 'warn' });
+  let leftBehind = false;
+  for (const [i, step] of plan.steps.entries()) {
+    if (step.records && leftBehind) {
+      keepRecords(found);
+      ui.item('keep', step.title, 'kalanlar yeniden bulunsun diye silinmedi');
+    } else if (!(await ui.task(step.title, step.run, { progress: [i + 1, plan.steps.length] })).ok) {
+      failures += 1;
+      leftBehind ||= !step.restores;
+    }
+  }
+  if (failures) ui.box('Kaldırma kısmen tamamlandı', [`${failures} adım başarısız oldu; yukarıdaki hataları kontrol et.`, ...(leftBehind ? [`Düzeltince plugin klasöründe ${uninstaller} çalıştır: kalanları bulup kaldırır.`] : [])], { tone: 'warn' });
   else {
     ui.box('legacies kaldırıldı', [
       "Claude Code/OpenCode'u yeniden başlat; legacies'in hook'ları ve skill'leri artık yüklenmez.",
@@ -405,9 +427,13 @@ async function uninstall(flags) {
 
 const flags = parseFlags(process.argv.slice(2));
 const mode = flags._[0] || 'install';
+const unknown = flags.help || mode === 'help' ? null : unknownArgument(mode === 'uninstall' ? 'uninstall' : 'install', flags);
 ui.setAnimation(flags.anim !== false);
 if (flags.help || mode === 'help') process.stdout.write(HELP);
-else if (mode === 'uninstall') await uninstall(flags);
+else if (unknown) {
+  process.stderr.write(`${unknown}\nHiçbir şey değiştirilmedi. Seçenekler için: --help\n`);
+  process.exitCode = 2;
+} else if (mode === 'uninstall') await uninstall(flags);
 else if (mode === 'install' || mode === 'check') await install(mode === 'check' ? { ...flags, 'dry-run': true } : flags);
 else {
   process.stdout.write(HELP);

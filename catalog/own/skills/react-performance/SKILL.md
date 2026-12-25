@@ -129,7 +129,7 @@ export default async function Page() {
 
 ### Direct imports, not barrels
 
-Barrel `index.ts` files force the bundler to walk the entire module graph even when tree-shaking removes most of it. Direct imports save 200-800ms of first-load JS in many real-world apps.
+Barrel `index.ts` files force the bundler to walk the entire module graph even when tree-shaking removes most of it. Importing a large barrel can cost 200-800ms on every cold start.
 
 ```ts
 // INCORRECT
@@ -216,7 +216,7 @@ export const getUser = cache(async (id: string) => {
 
 ### LRU cache for cross-request data
 
-For data that does NOT change per request (config, lookup tables), cache outside React with an LRU cache or `unstable_cache`.
+For data that does NOT change per request (config, lookup tables), cache outside React with an LRU cache or `use cache` (Next.js 16 Cache Components; `unstable_cache` before that).
 
 ### Avoid duplicate serialization in RSC props
 
@@ -282,13 +282,14 @@ useEffect(() => {
 const useScroll = createScrollHook(); // singleton subject under the hood
 ```
 
-### Passive listeners for scroll
+### Passive listeners for touch and wheel
 
 ```ts
-window.addEventListener("scroll", handler, { passive: true });
+element.addEventListener("wheel", handler, { passive: true });
+element.addEventListener("touchmove", handler, { passive: true });
 ```
 
-Improves scrolling smoothness; the listener cannot `preventDefault()`.
+The browser scrolls without waiting for the listener, which cannot `preventDefault()`. The `scroll` event itself is not cancelable, so `passive` changes nothing there.
 
 ### localStorage: version + minimize
 
@@ -492,7 +493,7 @@ preconnect("https://api.example.com");
 
 ### `defer` / `async` on `<script>` tags
 
-`defer` for ordered execution after DOMContentLoaded; `async` for fire-and-forget.
+`defer` for ordered execution after parsing, just before DOMContentLoaded; `async` for fire-and-forget.
 
 ## 7. JavaScript Performance (LOW-MEDIUM)
 
@@ -515,7 +516,7 @@ preconnect("https://api.example.com");
 
 ### `useEffectEvent` deps
 
-Values from `useEffectEvent` are stable — do NOT add them to effect deps.
+Functions from `useEffectEvent` get a new identity on every render on purpose — do NOT add them to effect deps, or the effect re-runs each time.
 
 ### Event handler refs
 

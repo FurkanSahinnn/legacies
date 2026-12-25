@@ -166,6 +166,47 @@ test('update pulls the copy Claude Code loads, not the one it runs from, and ref
   assert.match(r.stdout.trimEnd().split('\n').slice(-3).join('\n'), /\/reload-plugins/, 'it ends with the reload reminder');
 });
 
+test('update shows git the rules of a team pack that an earlier version hid, and does it once', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  // An earlier version: the core rules' line, a team pack, and nothing that makes its rules visible.
+  syncPackRules(p.loaded, root, ['react'], { exclude: false });
+  write(root, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'legacies-react@legacies': true } }));
+  const seen = () => git(root, 'status', '--porcelain', '-uall', '--', '.claude/rules');
+  assert.equal(seen(), '');
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(seen().split('\n').map((l) => l.trim()), ['.legacies-pack-rules.json', 'legacies-react-react.md', 'legacies-react-testing.md'].map((name) => `?? .claude/rules/${name}`));
+  assert.match(s.update([]).stdout, /Her şey güncel/);
+  assert.deepEqual(s.claudeCalls(), []);
+});
+
+test('update refreshes the rules of a local pack next to committed rules of a team pack', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const root = project(s, p.loaded);
+  const publishNew = (rel) => {
+    write(p.publisher, rel, '# New file\n');
+    commit(p.publisher, rel);
+    git(p.publisher, 'push', '-q');
+  };
+  publishNew('packs/go/rules/go.md');
+  git(p.loaded, 'pull', '-q');
+  write(root, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'legacies-react@legacies': true } }));
+  syncPackRules(p.loaded, root, ['react', 'go']);
+  commit(root, 'react for the team');
+  p.publish('packs/go/rules/go.md', newRule);
+  p.publish('packs/react/rules/react-react.md', newRule);
+  publishNew('packs/react/rules/react-new.md');
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(read(root, '.claude/rules/legacies-go.md'), /NEW RULE FROM UPSTREAM/);
+  assert.match(boxed(r.stdout), /paket kuralları \(react\): git'te takip ediliyor/);
+  assert.equal(git(root, 'status', '--porcelain', '-uall'), '', 'nothing of the committed pack changes, and no file is added to it');
+  assert.match(s.update([]).stdout, /Her şey güncel/);
+});
+
 test('the refresh runs the pulled code, not the code the update started with', () => {
   const p = published();
   const s = sandbox(p.loaded);
@@ -384,4 +425,44 @@ test('update refuses an unknown flag instead of ignoring it', () => {
   const res = cli(gitRepo(), ['update', '--dryrun']);
   assert.equal(res.status, 2);
   assert.match(res.stderr, /Kullanım: legacies update/);
+});
+
+test('a marketplace registered through a link to this copy is this copy', { skip: process.platform === 'win32' && 'links need extra rights there' }, () => {
+  const p = published();
+  const link = path.join(tempDir(), 'legacies');
+  fs.symlinkSync(p.loaded, link);
+  const s = sandbox(link);
+  fs.mkdirSync(s.env.CODEX_HOME, { recursive: true });
+  s.legacies(p.script, ['codex', 'install'], project(s, p.loaded));
+  write(s.env.LEGACIES_BIN_DIR, 'legacies', `#!/bin/sh\nnode "${p.script}" "$@"\n`);
+  const r = s.update(['--yes'], p.script);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /başka bir kopya/);
+  assert.match(read(s.env.LEGACIES_BIN_DIR, 'legacies'), /exec node /, 'its launcher is refreshed');
+});
+
+test('a pull that an untracked file blocks names that file', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  write(p.publisher, 'NEW.md', 'published\n');
+  commit(p.publisher, 'one more file');
+  git(p.publisher, 'push', '-q');
+  write(p.loaded, 'NEW.md', 'mine\n');
+  const before = p.head();
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /NEW\.md/);
+  assert.equal(p.head(), before);
+  assert.equal(read(p.loaded, 'NEW.md'), 'mine\n');
+});
+
+test('a copy with commits of its own is not called the same as its upstream', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  write(p.loaded, 'LOCAL.md', 'mine\n');
+  commit(p.loaded, 'local work');
+  const r = s.update([]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(boxed(r.stdout), /origin\/main'den çekilecek bir şey yok/);
+  assert.doesNotMatch(r.stdout, /main = origin\/main|ile aynı/);
 });

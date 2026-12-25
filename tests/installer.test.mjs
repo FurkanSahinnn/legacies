@@ -5,6 +5,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION } from '../scripts/lib/graphify.mjs';
+import { pathAdvice } from '../scripts/lib/installer.mjs';
+import { importToPersonal, removePersonal } from '../scripts/lib/personal.mjs';
+import { installRules, projectRulesDir, syncPackRules, uninstallRules } from '../scripts/lib/rules.mjs';
 import { commit, gitRepo, run, tempDir, write } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,6 +18,7 @@ const FAKE_CODEX = path.join(ROOT, 'tests', 'fixtures', 'fake-codex.mjs');
 const FAKE_OPENCODE = path.join(ROOT, 'tests', 'fixtures', 'fake-opencode.mjs');
 const FAKE_UV = path.join(ROOT, 'tests', 'fixtures', 'fake-uv.mjs');
 const FAKE_GRAPHIFY = path.join(ROOT, 'tests', 'fixtures', 'fake-graphify.mjs');
+const CORE_RULE = '.claude/rules/legacies-common-core.md';
 
 // A throwaway home: Claude config, Codex home, launcher folder and a fake `claude` that records every call.
 function sandbox(initial = {}) {
@@ -412,6 +416,19 @@ test('install prints the PATH command as one copyable row below the summary box'
   else assert.match(command, /^(echo 'export PATH=|fish_add_path )/);
 });
 
+test('the PATH command for bash on macOS names the file a login shell reads there', () => {
+  const home = tempDir('legacies-home-');
+  const file = (platform, shell = 'bash') => / >> (\S+) && source \1$/.exec(pathAdvice(`${home}/.local/bin`, { platform, home, shell })[0])[1];
+  assert.equal(file('darwin'), '~/.bash_profile');
+  // bash reads only the first of its three files, so a new ~/.bash_profile would switch ~/.profile off.
+  write(home, '.profile', '');
+  assert.equal(file('darwin'), '~/.profile');
+  write(home, '.bash_profile', '');
+  assert.equal(file('darwin'), '~/.bash_profile');
+  assert.equal(file('linux'), '~/.bashrc');
+  assert.equal(file('darwin', 'zsh'), '~/.zshrc');
+});
+
 test('a missing Claude Code CLI stops the install before anything changes', () => {
   const s = sandbox();
   const r = spawnSync(process.execPath, [SETUP, 'install', '--yes', '--no-anim'], { cwd: s.home, env: { ...s.env, LEGACIES_CLAUDE_BIN: '__none__' }, encoding: 'utf8' });
@@ -436,6 +453,21 @@ test('packs suggest reports the packs a project\'s dependencies point to', () =>
   const react = JSON.parse(r.stdout).packs.find((p) => p.id === 'react');
   assert.ok(react.reasons.includes('package.json: react'), r.stdout);
   assert.equal(react.enabled, false);
+});
+
+test('packs suggest works without Claude Code and says that it does not know what is on', () => {
+  const s = sandbox();
+  s.env.LEGACIES_CLAUDE_BIN = '__none__';
+  const project = reactProject();
+  const json = s.cli(['packs', 'suggest', '--json'], project);
+  assert.equal(json.status, 0, json.stdout + json.stderr);
+  const react = JSON.parse(json.stdout).packs.find((p) => p.id === 'react');
+  assert.ok(react.reasons.includes('package.json: react'), json.stdout);
+  assert.equal(react.enabled, null);
+  assert.match(json.stderr, /bilinmiyor.*claude/);
+  assert.match(s.cli(['packs', 'suggest'], project).stdout, /react ·/);
+  const list = s.cli(['packs', 'list'], project);
+  assert.equal(list.status, 1, 'the list marks what is on, so it still needs Claude Code');
 });
 
 test('packs add installs a pack at local scope and copies its rules without touching git', () => {
@@ -472,6 +504,17 @@ test('packs on turns a pack that was off back on without installing it again', (
   assert.equal(s.state().calls.filter((c) => c.startsWith('plugin install legacies-react')).length, 1);
   assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').enabled, true);
   assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
+});
+
+test('packs --yes leaves a detected pack off that was turned off in this project', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  s.cli(['packs', 'on', 'react', '--no-anim'], project);
+  s.cli(['packs', 'off', 'react', '--no-anim'], project);
+  const r = s.cli(['packs', '--yes', '--no-anim'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').enabled, false);
+  assert.match(s.cli(['packs', 'suggest'], project).stdout, /\[ \] react ·/);
 });
 
 test('packs remove deletes a pack after a yes and takes its rules away', () => {
@@ -515,6 +558,23 @@ test('packs takes --scope=project like --scope project', () => {
   const r = s.cli(['packs', 'on', 'react', '--scope=project', '--no-anim'], project);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').scope, 'project');
+});
+
+test('packs on --scope project shares a pack with the team that is only installed on this computer, on or off', () => {
+  for (const before of [['on'], ['on', 'off']]) {
+    const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+    const project = reactProject();
+    for (const action of before) s.cli(['packs', action, 'react', '--no-anim'], project);
+    const r = s.cli(['packs', 'on', 'react', '--scope', 'project', '--no-anim'], project);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const entries = s.state().plugins.filter((p) => p.id === 'legacies-react@legacies');
+    assert.deepEqual(entries.map((p) => p.scope), ['local', 'project'], before.join(' then '));
+    assert.ok(entries.every((p) => p.enabled && p.projectEnabled), JSON.stringify(entries));
+    assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
+    const calls = s.state().calls.length;
+    assert.match(s.cli(['packs', 'on', 'react', '--scope', 'project', '--no-anim'], project).stdout, /Hepsi zaten açık/);
+    assert.ok(s.state().calls.slice(calls).every((c) => c.includes(' list ')), 'a second run changes nothing');
+  }
 });
 
 test('packs list marks only the packs that are on, not the ones it suggests', () => {
@@ -624,4 +684,585 @@ test('packs add copies no rules for a pack whose install failed', () => {
   const r = s.cli(['packs', 'add', 'react', '--no-anim'], project);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.equal(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')), false);
+});
+
+test('uninstall goes through when the folder of an installed project was deleted', () => {
+  const s = sandbox();
+  const project = gitRepo();
+  installLocal(s, project);
+  fs.rmSync(project, { recursive: true, force: true });
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.match(u.stdout, /proje klasörü artık yok/);
+  assert.deepEqual(s.state().plugins, [], 'removing the marketplace drops its entry');
+});
+
+test("uninstall uninstalls the packs in their projects, so no pack stays in a project's settings", () => {
+  const s = sandbox();
+  const project = reactProject();
+  installLocal(s, project);
+  assert.equal(s.cli(['packs', 'add', 'react', '--no-anim'], project).status, 0);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  const { calls } = s.state();
+  const pack = calls.indexOf('plugin uninstall legacies-react@legacies --scope local -y');
+  assert.ok(pack !== -1 && pack < calls.indexOf('plugin marketplace remove legacies'), calls.join('\n'));
+});
+
+test("uninstall takes this user's own on and off entries for a team install out of settings.local.json", () => {
+  const project = gitRepo();
+  const s = sandbox({
+    marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }],
+    plugins: [offHere('legacies@legacies', project), offHere('legacies-react@legacies', project)],
+  });
+  const own = { permissions: { allow: ['Bash(ls)'] }, enabledPlugins: { 'other@market': false, 'legacies@legacies': true, 'legacies-react@legacies': false } };
+  const file = write(project, '.claude/settings.local.json', JSON.stringify(own));
+  const u = s.setup(['uninstall', '--yes'], project);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { ...own, enabledPlugins: { 'other@market': false } });
+  assert.deepEqual(s.state().plugins, []);
+});
+
+test('uninstall goes on and names the file when Claude Code cannot take those entries out', () => {
+  const project = gitRepo();
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }], plugins: [offHere('legacies@legacies', project)] });
+  write(project, '.claude/settings.local.json', JSON.stringify({ enabledPlugins: { 'legacies@legacies': false } }));
+  s.env.FAKE_CLAUDE_FAIL = 'plugin install';
+  const u = s.setup(['uninstall', '--yes'], project);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.match(u.stdout, /settings\.local\.json/);
+  assert.equal(s.state().marketplaces.length, 0);
+});
+
+// Read as empty, the list would leave the plugin in place while its records are deleted.
+test('uninstall stops before any change when Claude Code prints a plugin list it cannot read', () => {
+  const s = sandbox();
+  const project = gitRepo();
+  installLocal(s, project);
+  const statefile = s.env.FAKE_CLAUDE_STATE;
+  fs.writeFileSync(statefile, JSON.stringify({ ...s.state(), listOutput: { plugins: 'legacies@legacies  local  enabled\n' } }));
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 1, u.stdout + u.stderr);
+  assert.ok(flat(u.stdout).includes('claude plugin list --json çıktısı tanıdığım biçimde değil'), u.stdout);
+  assert.ok(fs.existsSync(path.join(s.config, 'legacies-install.json')));
+  assert.ok(fs.existsSync(path.join(project, CORE_RULE)));
+});
+
+test('a claude command that does not run stops neither an OpenCode install nor its uninstall', () => {
+  const s = sandbox();
+  Object.assign(s.env, { LEGACIES_OPENCODE_BIN: FAKE_OPENCODE, FAKE_CLAUDE_FAIL: '-' });
+  const project = gitRepo();
+  const r = installLocal(s, project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.equal(fs.existsSync(path.join(project, '.opencode')), false);
+});
+
+test('a claude command that does not run stops the uninstall while Claude Code still has legacies registered', () => {
+  const s = sandbox();
+  installLocal(s, gitRepo());
+  write(s.config, 'plugins/known_marketplaces.json', JSON.stringify({ legacies: { source: { source: 'directory', path: ROOT } } }));
+  s.env.FAKE_CLAUDE_FAIL = '-';
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 1, u.stdout + u.stderr);
+  assert.match(u.stdout, /Tarama başarısız/);
+  assert.ok(fs.existsSync(path.join(s.config, 'legacies-install.json')));
+});
+
+test('an uninstall with a failed step keeps its records, so running it again finds what is left', () => {
+  const s = sandbox();
+  installLocal(s, gitRepo());
+  // Known only from the plugin's own registry, which Claude Code deletes together with the marketplace.
+  const project = gitRepo();
+  fs.mkdirSync(s.env.CODEX_HOME, { recursive: true });
+  assert.equal(s.cli(['codex', 'install'], project).status, 0);
+  const hooks = path.join(project, '.codex', 'hooks.json');
+  const dataDir = s.env.CLAUDE_PLUGIN_DATA;
+  const text = fs.readFileSync(hooks, 'utf8');
+  s.env.FAKE_CLAUDE_FAIL = 'plugin marketplace remove';
+  const first = s.setup(['uninstall', '--yes']);
+  assert.equal(first.status, 1, first.stdout + first.stderr);
+  assert.ok(fs.existsSync(path.join(s.config, 'legacies-install.json')), 'the manifest stays');
+  // The hooks came back (or their removal had failed) and the plugin data is gone.
+  write(project, '.codex/hooks.json', text);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  delete s.env.FAKE_CLAUDE_FAIL;
+  const second = s.setup(['uninstall', '--yes']);
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.equal(fs.existsSync(hooks), false);
+  assert.ok(!fs.existsSync(path.join(s.config, 'legacies-install.json')));
+});
+
+test("--disable-ecc turns off an ECC installed only in this project, and uninstall turns it back on there", () => {
+  const ecc = tempDir('fake-ecc-');
+  write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));
+  const project = gitRepo();
+  const s = sandbox({ plugins: [{ id: 'ecc@ecc', scope: 'local', enabled: true, projectEnabled: false, installPath: ecc, projectPath: project }] });
+  const r = installLocal(s, project, ['--disable-ecc']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const entry = () => s.state().plugins.find((p) => p.id === 'ecc@ecc');
+  assert.equal(entry().enabled, false);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.equal(entry().enabled, true);
+});
+
+test('uninstall passes over an ECC the user turned back on or uninstalled in the meantime', () => {
+  const ecc = tempDir('fake-ecc-');
+  write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));
+  for (const change of [(p) => [{ ...p, enabled: true }], () => []]) {
+    const s = sandbox({ plugins: [{ id: 'ecc@ecc', scope: 'user', enabled: true, installPath: ecc }] });
+    assert.equal(installLocal(s, gitRepo(), ['--disable-ecc']).status, 0);
+    const state = s.state();
+    fs.writeFileSync(s.env.FAKE_CLAUDE_STATE, JSON.stringify({ ...state, plugins: state.plugins.flatMap((p) => (p.id === 'ecc@ecc' ? change(p) : [p])) }));
+    const u = s.setup(['uninstall', '--yes']);
+    assert.equal(u.status, 0, u.stdout + u.stderr);
+  }
+});
+
+test('an install stopped halfway has already recorded its project', () => {
+  const s = sandbox();
+  Object.assign(s.env, { LEGACIES_CLAUDE_BIN: '__none__', LEGACIES_OPENCODE_BIN: FAKE_OPENCODE });
+  // The uv double stands for the long download: it ends the installer the way Ctrl+C or a crash does.
+  s.env.LEGACIES_UV_BIN = write(s.home, 'killer.mjs', 'process.kill(process.ppid, "SIGKILL");\n');
+  const project = gitRepo();
+  s.setup(['install', '--yes', '--scope', 'local', '--no-codex'], project);
+  assert.ok(fs.existsSync(path.join(project, '.opencode', 'plugins', 'legacies.js')), 'the adapter was written before the stop');
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.equal(fs.existsSync(path.join(project, '.opencode')), false);
+});
+
+// `curl … | sh` ends with sh's exit code, and sh is happy with the empty script of a failed download.
+test('a failed uv download is reported as failed', { skip: process.platform === 'win32' && 'uv comes through PowerShell there' }, () => {
+  const s = sandbox();
+  const bin = path.join(s.home, 'fake-bin');
+  fs.chmodSync(write(bin, 'curl', '#!/bin/sh\necho "curl: (6) Could not resolve host: astral.sh" >&2\nexit 6\n'), 0o755);
+  Object.assign(s.env, { LEGACIES_UV_BIN: '__none__', PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+  const r = s.setup(['install', '--yes', '--scope', 'local', '--no-codex'], gitRepo());
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /[✔+] \d+\/\d+ uv \(/);
+  assert.match(r.stdout, /Could not resolve host: astral\.sh/);
+});
+
+// Only Claude Code's own copies (plugins/cache, plugins/marketplaces) are registered already.
+test('a checkout next to or inside the Claude Code plugin folder is registered like any other', () => {
+  for (const place of ['plugins-src', 'plugins/legacies']) {
+    const s = sandbox();
+    const copy = path.join(s.config, place);
+    for (const rel of ['.claude-plugin', 'scripts', 'rules', 'skills', 'catalog', 'packs/react']) fs.cpSync(path.join(ROOT, rel), path.join(copy, rel), { recursive: true });
+    const r = spawnSync(process.execPath, [path.join(copy, 'scripts', 'setup.mjs'), 'install', '--yes', '--scope', 'local', '--no-codex', '--no-graphify', '--no-anim'], { cwd: gitRepo(), env: s.env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(s.state().marketplaces.map((m) => m.path), [copy], place);
+  }
+});
+
+test('a marketplace registered through a link to this folder is not called another folder', { skip: process.platform === 'win32' && 'links need extra rights there' }, () => {
+  const link = path.join(tempDir(), 'legacies');
+  fs.symlinkSync(ROOT, link);
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: link, installLocation: link }] });
+  const r = s.setup(['install', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /Marketplace başka bir klasörden kayıtlı/);
+});
+
+test('setup and uninstall refuse an argument they do not know instead of ignoring it', () => {
+  const s = sandbox();
+  const project = gitRepo();
+  installLocal(s, project);
+  const before = s.state().calls.length;
+  for (const args of [['uninstall', '--yes', '--dry-run'], ['install', '--yes', '--dryrun'], ['install', '--yes', '--scope=none'], ['install', '--yes', '--scope', 'locl'], ['install', '--yes', '--scope']]) {
+    const r = s.setup(args, project);
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /Bilinmeyen/);
+  }
+  assert.equal(s.state().calls.length, before);
+  assert.ok(fs.existsSync(path.join(project, CORE_RULE)));
+});
+
+test('setup --packs exits with an error when a pack could not be installed', () => {
+  const s = sandbox();
+  s.env.FAKE_CLAUDE_FAIL = 'plugin install legacies-react@legacies';
+  const r = installLocal(s, reactProject(), ['--packs']);
+  assert.match(r.stdout, /Bazı adımlar başarısız oldu/);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+});
+
+test('install.sh and uninstall.sh find their folder when CDPATH is exported', { skip: process.platform === 'win32' && 'the .cmd files serve Windows' }, () => {
+  const s = sandbox();
+  const parent = path.dirname(ROOT);
+  for (const script of ['install.sh', 'uninstall.sh']) {
+    const r = spawnSync('sh', [path.join(path.basename(ROOT), script), '--help'], { cwd: parent, env: { ...s.env, CDPATH: '.' }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /legacies kurulum programı/);
+  }
+});
+
+test('install.sh and install.cmd stop at a Node older than 18 and name the one they found', () => {
+  const s = sandbox();
+  const old = write(s.home, 'old-node.cjs', "Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '16.20.2' } });\n");
+  const env = { ...s.env, NODE_OPTIONS: `--require ${JSON.stringify(old)}` };
+  const win = process.platform === 'win32';
+  const r = win ? spawnSync(`"${path.join(ROOT, 'install.cmd')}" --help`, { cwd: s.home, env, encoding: 'utf8', shell: true }) : spawnSync('sh', [path.join(ROOT, 'install.sh'), '--help'], { cwd: s.home, env, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /Node 16(\.20\.2)? bulundu, en az 18 gerekli/);
+  assert.doesNotMatch(r.stdout, /legacies kurulum programı/);
+});
+
+test('a rules manifest that came with a cloned project deletes nothing outside the rules folder', () => {
+  const project = gitRepo();
+  const mine = write(project, 'mine.txt', 'keep');
+  const own = write(project, '.claude/rules/own.md', 'keep');
+  const names = ['../../mine.txt', 'legacies-x/../../../mine.txt', 'own.md'];
+  const dir = projectRulesDir(project);
+  const plant = () => {
+    write(dir, '.legacies-rules.json', JSON.stringify({ files: names }));
+    write(dir, '.legacies-pack-rules.json', JSON.stringify({ packs: { x: names } }));
+    // Makes `legacies-x/..` a path that exists on every system.
+    fs.mkdirSync(path.join(dir, 'legacies-x'), { recursive: true });
+  };
+  for (const act of [() => installRules(ROOT, dir), () => uninstallRules(dir), () => syncPackRules(ROOT, project, [])]) {
+    plant();
+    act();
+    assert.ok(fs.existsSync(mine) && fs.existsSync(own), String(act));
+  }
+});
+
+test('taking the core rules away keeps the pack rules hidden from git, and the last rules take the exclude line along', () => {
+  const project = gitRepo();
+  const exclude = () => fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8');
+  installRules(ROOT, projectRulesDir(project), { projectRoot: project });
+  syncPackRules(ROOT, project, ['react']);
+  uninstallRules(projectRulesDir(project), { projectRoot: project });
+  assert.equal(run(project, 'git', ['status', '--porcelain']), '');
+  syncPackRules(ROOT, project, [], { exclude: false });
+  assert.doesNotMatch(exclude(), /legacies/);
+});
+
+test('catalog add of a plugin from the catalog itself, or one that cannot be copied, never loses the kept copy', () => {
+  const dir = path.join(tempDir(), 'catalog');
+  const skill = path.join(tempDir(), 'deploy');
+  write(skill, 'SKILL.md', '---\nname: deploy\ndescription: Steps.\n---\nSteps\n');
+  importToPersonal(skill, { dir });
+  const kept = path.join(dir, 'plugins', 'deploy', 'skills', 'deploy', 'SKILL.md');
+  // Edited in place, then added again so that the catalog takes it over.
+  fs.appendFileSync(kept, 'edited\n');
+  assert.deepEqual(importToPersonal(path.join(dir, 'plugins', 'deploy'), { dir }), { name: 'deploy', skills: ['deploy'] });
+  assert.match(fs.readFileSync(kept, 'utf8'), /edited/);
+  // Node refuses to copy a folder into itself, here in the middle of the import.
+  const around = path.join(dir, '..', 'around');
+  write(around, 'skills/x/SKILL.md', '---\nname: x\n---\n');
+  fs.renameSync(dir, path.join(around, 'skills', 'catalog'));
+  const inside = path.join(around, 'skills', 'catalog');
+  assert.throws(() => importToPersonal(around, { dir: inside, name: 'deploy' }));
+  assert.ok(fs.existsSync(path.join(inside, 'plugins', 'deploy', 'skills', 'deploy', 'SKILL.md')));
+  assert.deepEqual(fs.readdirSync(path.join(inside, 'plugins')), ['deploy'], 'no half-made copy stays');
+});
+
+// What Claude Code 2.1.358 lists after `claude plugin disable --scope local`: projectEnabled repeats the team's
+// .claude/settings.json, enabled is what holds here.
+const offHere = (id, projectPath, installPath = 'cache') => ({ id, scope: 'project', enabled: false, projectEnabled: true, installPath, projectPath });
+
+test('setup turns a team install of legacies back on that this user had turned off', () => {
+  const project = gitRepo();
+  const s = sandbox({ plugins: [offHere('legacies@legacies', project)] });
+  const r = s.setup(['install', '--yes', '--scope', 'project', '--no-codex', '--no-graphify'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(s.state().calls.includes('plugin enable legacies@legacies --scope local'), s.state().calls.join('\n'));
+  assert.equal(s.state().plugins[0].enabled, true);
+});
+
+test('the analysis does not warn about a team plugin this user turned off', () => {
+  const ecc = tempDir('fake-ecc-');
+  write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));
+  const project = gitRepo();
+  const s = sandbox({ plugins: [offHere('ecc@ecc', project, ecc)] });
+  const r = s.setup(['install', '--yes', '--scope', 'local', '--dry-run'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /ecc@ecc/);
+});
+
+test('a byte order mark in a file legacies saves again costs none of its entries', () => {
+  const s = sandbox();
+  const first = gitRepo();
+  assert.equal(s.cli(['rules', 'install'], first).status, 0);
+  const files = [path.join(s.env.CLAUDE_PLUGIN_DATA, 'projects.json'), path.join(s.config, 'legacies-catalog', 'catalog.json')];
+  const skill = (name) => path.dirname(write(tempDir(), `${name}/SKILL.md`, `---\nname: ${name}\n---\n`));
+  assert.equal(s.cli(['catalog', 'add', skill('one')], s.home).status, 0);
+  for (const file of files) fs.writeFileSync(file, `\uFEFF${fs.readFileSync(file, 'utf8')}`);
+  assert.equal(s.cli(['rules', 'install'], gitRepo()).status, 0);
+  assert.equal(s.cli(['catalog', 'add', skill('two')], s.home).status, 0);
+  const [projects, catalog] = files.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')));
+  assert.ok(projects.projects[first], JSON.stringify(projects));
+  assert.deepEqual(Object.keys(catalog.plugins), ['one', 'two']);
+});
+
+test('a project registry that is not valid JSON keeps its projects, and uninstall still finds them', () => {
+  const s = sandbox();
+  const [first, second] = [gitRepo(), gitRepo()];
+  assert.equal(s.cli(['rules', 'install'], first).status, 0);
+  const dir = s.env.CLAUDE_PLUGIN_DATA;
+  const file = path.join(dir, 'projects.json');
+  // Cut off in the middle, as an interrupted write leaves it.
+  const broken = fs.readFileSync(file, 'utf8').replace(/\}\s*\}\s*\}\s*$/, '');
+  assert.throws(() => JSON.parse(broken));
+  fs.writeFileSync(file, broken);
+  assert.equal(s.cli(['init'], second).status, 0);
+  const hook = spawnSync(process.execPath, [CLI, 'hook', 'session-start'], { cwd: second, env: s.env, encoding: 'utf8', input: JSON.stringify({ cwd: second, session_id: 'x', source: 'startup' }) });
+  assert.equal(hook.status, 0, hook.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).projects), [first, second]);
+  const kept = fs.readdirSync(dir).filter((f) => f.startsWith('projects.json.'));
+  assert.equal(kept.length, 1, 'the broken file is kept once');
+  assert.equal(fs.readFileSync(path.join(dir, kept[0]), 'utf8'), broken);
+  // The same when nothing registered a project since the file broke.
+  fs.writeFileSync(file, broken);
+  assert.equal(s.setup(['uninstall', '--yes']).status, 0);
+  assert.equal(fs.existsSync(path.join(first, CORE_RULE)), false);
+});
+
+test('a project registry without a project list starts recording again', () => {
+  const s = sandbox();
+  const project = gitRepo();
+  const file = path.join(s.env.CLAUDE_PLUGIN_DATA, 'projects.json');
+  for (const text of ['{}', '', '[]', 'null']) {
+    write(s.env.CLAUDE_PLUGIN_DATA, 'projects.json', text);
+    assert.equal(s.cli(['rules', 'install'], project).status, 0);
+    assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).projects?.[project], JSON.stringify(text));
+  }
+});
+
+test('catalog add and remove stop at a personal catalog that is not valid JSON instead of saving over it', () => {
+  const dir = path.join(tempDir(), 'catalog');
+  const skill = (name) => path.dirname(write(tempDir(), `${name}/SKILL.md`, `---\nname: ${name}\n---\n`));
+  importToPersonal(skill('one'), { dir });
+  const file = path.join(dir, 'catalog.json');
+  const broken = fs.readFileSync(file, 'utf8').replace(/\}\s*$/, ',}');
+  fs.writeFileSync(file, broken);
+  assert.throws(() => importToPersonal(skill('two'), { dir }), /geçerli JSON değil/);
+  assert.throws(() => removePersonal('one', { dir }), /geçerli JSON değil/);
+  assert.equal(fs.readFileSync(file, 'utf8'), broken);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'plugins')), ['one']);
+});
+
+test('a git source that cannot be cloned leaves no folder in the temp folder', () => {
+  const tmp = tempDir();
+  const before = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
+  Object.assign(process.env, { TMPDIR: tmp, TEMP: tmp, TMP: tmp });
+  try {
+    assert.throws(() => importToPersonal('https://127.0.0.1:1/none.git', { dir: path.join(tmp, 'catalog') }), /git clone başarısız/);
+  } finally {
+    for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+  assert.deepEqual(fs.readdirSync(tmp), []);
+});
+
+// Which legacies rule files git sees in a project, and what is written about them in its exclude file.
+const visibleRules = (project) => run(project, 'git', ['status', '--porcelain', '-uall', '--', '.claude/rules']).split('\n').filter(Boolean).map((l) => path.posix.basename(l));
+const ruleLines = (project) => fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8').split('\n').filter((l) => l.includes('.claude/rules'));
+const REACT_RULES = ['legacies-react-react.md', 'legacies-react-testing.md'];
+const PACK_MANIFEST = '.legacies-pack-rules.json';
+const teamManifest = (project) => Object.keys(JSON.parse(fs.readFileSync(path.join(project, '.claude', 'rules', PACK_MANIFEST), 'utf8')).packs);
+const rulesDirty = (project) => run(project, 'git', ['status', '--porcelain', '-uall', '--', '.claude/rules']);
+
+function packProject() {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  const packs = (...args) => {
+    const r = s.cli(['packs', ...args, '--no-anim'], project);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout;
+  };
+  return { s, project, packs, has: (name) => fs.existsSync(path.join(project, '.claude', 'rules', name)) };
+}
+
+test('setup --scope project keeps the core rules out of git and shows git the rules of the team packs', () => {
+  const s = sandbox();
+  const project = reactProject();
+  const r = s.setup(['install', '--yes', '--scope', 'project', '--packs', '--no-codex', '--no-graphify'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const seen = visibleRules(project);
+  for (const name of [...REACT_RULES, PACK_MANIFEST]) assert.ok(seen.includes(name), `${name}: ${seen}`);
+  assert.ok(fs.existsSync(path.join(project, CORE_RULE)));
+  assert.equal(seen.some((name) => name.startsWith('legacies-common-')), false, String(seen));
+  assert.equal(seen.includes('.legacies-rules.json'), false);
+});
+
+test('core rules installed after a team pack do not hide its rules', () => {
+  const { s, project, packs } = packProject();
+  packs('on', 'react', '--scope', 'project');
+  assert.deepEqual(ruleLines(project), [], 'nothing to hide, nothing written');
+  assert.equal(s.cli(['rules', 'install'], project).status, 0);
+  assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES]);
+  assert.equal(s.cli(['rules', 'uninstall'], project).status, 0);
+  assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES]);
+  assert.deepEqual(ruleLines(project), []);
+});
+
+test('a team pack is visible to git next to a local pack, whichever came first', () => {
+  for (const order of [['go', 'react'], ['react', 'go']]) {
+    const { project, packs } = packProject();
+    for (const id of order) packs('on', id, ...(id === 'react' ? ['--scope', 'project'] : []));
+    // The local pack has a manifest of its own, so the team's names only what the team has.
+    assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES], order.join());
+    assert.deepEqual(teamManifest(project), ['react']);
+    packs('off', 'go');
+    assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES], order.join());
+    packs('remove', 'react', '--scope', 'project', '--yes');
+    assert.deepEqual(visibleRules(project), []);
+    assert.deepEqual(ruleLines(project), [], 'the last pack takes its lines along');
+  }
+});
+
+test('the rules of a pack follow the scopes it is installed at', () => {
+  const { s, project, packs } = packProject();
+  const install = (scope) => spawnSync(process.execPath, [FAKE, 'plugin', 'install', 'legacies-react@legacies', '--scope', scope], { cwd: project, env: s.env });
+  packs('on', 'react');
+  assert.deepEqual(visibleRules(project), []);
+  // Local, then for the team too; the next pack command brings the rules in line.
+  install('project');
+  packs('on', 'vue');
+  assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES]);
+  packs('remove', 'react', '--yes');
+  assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES], 'still on for the team');
+  install('local');
+  packs('remove', 'react', '--scope', 'project', '--yes');
+  assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', REACT_RULES[0])));
+  assert.deepEqual(visibleRules(project), [], 'now it is on only here');
+  assert.equal(ruleLines(project).length, 1, 'one line hides all of them');
+});
+
+test('a team pack that also is on locally hides again when the team turns it off', () => {
+  const { s, project, packs } = packProject();
+  packs('on', 'react', '--scope', 'project');
+  spawnSync(process.execPath, [FAKE, 'plugin', 'install', 'legacies-react@legacies', '--scope', 'local'], { cwd: project, env: s.env });
+  packs('remove', 'react', '--scope', 'project', '--yes');
+  assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', REACT_RULES[0])));
+  assert.deepEqual(visibleRules(project), []);
+});
+
+test('lines the user wrote in the exclude file stay, also one for the same rule file', () => {
+  const { s, project, packs } = packProject();
+  const file = path.join(project, '.git', 'info', 'exclude');
+  const mine = '*.bak\n!/.claude/rules/legacies-react-react.md\n# mine\n/.claude/rules/draft.md';
+  fs.writeFileSync(file, mine);
+  s.cli(['rules', 'install'], project);
+  packs('on', 'react', '--scope', 'project');
+  assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES]);
+  // A later line of the user wins over legacies' own.
+  fs.appendFileSync(file, '/.claude/rules/legacies-react-testing.md\n');
+  packs('on', 'vue', '--scope', 'project');
+  assert.equal(visibleRules(project).includes('legacies-react-testing.md'), false);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.equal(fs.readFileSync(file, 'utf8'), `${mine}\n/.claude/rules/legacies-react-testing.md\n`);
+});
+
+test('a pack rules manifest that came with a clone writes only plain file names into the exclude file', () => {
+  const project = gitRepo();
+  write(project, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'legacies-x@legacies': true } }));
+  write(project, '.claude/rules/.legacies-pack-rules.json', JSON.stringify({ packs: { x: ['legacies-a.md\n*', 'legacies-*', 'legacies-ok.md'] } }));
+  write(project, '.claude/rules/legacies-ok.md', '# ok\n');
+  installRules(ROOT, projectRulesDir(project), { projectRoot: project });
+  assert.deepEqual(ruleLines(project), ['/.claude/rules/*legacies*', '!/.claude/rules/*legacies-ok.md', '!/.claude/rules/*legacies-pack-rules.json']);
+  assert.doesNotMatch(fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8'), /^\*$/m);
+});
+
+test('a teammate who clones the project can take the rules of a team pack away', () => {
+  const { s, project, packs } = packProject();
+  s.cli(['rules', 'install'], project);
+  packs('on', 'react', '--scope', 'project');
+  commit(project, 'react pack for the team');
+  const clone = path.join(tempDir(), 'clone');
+  run(project, 'git', ['clone', '-q', project, clone]);
+  const mate = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }], plugins: [{ id: 'legacies-react@legacies', scope: 'project', enabled: true, projectEnabled: true, installPath: 'cache', projectPath: clone }] });
+  assert.ok(fs.existsSync(path.join(clone, '.claude', 'rules', REACT_RULES[0])));
+  const r = mate.cli(['packs', 'remove', 'react', '--scope', 'project', '--yes', '--no-anim'], clone);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(fs.readdirSync(path.join(clone, '.claude', 'rules')), []);
+});
+
+// A project whose team committed the rules of its react pack, by a user who also has the core rules.
+function committedPack() {
+  const p = packProject();
+  p.s.cli(['rules', 'install'], p.project);
+  p.packs('on', 'react', '--scope', 'project');
+  commit(p.project, 'react pack for the team');
+  return p;
+}
+
+test('turning a team pack off only for yourself leaves the committed rules in place and says so', () => {
+  const { project, packs, has } = committedPack();
+  assert.match(packs('off', 'react'), /git'te takip edilen 2 kural dosyası yerinde bırakıldı \(react\)/);
+  assert.equal(rulesDirty(project), '');
+  // Nor does a later command of this user, which has nothing to say about react.
+  assert.doesNotMatch(packs('on', 'go'), /yerinde bırakıldı/);
+  packs('off', 'go');
+  packs('on', 'react');
+  assert.equal(rulesDirty(project), '');
+  packs('off', 'react');
+  packs('remove', 'react', '--scope', 'project', '--yes');
+  assert.ok(REACT_RULES.every((name) => !has(name)), 'taking it from the team takes the files');
+  assert.equal(has(PACK_MANIFEST), false);
+});
+
+test('a team pack turned off at project scope takes its committed rules along', () => {
+  const { packs, has } = committedPack();
+  assert.doesNotMatch(packs('off', 'react', '--scope', 'project'), /yerinde bırakıldı/);
+  assert.ok([...REACT_RULES, PACK_MANIFEST].every((name) => !has(name)));
+});
+
+test('a local pack changes nothing the team committed, not even a rule the team edited', () => {
+  const { project, packs, has } = committedPack();
+  fs.appendFileSync(path.join(project, '.claude', 'rules', REACT_RULES[0]), 'our own line\n');
+  commit(project, 'our react rule');
+  packs('on', 'go');
+  assert.ok(has('legacies-golang-testing.md'));
+  assert.equal(rulesDirty(project), '');
+  packs('remove', 'go', '--yes');
+  assert.equal(has('legacies-golang-testing.md'), false);
+  assert.equal(rulesDirty(project), '');
+  assert.deepEqual(fs.readdirSync(path.join(project, '.claude', 'rules')).filter((f) => f.includes('pack-rules')), [PACK_MANIFEST]);
+});
+
+test('removing a local pack leaves its rules when the project commits them', () => {
+  const { project, packs, has } = packProject();
+  packs('on', 'react');
+  run(project, 'git', ['add', '-f', '.claude/rules']);
+  commit(project, 'rules');
+  assert.match(packs('remove', 'react', '--yes'), /yerinde bırakıldı \(react\)/);
+  assert.ok(has(REACT_RULES[0]));
+  assert.equal(rulesDirty(project), '');
+});
+
+test('the one manifest of an earlier version is split, and committed it stays as it is', () => {
+  for (const committed of [false, true]) {
+    const { s, project, packs, has } = packProject();
+    packs('on', 'react', '--scope', 'project');
+    packs('on', 'go');
+    const dir = path.join(project, '.claude', 'rules');
+    const go = fs.readdirSync(dir).filter((f) => f.startsWith('legacies-golang-'));
+    fs.rmSync(path.join(dir, '.legacies-pack-rules.local.json'));
+    fs.writeFileSync(path.join(dir, PACK_MANIFEST), JSON.stringify({ packs: { react: REACT_RULES, go } }));
+    if (committed) commit(project, 'with the manifest that names both');
+    packs('on', 'vue');
+    assert.deepEqual(teamManifest(project), committed ? ['react', 'go'] : ['react']);
+    if (committed) assert.equal(rulesDirty(project), '');
+    packs('off', 'go');
+    assert.equal(has(go[0]), false);
+    if (committed) assert.equal(rulesDirty(project), '');
+    const u = s.setup(['uninstall', '--yes']);
+    assert.equal(u.status, 0, u.stdout + u.stderr);
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.endsWith('.md')), []);
+    assert.deepEqual(ruleLines(project), []);
+  }
+});
+
+test('uninstall finds a project that has only the rules of a local pack', () => {
+  const { s, project, packs, has } = packProject();
+  packs('on', 'go');
+  assert.equal(has(PACK_MANIFEST), false);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.match(u.stdout, /Paket kuralları/);
+  assert.deepEqual(fs.readdirSync(path.join(project, '.claude', 'rules')), []);
 });

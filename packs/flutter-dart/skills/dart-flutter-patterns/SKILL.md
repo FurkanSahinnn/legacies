@@ -33,7 +33,7 @@ This skill provides copy-paste-ready Dart/Flutter code patterns organized by con
 
 ```dart
 // Sealed state — prevents impossible states
-sealed class AsyncState<T> {}
+sealed class AsyncState<T> { const AsyncState(); }
 final class Loading<T> extends AsyncState<T> {}
 final class Success<T> extends AsyncState<T> { final T data; const Success(this.data); }
 final class Failure<T> extends AsyncState<T> { final Object error; const Failure(this.error); }
@@ -52,8 +52,8 @@ final router = GoRouter(
 // Riverpod derived provider with safe firstWhereOrNull
 @riverpod
 double cartTotal(Ref ref) {
-  final cart = ref.watch(cartNotifierProvider);
-  final products = ref.watch(productsProvider).valueOrNull ?? [];
+  final cart = ref.watch(cartProvider);
+  final products = ref.watch(productsProvider).value ?? [];
   return cart.fold(0.0, (total, item) {
     final product = products.firstWhereOrNull((p) => p.id == item.productId);
     return total + (product?.price ?? 0) * item.quantity;
@@ -118,7 +118,9 @@ void initState() {
 ### Sealed Classes for State Hierarchies
 
 ```dart
-sealed class UserState {}
+sealed class UserState {
+  const UserState();
+}
 
 final class UserInitial extends UserState {}
 
@@ -152,7 +154,7 @@ part 'user.freezed.dart';
 part 'user.g.dart';
 
 @freezed
-class User with _$User {
+abstract class User with _$User { // freezed 3+ needs abstract or sealed
   const factory User({
     required String id,
     required String name,
@@ -284,9 +286,9 @@ class CounterPage extends ConsumerWidget {
     final count = ref.watch(counterProvider); // rebuilds everything
     return Scaffold(
       body: Column(children: [
-        const ExpensiveHeader(), // unnecessarily rebuilt
+        ExpensiveHeader(), // not const: unnecessarily rebuilt
         Text('$count'),
-        const ExpensiveFooter(), // unnecessarily rebuilt
+        ExpensiveFooter(), // not const: unnecessarily rebuilt
       ]),
     );
   }
@@ -395,12 +397,12 @@ class CartNotifier extends _$CartNotifier {
 
 // Derived provider (selector pattern)
 @riverpod
-int cartCount(Ref ref) => ref.watch(cartNotifierProvider).length;
+int cartCount(Ref ref) => ref.watch(cartProvider).length; // riverpod_generator 2.x: cartNotifierProvider
 
 @riverpod
 double cartTotal(Ref ref) {
-  final cart = ref.watch(cartNotifierProvider);
-  final products = ref.watch(productsProvider).valueOrNull ?? [];
+  final cart = ref.watch(cartProvider);
+  final products = ref.watch(productsProvider).value ?? []; // 2.x: valueOrNull
   return cart.fold(0.0, (total, item) {
     // firstWhereOrNull (from collection package) avoids StateError when product is missing
     final product = products.firstWhereOrNull((p) => p.id == item.productId);
@@ -440,6 +442,20 @@ final router = GoRouter(
     ),
   ],
 );
+
+// go_router removed GoRouterRefreshStream in 5.0 — define the adapter yourself
+class GoRouterRefreshStream extends ChangeNotifier {
+  GoRouterRefreshStream(Stream<dynamic> stream) {
+    _subscription = stream.listen((_) => notifyListeners());
+  }
+  late final StreamSubscription<dynamic> _subscription;
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+}
 ```
 
 ---
@@ -509,6 +525,8 @@ void main() {
 
 // Custom ErrorWidget for production
 class App extends StatelessWidget {
+  const App({super.key});
+
   @override
   Widget build(BuildContext context) {
     ErrorWidget.builder = (details) => ProductionErrorWidget(details);
@@ -541,7 +559,7 @@ blocTest<AuthCubit, AuthState>(
 testWidgets('CartBadge shows item count', (tester) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [cartNotifierProvider.overrideWith(() => FakeCartNotifier(count: 3))],
+      overrides: [cartProvider.overrideWith(() => FakeCartNotifier(count: 3))],
       child: const MaterialApp(home: CartBadge()),
     ),
   );
@@ -560,4 +578,4 @@ testWidgets('CartBadge shows item count', (tester) async {
 - [GoRouter](https://pub.dev/packages/go_router)
 - [Freezed](https://pub.dev/packages/freezed)
 - Skill: `flutter-dart-code-review` — comprehensive review checklist
-- Rules: `rules/dart/` — coding style, patterns, security, testing, hooks
+- Rules: `rules/dart-*.md` — coding style, patterns, security, testing

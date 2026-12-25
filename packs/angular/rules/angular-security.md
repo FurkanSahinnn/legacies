@@ -49,13 +49,12 @@ users$ = this.http.get<User[]>('/api/users');
 // WRONG: Hardcoded secret in source
 const apiKey = 'sk-live-xxxx';
 
-// CORRECT: Injected via environment
-import { environment } from '../environments/environment';
-const apiKey = environment.apiKey;
+// CORRECT: Call your own backend, which holds the secret
+const report$ = this.http.get<Report>('/api/report');
 ```
 
-- Treat `environment.ts` as a config shape — never store real secrets in source-controlled environment files
-- Inject production secrets via CI/CD (environment variables, secret managers)
+- Everything in `environment.ts` is compiled into the browser bundle — put only public configuration there, whatever injects it
+- Give production secrets to the backend via CI/CD (environment variables, secret managers)
 
 ## Route Guards
 
@@ -85,4 +84,4 @@ Configure CSP headers server-side. Avoid `unsafe-inline` in `script-src`. When u
 
 ## Agent Support
 
-- Use **security-reviewer** skill for comprehensive security audits
+- Use the **security-reviewer** agent for comprehensive security audits

@@ -99,7 +99,7 @@ function fileDocument(root, file, route) {
 export function contentIndex(paths, files) {
   const stamp = gitIndexStamp(paths);
   if (!stamp) return null;
-  const dirty = git(paths.root, ['--no-optional-locks', 'diff', '--name-only', '-z', '--'], { trim: false });
+  const dirty = git(paths.root, ['--no-optional-locks', 'diff', '--name-only', '--relative', '-z', '--'], { trim: false });
   const changed = dirty?.split('\0').filter((file) => CODE_FILE.test(file) || file === 'package.json');
   const key = changed ? JSON.stringify([CONTENT_VERSION, stamp, changed.map((file) => [file, fileStamp(paths.root, file)])]) : null;
   const cacheFile = path.join(paths.cache, 'content.json');

@@ -17,7 +17,7 @@ Common ARIA attributes to target in CSS:
 
 ---
 
-Before using this package, it must be installed via the package manager. Confirm that it has been installed in the project. Use `npm install @angular/aria` to install if necessary.
+Before using this package, it must be installed via the package manager. Confirm that it has been installed in the project. Use `npm install @angular/aria` to install if necessary. The examples use the v22 API; in v21 the `value` model of `ngListbox` and `ngTree` is named `values`, and the combobox uses `ngComboboxInput` and `ngComboboxPopupContainer`.
 
 ## 1. Accordion
 
@@ -44,11 +44,11 @@ export class App {
 ```html
 <div ngAccordionGroup [multiExpandable]="false">
   <div class="accordion-item">
-    <button ngAccordionTrigger panelId="panel-1" class="accordion-header">
+    <button ngAccordionTrigger [panel]="panel1" class="accordion-header">
       Section 1
       <span class="icon">▼</span>
     </button>
-    <div ngAccordionPanel panelId="panel-1" class="accordion-panel">
+    <div ngAccordionPanel #panel1="ngAccordionPanel" class="accordion-panel">
       <ng-template ngAccordionContent>
         <p>Lazy loaded content here.</p>
       </ng-template>
@@ -98,7 +98,7 @@ export class App {
 
 ```html
 <!-- horizontal or vertical orientation -->
-<ul ngListbox [(values)]="selectedItems" orientation="horizontal" [multi]="true">
+<ul ngListbox [(value)]="selectedItems" orientation="horizontal" [multi]="true">
   <li ngOption value="apple" class="option">Apple</li>
   <li ngOption value="banana" class="option">Banana</li>
 </ul>
@@ -128,35 +128,42 @@ Target `[aria-selected="true"]` for selected state and `:focus-visible` or `[dat
 
 These patterns combine `ngCombobox` with a popup containing an `ngListbox`.
 
-- **Combobox**: Text input + popup (used for Autocomplete).
-- **Select**: Readonly Combobox + single-select Listbox.
-- **Multiselect**: Readonly Combobox + multi-select Listbox.
+- **Combobox**: `ngCombobox` on a text input + popup (used for Autocomplete).
+- **Select**: `ngCombobox` on a `div` or `button` + single-select Listbox.
+- **Multiselect**: `ngCombobox` on a `div` or `button` + multi-select Listbox.
 
 **Usage:** The Combobox is a low-level primitive directive that synchronizes a text input with a popup, serving as the foundational logic for autocomplete, select, and multiselect patterns. Use it specifically for building custom filtering, unique selection requirements, or specialized input-to-popup coordination that deviates from standard, documented components.
 
 **Imports:**
 
 ```
-  import {Combobox, ComboboxInput, ComboboxPopupContainer} from '@angular/aria/combobox';
+  import {Combobox, ComboboxPopup, ComboboxWidget} from '@angular/aria/combobox';
   import {Listbox, Option} from '@angular/aria/listbox';
 ```
 
-**Directives:** `ngCombobox`, `ngComboboxInput`, `ngComboboxPopupContainer`, `ngListbox`, `ngOption`.
+**Directives:** `ngCombobox`, `ngComboboxPopup`, `ngComboboxWidget`, `ngListbox`, `ngOption`.
 
 ```html
-<!-- Example: Standard Select -->
-<div ngCombobox [readonly]="true">
-  <button ngComboboxInput class="select-trigger">
-    {{ selectedValue() || 'Choose an option' }}
-  </button>
-
-  <ng-template ngComboboxPopupContainer>
-    <ul ngListbox [(values)]="selectedValue" class="dropdown-menu">
-      <li ngOption value="option1">Option 1</li>
-      <li ngOption value="option2">Option 2</li>
-    </ul>
-  </ng-template>
+<!-- Example: Standard Select (selectedValues is a string[] signal, expanded a boolean signal) -->
+<div ngCombobox #combobox="ngCombobox" [(expanded)]="expanded" class="select-trigger">
+  {{ selectedValues()[0] || 'Choose an option' }}
 </div>
+
+<ng-template ngComboboxPopup [combobox]="combobox">
+  <ul
+    ngComboboxWidget
+    ngListbox
+    #listbox="ngListbox"
+    [(value)]="selectedValues"
+    [activeDescendant]="listbox.activeDescendant()"
+    (click)="expanded.set(false)"
+    (keydown.enter)="expanded.set(false)"
+    class="dropdown-menu"
+  >
+    <li ngOption value="option1" label="Option 1">Option 1</li>
+    <li ngOption value="option2" label="Option 2">Option 2</li>
+  </ul>
+</ng-template>
 ```
 
 **Styling Strategy:**
@@ -186,16 +193,14 @@ For actions, commands, and context menus (not for form selection).
 
 **Usage:** The Menubar is a high-level navigation pattern designed for building desktop-style application command bars (e.g., File, Edit, View) that stay persistent across an interface. It is best utilized for organizing complex commands into logical top-level categories with full horizontal keyboard support, but it should be avoided for simple standalone action lists or mobile-first layouts where horizontal space is constrained.
 
-**Imports:** `import {MenuBar, Menu, MenuContent, MenuItem} from '@angular/aria/menu';`
+**Imports:** `import {MenuBar, Menu, MenuContent, MenuItem, MenuTrigger} from '@angular/aria/menu';`
 
 **Directives:** `ngMenuBar`, `ngMenu`, `ngMenuItem`, `ngMenuTrigger`.
 
 ```html
 <!-- Menubar Example -->
 <ul ngMenuBar class="menubar">
-  <li ngMenuItem value="file">
-    <button ngMenuTrigger [menu]="fileMenu">File</button>
-  </li>
+  <li ngMenuItem value="file" [submenu]="fileMenu">File</li>
 </ul>
 
 <ul ngMenu #fileMenu="ngMenu" class="menu">
@@ -291,9 +296,9 @@ Groups related controls (like text formatting).
 
 ```html
 <div ngToolbar class="toolbar">
-  <div ngToolbarWidgetGroup [multi]="true" role="group" aria-label="Formatting">
-    <button ngToolbarWidget value="bold" class="tool-btn">B</button>
-    <button ngToolbarWidget value="italic" class="tool-btn">I</button>
+  <div ngToolbarWidgetGroup role="group" aria-label="Formatting">
+    <button ngToolbarWidget [attr.aria-pressed]="bold()" (click)="bold.set(!bold())" class="tool-btn">B</button>
+    <button ngToolbarWidget [attr.aria-pressed]="italic()" (click)="italic.set(!italic())" class="tool-btn">I</button>
   </div>
 </div>
 ```
@@ -328,14 +333,16 @@ Displays hierarchical data (file systems, nested nav).
 
 **Imports:** `import {Tree, TreeItem, TreeItemGroup} from '@angular/aria/tree';`
 
-**Directives:** `ngTree`, `ngTreeItem`, `ngTreeGroup`.
+**Directives:** `ngTree`, `ngTreeItem`, `ngTreeItemGroup`.
 
 ```html
-<ul ngTree class="tree">
-  <li ngTreeItem value="documents">
+<ul ngTree #tree="ngTree" class="tree">
+  <li ngTreeItem [parent]="tree" value="documents" #docsItem="ngTreeItem">
     <span class="tree-label">Documents</span>
-    <ul ngTreeGroup class="tree-group">
-      <li ngTreeItem value="resume">Resume.pdf</li>
+    <ul role="group" class="tree-group">
+      <ng-template ngTreeItemGroup [ownedBy]="docsItem" #docsGroup="ngTreeItemGroup">
+        <li ngTreeItem [parent]="docsGroup" value="resume">Resume.pdf</li>
+      </ng-template>
     </ul>
   </li>
 </ul>

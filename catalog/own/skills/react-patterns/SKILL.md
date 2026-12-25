@@ -163,11 +163,12 @@ import { updateUserAction, type UserFormState } from "./actions";
 
 const initial: UserFormState = { error: null };
 
-export function UserForm() {
+export function UserForm({ userId }: { userId: string }) {
   const [state, formAction, pending] = useActionState(updateUserAction, initial);
   return (
     <form action={formAction}>
-      <input name="name" required />
+      <input type="hidden" name="id" value={userId} />
+      <input name="name" aria-label="Name" required />
       <button type="submit" disabled={pending}>Save</button>
       {state.error && <p role="alert">{state.error}</p>}
     </form>

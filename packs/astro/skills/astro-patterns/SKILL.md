@@ -5,7 +5,7 @@ description: Astro 7 patterns covering islands and client directives, server isl
 
 # Astro 7
 
-Targets **Astro 7** (7.0 shipped on 2026-06-22; 7.4 is current), with Vite 8, a Rust `.astro` compiler, Node 22 (22.12+ since 6.0; the `engines` field of 7.4 asks for 22.23.4+) and Zod 4 through `astro/zod`. Check `astro` in `package.json`: projects on 5.x or 6.x still use some APIs listed under "Upgrading". Components inside islands follow their own framework's rules (the react and vue packs); this skill covers the Astro layer.
+Targets **Astro 7** (7.0 shipped on 2026-06-22; 7.5 is current), with Vite 8, a Rust `.astro` compiler, Node 22 (22.12+ since 6.0; the `engines` field of 7.4 and later asks for 22.23.4+) and Zod 4 through `astro/zod`. Check `astro` in `package.json`: projects on 5.x or 6.x still use some APIs listed under "Upgrading". Components inside islands follow their own framework's rules (the react and vue packs); this skill covers the Astro layer.
 
 ## Mental model
 

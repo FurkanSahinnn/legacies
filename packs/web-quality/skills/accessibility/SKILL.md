@@ -12,7 +12,7 @@ This skill ensures that digital interfaces are Perceivable, Operable, Understand
 
 - Defining UI component specifications for Web, iOS, or Android.
 - Auditing existing code for accessibility barriers or compliance gaps.
-- Implementing new WCAG 2.2 standards like Target Size (Minimum) and Focus Appearance.
+- Implementing new WCAG 2.2 standards like Target Size (Minimum) and Focus Not Obscured (Minimum).
 - Mapping high-level design requirements to technical attributes (ARIA roles, traits, hints).
 
 ## Core Concepts
@@ -38,7 +38,7 @@ Determine the functional purpose (e.g., Is this a button, a link, or a tab?). Us
 ### Step 3: Implement Operable Controls
 
 - Ensure a minimum **24x24 CSS pixel** target size (WCAG 2.2 SC 2.5.8).
-- Verify all interactive elements are reachable via keyboard and have a visible focus indicator (SC 2.4.11).
+- Verify all interactive elements are reachable via keyboard and have a visible focus indicator (SC 2.4.7) that other content does not hide (SC 2.4.11).
 - Provide single-pointer alternatives for dragging movements.
 
 ### Step 4: Ensure Understandable Logic
@@ -71,9 +71,9 @@ flowchart TD
 | Feature            | Web (HTML/ARIA)          | iOS (SwiftUI)                        | Android (Compose)                                           |
 | :----------------- | :----------------------- | :----------------------------------- | :---------------------------------------------------------- |
 | **Primary Label**  | `aria-label` / `<label>` | `.accessibilityLabel()`              | `contentDescription`                                        |
-| **Secondary Hint** | `aria-describedby`       | `.accessibilityHint()`               | `Modifier.semantics { stateDescription = ... }`             |
+| **Secondary Hint** | `aria-describedby`       | `.accessibilityHint()`               | `onClickLabel` of `Modifier.clickable`                      |
 | **Action Role**    | `role="button"`          | `.accessibilityAddTraits(.isButton)` | `Modifier.semantics { role = Role.Button }`                 |
-| **Live Updates**   | `aria-live="polite"`     | `.accessibilityLiveRegion(.polite)`  | `Modifier.semantics { liveRegion = LiveRegionMode.Polite }` |
+| **Live Updates**   | `aria-live="polite"`     | `AccessibilityNotification.Announcement(...).post()` | `Modifier.semantics { liveRegion = LiveRegionMode.Polite }` |
 
 ## Examples
 
@@ -121,7 +121,7 @@ Switch(
 
 ## Best Practices Checklist
 
-- [ ] Interactive elements meet the **24x24px** (Web) or **44x44pt** (Native) target size.
+- [ ] Interactive elements meet the **24x24px** (Web) **44x44pt** (iOS) or **48x48dp** (Android) target size.
 - [ ] Focus indicators are clearly visible and high-contrast.
 - [ ] Modals **contain focus** while open, and release it cleanly on close (`Escape` key or close button).
 - [ ] Dropdowns and menus restore focus to the trigger element on close.

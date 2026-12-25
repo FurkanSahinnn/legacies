@@ -54,16 +54,18 @@ function readStore() {
 }
 
 // The settings in force for a project (or, without one, for the computer), and which keys the project
-// itself set.
+// itself set. `problem` says why the settings file could not be read; the settings are the built-in ones then.
 export function effectiveSettings(root = null) {
   let store = { default: {}, projects: {} };
+  let problem = null;
   try {
     store = readStore();
-  } catch {
+  } catch (err) {
+    problem = err.message;
     // Session start reads this too, and a broken settings file must not cost it the rest of its context.
   }
   const own = root ? ownSettings(store, root) : {};
-  return { settings: { ...BUILTIN, ...store.default, ...own }, fromProject: new Set(Object.keys(own)) };
+  return { settings: { ...BUILTIN, ...store.default, ...own }, fromProject: new Set(Object.keys(own)), problem };
 }
 
 // `target` is 'project' (needs a root) or 'default'. `change` holds only the keys to set.

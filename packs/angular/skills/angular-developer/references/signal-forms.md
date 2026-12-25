@@ -89,8 +89,8 @@ userForm = form(this.userModel, (schemaPath) => {
       return valueOf(schemaPath.age) > 10;
     },
   });
-  // when is only available for required
-  // Wrong: pattern(p.name, /xxx/, {when /* ERROR */)
+  // Before Angular v22, `when` is only available for required; since v22 the other
+  // built-in validators (email, min, pattern, ...) accept it too
 
   // Email
   email(schemaPath.email, {message: 'Invalid email'});
@@ -467,39 +467,31 @@ userForm = form(this.userModel, (s) => {
 ### Conditional Validation
 
 ```ts
-form(
-  data,
-  (path) => {
-    applyWhen(
-      name,
-      ({value}) => value() !== 'admin',
-      (namePath) => {
-        validate(namePath.last /* ... */);
-        disable(namePath.last /* ... */);
-      },
-    );
-  },
-  {injector: TestBed.inject(Injector)},
-);
+form(this.model, (path) => {
+  applyWhen(
+    path.name,
+    ({value}) => value().first !== 'admin',
+    (namePath) => {
+      required(namePath.last);
+      disabled(namePath.last, ({valueOf}) => valueOf(path.locked));
+    },
+  );
+});
 ```
 
 `applyWhen` passes the path mapped to the first argument.
 If you need parent field, just pass it to `applyWhen`:
 
 ```ts
-form(
-  data,
-  (path) => {
-    applyWhen(
-      cat,
-      ({value}) => value().name !== 'admin',
-      (catPath) => {
-        require(cat.catPath /* ... */);
-      },
-    );
-  },
-  {injector: TestBed.inject(Injector)},
-);
+form(this.model, (path) => {
+  applyWhen(
+    path.cat,
+    ({value}) => value().name !== 'admin',
+    (catPath) => {
+      required(catPath.age);
+    },
+  );
+});
 ```
 
 ## Common Pitfalls
@@ -515,11 +507,11 @@ form(
 | **Calling Paths**      | `applyWhen(p.foo, () => p.foo() === 'x')`     | `applyWhen(p.foo, ({ valueOf }) => valueOf(p.foo) === 'x')` |
 | **applyWhen args**     | `applyWhen(condition, () => {...})`           | `applyWhen(path, condition, schemaFn)` - needs 3 args       |
 | **Array length**       | `form.items().length`                         | `form.items.length` (structural)                            |
-| **Multi-select array** | `<select [formField]="form.tags">` (string[]) | Use checkboxes for array fields                             |
+| **Multi-select array** | `<select [formField]="form.tags">` (string[]) | Use one boolean field and checkbox per option               |
 | **readonly attribute** | `<input readonly [formField]>`                | Use `readonly()` rule in schema                             |
 | **min/max attributes** | `<input min="1" max="10">`                    | Use `min()` and `max()` rules in schema                     |
 | **value binding**      | `<input [value]="val">`                       | Do not use `[value]` with `[formField]`                     |
-| **when option**        | `pattern(p.x, /.../, {when: ...})`            | `when` only works with `required()`                         |
+| **when option**        | `pattern(p.x, /.../, {when: ...})` on v21     | Before v22 `when` only works with `required()`              |
 | **Submit callback**    | `submit(form, () => { ... })`                 | `submit(form, async () => { ... })`                         |
 | **Async params**       | `params: s.field`                             | `params: ({ value }) => value()`                            |
 | **Async onError**      | Omitting `onError`                            | `onError` is required in `validateAsync`                    |
@@ -570,7 +562,7 @@ export class App {
     },
     package: {
       tier: 'economy',
-      extras: [] as string[],
+      extras: {wifi: false, gym: false},
     },
     companions: [] as Array<{name: string; relation: string}>,
   });
@@ -716,11 +708,15 @@ export class App {
     @if (!bookingForm.package.extras().hidden()) {
     <div>
       <h3>Extras</h3>
-      <!-- Multi-select for arrays must use select multiple -->
-      <select multiple [formField]="bookingForm.package.extras">
-        <option value="wifi">WiFi</option>
-        <option value="gym">Gym</option>
-      </select>
+      <!-- One boolean field per option; [formField] does not support select multiple -->
+      <label>
+        <input type="checkbox" [formField]="bookingForm.package.extras.wifi" />
+        WiFi
+      </label>
+      <label>
+        <input type="checkbox" [formField]="bookingForm.package.extras.gym" />
+        Gym
+      </label>
     </div>
     }
   </section>
@@ -778,7 +774,7 @@ this.model.update((m) => ({...m, address: {...m.address, street: 'Main St'}}));
 
 ### `Type 'string[]' is not assignable to type 'string'`
 
-**Problem**: Binding `[formField]` to an array field with a single-value `<select>`.
+**Problem**: Binding `[formField]` to an array field with a `<select>`. `<select multiple>` is not supported either.
 
 ```html
 <!-- WRONG - assignees is string[], select expects string -->
@@ -786,8 +782,6 @@ this.model.update((m) => ({...m, address: {...m.address, street: 'Main St'}}));
   ...
 </select>
 
-<!-- RIGHT - Use select multiple for array fields -->
-<select multiple [formField]="form.assignees">
-  <option value="us">US</option>
-</select>
+<!-- RIGHT - Model each option as a boolean field -->
+<input type="checkbox" [formField]="form.assignees.alice" />
 ```

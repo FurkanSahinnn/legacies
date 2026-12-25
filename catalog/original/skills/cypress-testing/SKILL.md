@@ -5,7 +5,7 @@ description: Cypress 16 end-to-end and component tests covering the command queu
 
 # Cypress Testing (Cypress 16)
 
-The current release is Cypress 16.2; 16.0 shipped on 2026-09-01. Cypress 16 needs Node 22, 24 or 26+, runs Chrome, Chromium and Edge traffic over HTTP/2, and supports TypeScript 5–7. Check the version in `package.json` before using 16-only APIs, because `Cypress.env()` and `cy.exec()` still exist on 15.x.
+The current release is Cypress 16.7; 16.0 shipped on 2026-09-01. Cypress 16 needs Node 22, 24 or 26+, runs Chrome, Chromium and Edge traffic over HTTP/2, and supports TypeScript 5–7. Check the version in `package.json` before using 16-only APIs, because `Cypress.env()` and `cy.exec()` still exist on 15.x.
 
 The `e2e-testing` skill (Playwright-based) covers generic E2E strategy: page objects, quarantine, artifacts and the report template. This skill covers what is specific to Cypress.
 

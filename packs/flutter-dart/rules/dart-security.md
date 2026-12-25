@@ -14,8 +14,8 @@ paths:
 
 - Never hardcode API keys, tokens, or credentials in Dart source
 - Use `--dart-define` or `--dart-define-from-file` for compile-time config (values are not truly secret — use a backend proxy for server-side secrets)
-- Use `flutter_dotenv` or equivalent, with `.env` files listed in `.gitignore`
-- Store runtime secrets in platform-secure storage: `flutter_secure_storage` (Keychain on iOS, EncryptedSharedPreferences on Android)
+- `flutter_dotenv` ships the `.env` file inside the app as an asset: use it for public config only, and list `.env` files in `.gitignore`
+- Store runtime secrets in platform-secure storage: `flutter_secure_storage` (Keychain on iOS, Keystore-backed encryption on Android)
 
 ```dart
 // BAD
