@@ -185,8 +185,15 @@ public:
         return *this;
     }
 
-    Buffer(Buffer&&) noexcept = default;
-    Buffer& operator=(Buffer&&) noexcept = default;
+    // Not "= default": that would leave size_ set on a moved-from Buffer whose data_ is null
+    Buffer(Buffer&& other) noexcept
+        : data_(std::move(other.data_)), size_(std::exchange(other.size_, 0)) {}
+
+    Buffer& operator=(Buffer&& other) noexcept {
+        data_ = std::move(other.data_);
+        size_ = std::exchange(other.size_, 0);
+        return *this;
+    }
 
 private:
     std::unique_ptr<char[]> data_;
@@ -417,7 +424,7 @@ public:
     void record(double value) { reading_ = value; }
 
 private:
-    const std::string id_;  // Con.4: never changes after construction
+    std::string id_;  // no setter, so it never changes; a const member would suppress moves (C.12)
     double reading_{0.0};
 };
 

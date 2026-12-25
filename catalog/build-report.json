@@ -588,6 +588,7 @@
     "ecc/rules/vue/testing.md",
     "ecc/skills/vue-patterns/SKILL.md",
     "ecc/agents/cpp-reviewer.md",
+    "ecc/skills/cpp-testing/SKILL.md",
     "ecc/skills/csharp-testing/SKILL.md",
     "ecc/skills/dotnet-patterns/SKILL.md",
     "ecc/agents/fsharp-reviewer.md",

@@ -2338,5 +2338,15 @@
       "find": "from rest_framework import serializers, viewsets, status\n",
       "replace": "from rest_framework import serializers, viewsets, status\nfrom rest_framework.permissions import IsAuthenticated\n"
     }
+  ],
+  "ecc/skills/cpp-testing/SKILL.md": [
+    {
+      "find": "LLVM_PROFILE_FILE=\"build-llvm/default.profraw\" ctest --test-dir build-llvm\nllvm-profdata merge -sparse build-llvm/default.profraw -o",
+      "replace": "LLVM_PROFILE_FILE=\"$PWD/build-llvm/%p.profraw\" ctest --test-dir build-llvm   # absolute path, one file per test process\nllvm-profdata merge -sparse build-llvm/*.profraw -o"
+    },
+    {
+      "find": "- **Catch2**: header-only, expressive matchers",
+      "replace": "- **Catch2**: expressive matchers (v3 is a compiled library, v2 was header-only)"
+    }
   ]
 }
