@@ -471,7 +471,7 @@ class FileStorageServiceTest {
       assertThatThrownBy(() -> future.join())
           .isInstanceOf(CompletionException.class)
           .hasCauseInstanceOf(StorageException.class)
-          .hasMessageContaining("S3 unavailable");
+          .hasRootCauseMessage("S3 unavailable");
     }
 
     @Test
@@ -599,7 +599,7 @@ class DocumentIntegrationTest {
   @DisplayName("Should create and retrieve document via API")
   void givenNewDocument_whenCreateAndRetrieve_thenSuccessful() {
     // ACT - Create via API
-    Long id = given()
+    long id = given()
         .contentType(ContentType.JSON)
         .body("""
             {
@@ -612,7 +612,7 @@ class DocumentIntegrationTest {
         .when().post("/api/documents")
         .then()
         .statusCode(201)
-        .extract().path("id");
+        .extract().jsonPath().getLong("id"); // path("id") yields an Integer
 
     // ASSERT - Retrieve via API
     given()
@@ -685,7 +685,7 @@ Run tests with coverage:
 ```bash
 mvn clean test
 mvn jacoco:report
-mvn jacoco:check
+mvn jacoco:check@check   # @check selects the execution that holds the rules
 
 # Report at: target/site/jacoco/index.html
 ```

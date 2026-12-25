@@ -2018,5 +2018,121 @@
       "find": "  @MockBean private UserService userService;",
       "replace": "  @MockitoBean private UserService userService; // Spring Boot 3.4+; @MockBean was removed in 4.0"
     }
+  ],
+  "ecc/skills/quarkus-patterns/SKILL.md": [
+    {
+      "find": "    public void createErrorEvent(Object payload, String eventType, String errorMessage) {",
+      "replace": "    // Own transaction: callers throw afterwards, which would roll this event back\n    @Transactional(Transactional.TxType.REQUIRES_NEW)\n    public void createErrorEvent(Object payload, String eventType, String errorMessage) {"
+    },
+    {
+      "find": "    @ConfigProperty(name = \"rabbitmq.host\")\n    String rabbitHost;\n\n    @ConfigProperty(name = \"rabbitmq.port\")\n    Integer rabbitPort;\n",
+      "replace": "    // spring-rabbitmq endpoints have no host or port option; they use this bean\n    @Produces\n    @Singleton\n    ConnectionFactory rabbitConnectionFactory(\n            @ConfigProperty(name = \"rabbitmq.host\") String host,\n            @ConfigProperty(name = \"rabbitmq.port\") int port,\n            @ConfigProperty(name = \"rabbitmq.username\") String username,\n            @ConfigProperty(name = \"rabbitmq.password\") String password) {\n        CachingConnectionFactory factory = new CachingConnectionFactory(host, port);\n        factory.setUsername(username);\n        factory.setPassword(password);\n        return factory;\n    }\n"
+    },
+    {
+      "find": "            .toF(\"spring-rabbitmq:%s?hostname=%s&portNumber=%d\",\n                businessRulesQueue, rabbitHost, rabbitPort);",
+      "replace": "            // Default exchange: the routing key is the queue name\n            .toF(\"spring-rabbitmq:default?routingKey=%s\", businessRulesQueue);"
+    },
+    {
+      "find": "status, date.atStartOfDay());",
+      "replace": "status,\n        date.atStartOfDay(ZoneOffset.UTC).toInstant());"
+    },
+    {
+      "find": "  public Response toResponse(Exception exception) {\n",
+      "replace": "  public Response toResponse(Exception exception) {\n    if (exception instanceof WebApplicationException webException) {\n      return webException.getResponse(); // Keep 400, 404, ... instead of turning them into 500\n    }\n"
+    },
+    {
+      "find": "      password: ${DB_PASSWORD}\n    hibernate-orm:\n      database:\n        generation: drop-and-create",
+      "replace": "      password: ${DB_PASSWORD}\n    hibernate-orm:\n      schema-management:\n        strategy: drop-and-create"
+    },
+    {
+      "find": "        url: jdbc:h2:mem:test\n    hibernate-orm:\n      database:\n        generation: drop-and-create",
+      "replace": "        url: jdbc:h2:mem:test\n    hibernate-orm:\n      schema-management:\n        strategy: drop-and-create"
+    },
+    {
+      "find": "    hibernate-orm:\n      database:\n        generation: validate",
+      "replace": "    hibernate-orm:\n      schema-management:\n        strategy: validate"
+    },
+    {
+      "find": "        <artifactId>quarkus-logging-logback</artifactId>\n",
+      "replace": "        <artifactId>quarkus-logging-logback</artifactId>\n        <version>1.1.2</version>\n"
+    },
+    {
+      "find": "        <artifactId>logstash-logback-encoder</artifactId>\n",
+      "replace": "        <artifactId>logstash-logback-encoder</artifactId>\n        <version>8.1</version>\n"
+    }
+  ],
+  "ecc/skills/quarkus-security/SKILL.md": [
+    {
+      "find": "    // Token validation logic\n    return true;",
+      "replace": "    // Token validation logic; reject everything until it exists\n    return false;"
+    },
+    {
+      "find": "quarkus.http.cors=true",
+      "replace": "quarkus.http.cors.enabled=true"
+    },
+    {
+      "find": "Use the actual remote address from the servlet request, or",
+      "replace": "Use the actual remote address of the connection, or"
+    },
+    {
+      "find": "@ApplicationScoped\npublic class RateLimitFilter implements",
+      "replace": "@Provider\npublic class RateLimitFilter implements"
+    },
+    {
+      "find": "  HttpServletRequest servletRequest;",
+      "replace": "  HttpServerRequest httpRequest; // io.vertx.core.http; HttpServletRequest needs quarkus-undertow"
+    },
+    {
+      "find": "so getRemoteAddr() returns the real client IP.\n    return servletRequest.getRemoteAddr();",
+      "replace": "so remoteAddress() returns the real client IP.\n    return httpRequest.remoteAddress().host();"
+    },
+    {
+      "find": "    // XSS protection\n    headers.putSingle(\"X-Content-Type-Options\", \"nosniff\");\n    headers.putSingle(\"X-XSS-Protection\", \"1; mode=block\");\n",
+      "replace": "    // Prevent MIME sniffing\n    headers.putSingle(\"X-Content-Type-Options\", \"nosniff\");\n"
+    }
+  ],
+  "ecc/skills/quarkus-tdd/SKILL.md": [
+    {
+      "find": "          .hasMessageContaining(\"S3 unavailable\");",
+      "replace": "          .hasRootCauseMessage(\"S3 unavailable\");"
+    },
+    {
+      "find": "    Long id = given()",
+      "replace": "    long id = given()"
+    },
+    {
+      "find": "        .extract().path(\"id\");",
+      "replace": "        .extract().jsonPath().getLong(\"id\"); // path(\"id\") yields an Integer"
+    },
+    {
+      "find": "mvn jacoco:report\nmvn jacoco:check\n",
+      "replace": "mvn jacoco:report\nmvn jacoco:check@check   # @check selects the execution that holds the rules\n"
+    }
+  ],
+  "ecc/skills/quarkus-verification/SKILL.md": [
+    {
+      "find": "# Enforce coverage threshold (80%)\nmvn jacoco:check\n",
+      "replace": "# Enforce coverage threshold (80%); @check is the id of the execution that holds the rules\nmvn jacoco:check@check\n"
+    },
+    {
+      "find": "mvn test jacoco:report jacoco:check\n\necho",
+      "replace": "mvn test jacoco:report jacoco:check@check\n\necho"
+    },
+    {
+      "find": "        run: mvn test jacoco:report jacoco:check\n",
+      "replace": "        run: mvn test jacoco:report jacoco:check@check\n"
+    },
+    {
+      "find": "# Check vulnerable extensions\nmvn quarkus:audit\n\n# List all extensions\nmvn quarkus:list-extensions\n",
+      "replace": "# List the extensions in use\nmvn quarkus:list-extensions -Dinstalled\n"
+    },
+    {
+      "find": "docker run -t ghcr.io/zaproxy",
+      "replace": "docker run --network host -t ghcr.io/zaproxy"
+    },
+    {
+      "find": "# Check all configuration properties\nmvn quarkus:info\n\n# List all config sources\ncurl http://localhost:8080/q/dev/io.quarkus.quarkus-vertx-http/config\n",
+      "replace": "# Show the platform BOMs and extensions in use\nmvn quarkus:info\n\n# Configuration properties and their sources: Dev UI, in dev mode only\n# http://localhost:8080/q/dev-ui\n"
+    }
   ]
 }
