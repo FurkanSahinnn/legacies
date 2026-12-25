@@ -245,6 +245,20 @@ test('OpenCode checks patches and PowerShell commands before they run', async ()
   await assert.rejects(before('powershell', { command: "git commit -m @'\nit's; b\n'@ --no-verify" }), /--no-verify engellendi/);
 });
 
+test('OpenCode guards read a list of edits and an edit of every match', async () => {
+  const root = gitRepo();
+  const file = write(root, 'pyproject.toml', '[tool.black]\nline-length = 88\n\n[tool.ruff]\nline-length = 88\n');
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+
+  const edits = [{ oldString: 'a', newString: 'b' }, { oldString: 'KEY', newString: `'${'sk-proj-' + 'a'.repeat(40)}'` }];
+  await assert.rejects(registered.tool['execute.before']({ sessionID: 'open-guard', tool: 'multiedit', input: { filePath: path.join(root, 'src', 'key.ts'), edits } }), /OpenAI API anahtarı/);
+
+  const event = { sessionID: 'open-guard', action: 'edit', resources: [file], metadata: { input: { filePath: file, oldString: '88', newString: '200', replaceAll: true } }, effect: 'allow' };
+  await registered.permission.evaluate(event);
+  assert.equal(event.effect, 'ask');
+});
+
 test('OpenCode blocks a secret-bearing write before the tool executes', async () => {
   const root = gitRepo();
   const { ctx, registered } = fakeContext(root);

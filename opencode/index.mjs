@@ -63,6 +63,8 @@ function toolInput(input = {}) {
     new_string: input.new_string || input.newString,
     old_string: input.old_string || input.oldString,
     new_source: input.new_source || input.newSource,
+    replace_all: input.replace_all || input.replaceAll,
+    ...(Array.isArray(input.edits) ? { edits: input.edits.map((edit) => toolInput(edit || {})) } : {}),
   };
 }
 
