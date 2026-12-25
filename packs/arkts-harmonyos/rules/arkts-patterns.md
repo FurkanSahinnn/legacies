@@ -10,7 +10,7 @@ paths:
 
 ## State Management: V2 Only
 
-**MUST use** ArkUI State Management V2. V1 decorators are deprecated and must not be used.
+**MUST use** ArkUI State Management V2. ArkUI recommends V2 for new development; V1 still works, but don't use its decorators here.
 
 ### V2 Decorators
 
@@ -115,7 +115,7 @@ struct MainPage {
 
 ```typescript
 // Push a new page
-this.navPathStack.pushPath({ name: 'detail', param: { id: '123' } })
+this.navPathStack.pushPath({ name: 'detail', param: '123' }) // an object literal has no inferable type here; pass a class instance instead
 
 // Replace current page
 this.navPathStack.replacePath({ name: 'settings' })
@@ -190,7 +190,7 @@ struct AnimatedCard {
 - Use declarative UI with state-driven animations (change state variables to trigger animations)
 - Set `renderGroup(true)` for complex sub-component animations to reduce render batches
 - **NEVER** frequently change `width`, `height`, `padding`, `margin` during animations - severe performance impact
-- Use `animateTo` for explicit animation control
+- Use `this.getUIContext().animateTo()` for explicit animation control (the global `animateTo` is deprecated since API 18)
 - Prefer `transform` (translate, scale, rotate) and `opacity` for performant animations
 
 ## Performance Patterns

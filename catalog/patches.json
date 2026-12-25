@@ -951,6 +951,10 @@
     {
       "find": "- NEVER frequently change `width`, `height`, `padding`, `margin` during animations - severe performance impact",
       "replace": "- Don't frequently change `width`, `height`, `padding` or `margin` during animations - severe performance impact"
+    },
+    {
+      "find": "refer to rule files in `rules/arkts/`.",
+      "replace": "refer to the pack's rule files `rules/arkts-*.md`."
     }
   ],
   "ecc/skills/cost-aware-llm-pipeline/SKILL.md": [
@@ -1769,6 +1773,64 @@
     {
       "find": "    init {\n        test(\"getUser returns user\") {",
       "replace": "    init {\n        extension(KoinExtension(testModule)) // extensions() is final since Kotest 6\n\n        test(\"getUser returns user\") {"
+    }
+  ],
+  "ecc/rules/arkts/patterns.md": [
+    {
+      "find": "V1 decorators are deprecated and must not be used.",
+      "replace": "ArkUI recommends V2 for new development; V1 still works, but don't use its decorators here."
+    },
+    {
+      "find": "param: { id: '123' } })",
+      "replace": "param: '123' }) // an object literal has no inferable type here; pass a class instance instead"
+    },
+    {
+      "find": "- Use `animateTo` for explicit animation control",
+      "replace": "- Use `this.getUIContext().animateTo()` for explicit animation control (the global `animateTo` is deprecated since API 18)"
+    }
+  ],
+  "ecc/rules/arkts/security.md": [
+    {
+      "find": "import { abilityAccessCtrl, bundleManager, Permissions } from",
+      "replace": "import { abilityAccessCtrl, bundleManager, common, Permissions } from"
+    },
+    {
+      "find": "async function checkAndRequestPermission(permission: Permissions): Promise<boolean> {",
+      "replace": "// Pass this.getUIContext().getHostContext() as common.UIAbilityContext; the global getContext() is deprecated since API 18\nasync function checkAndRequestPermission(context: common.UIAbilityContext, permission: Permissions): Promise<boolean> {"
+    },
+    {
+      "find": "requestPermissionsFromUser(getContext(), [permission])",
+      "replace": "requestPermissionsFromUser(context, [permission])"
+    },
+    {
+      "find": "  const options: huks.HuksOptions = {\n    properties: [\n      { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },\n",
+      "replace": "  // GCM encryption appends the 16-byte authentication tag; decryption needs it as a separate parameter\n  const tagStart = cipherData.length - 16;\n  const options: huks.HuksOptions = {\n    properties: [\n      { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },\n      { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 }, // as generated\n"
+    },
+    {
+      "find": "HUKS_TAG_ASSOCIATED_DATA, value: aad }\n    ],\n    inData: cipherData\n",
+      "replace": "HUKS_TAG_ASSOCIATED_DATA, value: aad },\n      { tag: huks.HuksTag.HUKS_TAG_AE_TAG, value: cipherData.slice(tagStart) }\n    ],\n    inData: cipherData.slice(0, tagStart)\n"
+    },
+    {
+      "find": "  return result.outData;",
+      "replace": "  return result.outData as Uint8Array;"
+    },
+    {
+      "find": "// Validate before navigation\n",
+      "replace": "// Validate before navigation\nimport { url } from '@kit.ArkTS';\n\n"
+    },
+    {
+      "find": "const parsed = new URL(uri);",
+      "replace": "const parsed = url.URL.parseURL(uri);"
+    },
+    {
+      "find": "- Use encrypted preferences for sensitive local data",
+      "replace": "- Use Asset Store Kit for short secrets and an encrypted RDB or KV store for other sensitive local data (Preferences has no encryption)"
+    }
+  ],
+  "ecc/rules/arkts/testing.md": [
+    {
+      "find": "-s unittest /ets/TestRunner/OpenHarmonyTestRunner",
+      "replace": "-s unittest OpenHarmonyTestRunner"
     }
   ]
 }
