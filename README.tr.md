@@ -99,7 +99,7 @@ git pull
 legacies update --yes
 ```
 
-- **Hangi kopya:** Claude Code'un legacies'i yüklediği klasör, yani marketplace'in kayıtlı olduğu klasör güncellenir. Komut başka bir kopyadan çalıştırılırsa (örneğin geliştirme için ikinci bir clone) bu söylenir ve o kopyaya dokunulmaz. Claude Code'un hangi klasörü yüklediğini ve o klasörün bu kopyanın kaç commit gerisinde olduğunu `legacies doctor` da gösterir. Claude Code yoksa (yalnız OpenCode ya da Codex) komutun çalıştığı kopya güncellenir. Claude Code legacies'i bir git adresinden yüklüyorsa o kopyayı kendisi yönetir: `claude plugin marketplace update legacies`.
+- **Hangi kopya:** Claude Code'un legacies'i yüklediği klasör, yani marketplace'in kayıtlı olduğu klasör güncellenir. Komut başka bir kopyadan çalıştırılırsa (örneğin geliştirme için ikinci bir clone) bu söylenir ve o kopyaya dokunulmaz. Claude Code'un hangi klasörü yüklediğini ve o klasörün bu kopyanın kaç commit gerisinde olduğunu `legacies doctor` da gösterir. Claude Code yoksa (yalnız OpenCode ya da Codex) komutun çalıştığı kopya güncellenir. Claude Code legacies'i bir git adresinden yüklüyorsa o kopyayı kendisi yönetir ve `legacies update` ona dokunmaz; bkz. [Git adresinden kurulduysa](#git-adresinden-kurulduysa).
 - **Çekme:** Yalnızca fast-forward yapılır (`git pull --ff-only`). Commit'lenmemiş değişiklik, ayrık HEAD (detached), upstream'i olmayan bir dal ya da ayrışmış bir geçmiş varsa nedeni gösterilir ve hiçbir şey değişmez. legacies stash, reset ya da zorlama yapmaz.
 - **Tazeleme:** Çekilen kod ayrı bir süreçte çalışır ve yalnızca zaten var olanı yeniler: projelere kopyalanan kurallar (`.claude/rules/legacies-*.md`, paket kuralları dahil), projenin Codex hook'ları ve OpenCode adaptörü, `legacies` komutu ve legacies'in kendi graphify'ı (sabitlenen sürüm değiştiyse).
 - **Dokunulmayanlar:** Projede olmayan bir bileşen eklenmez. Hafızaya (`.legacies/`), plugin'lerin ve paketlerin açık/kapalı durumuna ve git'te takip edilen dosyalara dokunulmaz. Başka bir kopyayı çalıştıran hook'lar ve takip edilen kurallar özette "Elle bakılacaklar" altında, ne yapılacağıyla birlikte listelenir.
@@ -107,6 +107,18 @@ legacies update --yes
 - **Yalnız tazelemek:** `--no-pull` çekmeden yalnızca tazeler (örneğin `git pull`'u elle yaptıysan).
 
 Bitince açık oturumlarda `/reload-plugins` çalıştır; yeni oturumlar kendiliğinden yükler.
+
+### Git adresinden kurulduysa
+
+Marketplace klonlanmış bir klasör yerine GitHub adresiyle eklendiyse Claude Code kendi kopyasını tutar. İlk komutu bir kez, diğer ikisini legacies kullanan her projenin klasöründe çalıştır:
+
+```sh
+claude plugin marketplace update legacies                      # yalnızca listeyi yeniler
+claude plugin update legacies@legacies --scope local           # plugin'i günceller; ekiple paylaşılan kurulumda --scope project
+legacies setup                                                 # projenin kurallarını ve adaptörlerini tazeler
+```
+
+Paketler de aynı şekilde güncellenir: `claude plugin update legacies-<paket>@legacies --scope local`. Sonra `/reload-plugins` çalıştır. Böyle bir marketplace'te otomatik güncelleme varsayılan olarak kapalıdır; `/plugin` → Marketplaces ekranından açılabilir.
 
 ## Kaldırma
 
@@ -585,6 +597,7 @@ Tasarımın gerekçeleri ve aşama planı: `../ANALIZ-VE-PLAN.md` (yalnızca gel
 
 ### Yayınlamadan önce
 
+- **Her yayında sürümü artır:** çekirdek için `.claude-plugin/plugin.json` ve `.claude-plugin/marketplace.json`, paketler için `package.json`; sonra `npm run packs:build` ya da `npm run codex:build`. Sürüm aynı kalırsa marketplace'i git adresiyle ekleyenlere yeni hiçbir şey ulaşmaz.
 - **Windows'ta ilk commit'ten önce** çalıştırma izinlerini git'e işle:
   `git add --chmod=+x bin/legacies install.sh uninstall.sh`. Windows'ta git bu izni kendiliğinden kaydetmez (`core.filemode=false`); kaydedilmezse macOS ve Linux'ta `./install.sh` "permission denied" verir. `sh install.sh` yine çalışır. `bin/legacies`'in iznini de ilk oturum başında legacies kendisi düzeltir.
 - `.legacies/` (bu reponun kendi hafızası) `.gitignore`'da olduğu için commit'e girmez.

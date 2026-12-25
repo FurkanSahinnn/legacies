@@ -101,7 +101,7 @@ git pull
 legacies update --yes
 ```
 
-- **Which copy:** the folder Claude Code loads legacies from, that is, the folder the marketplace is registered from, is updated. If the command runs from another copy (for example a second clone for development), it says so and leaves that copy alone. `legacies doctor` also shows which folder Claude Code loads and how many commits that folder is behind this copy. Without Claude Code (OpenCode or Codex only), the copy the command runs from is updated. If Claude Code loads legacies from a git address, it manages that copy itself: `claude plugin marketplace update legacies`.
+- **Which copy:** the folder Claude Code loads legacies from, that is, the folder the marketplace is registered from, is updated. If the command runs from another copy (for example a second clone for development), it says so and leaves that copy alone. `legacies doctor` also shows which folder Claude Code loads and how many commits that folder is behind this copy. Without Claude Code (OpenCode or Codex only), the copy the command runs from is updated. If Claude Code loads legacies from a git address, it manages that copy itself, and `legacies update` leaves it alone; see [Installed from a git address](#installed-from-a-git-address).
 - **Pulling:** only a fast-forward is done (`git pull --ff-only`). If there are uncommitted changes, a detached HEAD, a branch without an upstream or a diverged history, the reason is shown and nothing changes. legacies does not stash, reset or force anything.
 - **Refreshing:** the pulled code runs in a separate process and renews only what is already there: the rules copied into the projects (`.claude/rules/legacies-*.md`, pack rules included), the project's Codex hooks and OpenCode adapter, the `legacies` command, and legacies' own graphify (if the pinned version changed).
 - **What is not touched:** a component a project does not have is not added. The memory (`.legacies/`), whether plugins and packs are on or off, and files tracked in git are not touched. Hooks that run another copy and tracked rules are listed in the summary under "Elle bakılacaklar" ("to check by hand"), together with what to do.
@@ -109,6 +109,18 @@ legacies update --yes
 - **Refresh only:** `--no-pull` only refreshes, without pulling (for example if you ran `git pull` by hand).
 
 When it finishes, run `/reload-plugins` in open sessions; new sessions load it on their own.
+
+### Installed from a git address
+
+If the marketplace was added with a GitHub address instead of a cloned folder, Claude Code keeps its own copy. Run the first command once, and the other two in the folder of each project that uses legacies:
+
+```sh
+claude plugin marketplace update legacies                      # refreshes the listing only
+claude plugin update legacies@legacies --scope local           # updates the plugin; --scope project if it is shared with the team
+legacies setup                                                 # refreshes the project's rules and adapters
+```
+
+Packs are updated the same way: `claude plugin update legacies-<pack>@legacies --scope local`. Then run `/reload-plugins`. Automatic updates are off by default for such a marketplace; they can be turned on in `/plugin` → Marketplaces.
 
 ## Uninstalling
 
@@ -589,6 +601,7 @@ The reasoning behind the design and the phase plan: `../ANALIZ-VE-PLAN.md` (in t
 
 ### Before publishing
 
+- **Raise the version in every release:** `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` for the core, `package.json` for the packs, then `npm run packs:build` or `npm run codex:build`. Users who added the marketplace with a git address get nothing new while the version stays the same.
 - **Before the first commit on Windows**, record the executable bits in git:
   `git add --chmod=+x bin/legacies install.sh uninstall.sh`. On Windows git does not record this bit by itself (`core.filemode=false`); if it is not recorded, `./install.sh` gives "permission denied" on macOS and Linux. `sh install.sh` still works. legacies also fixes the permission of `bin/legacies` itself at the first session start.
 - `.legacies/` (this repository's own memory) is in `.gitignore`, so it does not go into commits.

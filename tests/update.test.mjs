@@ -368,6 +368,18 @@ test('a copy that is not a git checkout is not pulled; --no-pull only refreshes'
   assert.match(read(root, CORE_RULE), /NEW RULE FROM UPSTREAM/);
 });
 
+test('a copy Claude Code loads from a git address is left to Claude Code, with both commands that update it', () => {
+  const s = sandbox();
+  write(s.env.CLAUDE_CONFIG_DIR, 'plugins/known_marketplaces.json', JSON.stringify({ legacies: { source: { source: 'git', url: 'https://example.com/legacies.git' } } }));
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const summary = boxed(r.stdout);
+  assert.ok(holds(summary, 'claude plugin marketplace update legacies'), summary);
+  assert.ok(holds(summary, 'claude plugin update legacies@legacies --scope local'), summary);
+  assert.match(summary, /Hiçbir şey değiştirilmedi/);
+  assert.deepEqual(s.claudeCalls(), []);
+});
+
 test('update refuses an unknown flag instead of ignoring it', () => {
   const res = cli(gitRepo(), ['update', '--dryrun']);
   assert.equal(res.status, 2);

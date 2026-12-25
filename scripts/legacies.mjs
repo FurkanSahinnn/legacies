@@ -31,7 +31,7 @@ import { commitsSince, excludePattern, findProjectRoot, git, gitHead, hasMemory,
 import { bundledRules, installedRuleName, installRules, projectRulesDir, uninstallRules, unscopedBytes } from './lib/rules.mjs';
 import { currentSessionFile, logError, pluginDataDir, record, registerProject } from './lib/runtime.mjs';
 import { listCards, writeCard } from './lib/sessions.mjs';
-import { cliCommand, compareCopies, copyInfo, loadedCopy, runUpdate } from './lib/update.mjs';
+import { cliCommand, compareCopies, copyInfo, loadedCopy, REMOTE_UPDATE, runUpdate } from './lib/update.mjs';
 import { claudeConfigDir, dateStamp, ensureDir, exists, readJson, readText, samePath, slugify, toPosix, writeAtomic } from './lib/util.mjs';
 import { addToWorkspace, deleteWorkspace, listWorkspaces, readWorkspace, removeFromWorkspace, WORKSPACE_ENV, workspacePaths, workspacesOf } from './lib/workspace.mjs';
 
@@ -738,7 +738,7 @@ function loadedCopyLines() {
   if (loaded.kind === 'unreadable') return [`${label}: bilinmiyor; marketplace kaydı okunamadı (${loaded.file})`];
   if (loaded.kind === 'remote') {
     const lines = [`${label}: ${loaded.url || loaded.source} kaynağından, Claude Code'un kendi klasöründe${loaded.location ? ` (${loaded.location})` : ''}`];
-    if (!PLUGIN_ROOT.startsWith(path.join(claudeConfigDir(), 'plugins'))) lines.push(`  Bu kopyadaki (${PLUGIN_ROOT}) değişiklikler Claude Code'da çalışmaz. Claude Code'un kopyasını güncellemek için: claude plugin marketplace update legacies`);
+    if (!PLUGIN_ROOT.startsWith(path.join(claudeConfigDir(), 'plugins'))) lines.push(`  Bu kopyadaki (${PLUGIN_ROOT}) değişiklikler Claude Code'da çalışmaz. Claude Code'un kopyasını güncellemek için: ${REMOTE_UPDATE[0]}, sonra legacies kullanılan projenin klasöründe: ${REMOTE_UPDATE[1]} (ekiple paylaşılan kurulumda --scope project)`);
     return lines;
   }
   if (!loaded.exists) return [`${label}: ${loaded.path} ⚠ klasör yok; Claude Code legacies'i yükleyemez. Klasörü geri getir ya da oraya yeniden git clone et.`];

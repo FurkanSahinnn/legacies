@@ -104,6 +104,10 @@ export function cliCommand(scriptPath, args) {
   return launched && samePath(launched, scriptPath) ? `legacies ${args}` : `node "${scriptPath}" ${args}`;
 }
 
+// Claude Code keeps its own copy of a marketplace added from a git address, and updates the plugin only when
+// its version changed. The first command refreshes the listing alone; the second updates the plugin.
+export const REMOTE_UPDATE = ['claude plugin marketplace update legacies', 'claude plugin update legacies@legacies --scope local'];
+
 // The copy to update is the one Claude Code loads: pulling the copy this command happens to run from
 // while Claude Code loads another would change nothing that runs, and say nothing about it. Without a
 // Claude Code entry (OpenCode or Codex only) the adapters run the copy they were set up from, and
@@ -118,8 +122,10 @@ export function updateTarget(pluginRoot) {
     return {
       refuse: [
         `Claude Code legacies'i ${loaded.url || loaded.source} kaynağından yüklüyor; o kopyayı kendisi yönetir.`,
-        'Güncellemek için: claude plugin marketplace update legacies',
-        'Sonra legacies kullandığın her projede bir kez: legacies setup',
+        `Güncellemek için önce: ${REMOTE_UPDATE[0]}`,
+        'Sonra legacies kullandığın her projenin klasöründe:',
+        `- ${REMOTE_UPDATE[1]} (ekiple paylaşılan kurulumda --scope project; açık paketler için de: legacies-<paket>@legacies)`,
+        '- legacies setup',
       ],
     };
   }

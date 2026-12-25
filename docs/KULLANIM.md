@@ -160,6 +160,7 @@ legacies help                    # tüm komutlar
   - Önce planı gösterir ve onay sorar. Yalnız planı görmek için: `legacies update --dry-run`.
   - Klasörde commit'lenmemiş değişiklik varsa ya da geçmiş ayrışmışsa hiçbir şeyi değiştirmeden nedenini söyler; stash, reset ya da zorlama yapmaz.
   - Komutu başka bir clone'dan çalıştırırsan Claude Code'un yüklediği klasör güncellenir, o clone değil; bunu planda söyler.
+  - Marketplace'i GitHub adresiyle eklediysen kopyayı Claude Code yönetir; komutlar README'de: [Git adresinden kurulduysa](../README.tr.md#git-adresinden-kurulduysa).
 - **Tekrar çalıştırmak güvenli:**
   - Yapılmış adımlar "zaten kurulu" diye atlanır.
   - Kurallar güncel sürümle yeniden yazılır; senin kendi kural dosyalarına dokunulmaz.
