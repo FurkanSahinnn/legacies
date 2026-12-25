@@ -187,8 +187,7 @@ Sanitization: {sanitization_verdict}
 
 Next steps:
   1. Review: cd {STAGING_PATH}
-  2. Create repo: gh repo create {github_org}/{github_repo} --public
-  3. Push: git remote add origin ... && git push -u origin main
+  2. Commit the sanitizer fixes and generated files, create the repo and push (Step 7)
 
 Proceed with GitHub creation? (yes/no/review first)
 ```
@@ -197,6 +196,9 @@ Proceed with GitHub creation? (yes/no/review first)
 
 ```bash
 cd "{STAGING_PATH}"
+# The forker committed before the sanitizer fixes and the packager's files; fold them into that single commit
+git add -A -- . ':!FORK_REPORT.md' ':!SANITIZATION_REPORT.md'
+git commit --amend --no-edit
 gh repo create "{github_org}/{github_repo}" --public --source=. --push --description "{description}"
 ```
 

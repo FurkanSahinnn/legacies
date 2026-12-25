@@ -2404,5 +2404,29 @@
       "find": "# Require taint checking in CGI\n[Modules::RequireTaintChecking]\nseverity = 5\n\n",
       "replace": ""
     }
+  ],
+  "ecc/agents/opensource-forker.md": [
+    {
+      "find": "find SOURCE_DIR -type f | grep -v node_modules | grep -v .git | grep -v __pycache__",
+      "replace": "find SOURCE_DIR \\( -name node_modules -o -name .git -o -name __pycache__ \\) -prune -o -type f -print"
+    },
+    {
+      "find": "-----BEGIN (RSA |EC |DSA )?PRIVATE KEY-----",
+      "replace": "-----BEGIN\\s+(RSA\\s+|EC\\s+|DSA\\s+|OPENSSH\\s+)?PRIVATE KEY-----"
+    },
+    {
+      "find": "# Generic env file secrets (WARNING — manual review, do NOT auto-strip)",
+      "replace": "# Generic env file secrets (WARNING — manual review, do NOT auto-strip; look-ahead needs `grep -P` or `rg -P`)"
+    }
+  ],
+  "ecc/skills/opensource-pipeline/SKILL.md": [
+    {
+      "find": "  2. Create repo: gh repo create {github_org}/{github_repo} --public\n  3. Push: git remote add origin ... && git push -u origin main\n",
+      "replace": "  2. Commit the sanitizer fixes and generated files, create the repo and push (Step 7)\n"
+    },
+    {
+      "find": "cd \"{STAGING_PATH}\"\ngh repo create",
+      "replace": "cd \"{STAGING_PATH}\"\n# The forker committed before the sanitizer fixes and the packager's files; fold them into that single commit\ngit add -A -- . ':!FORK_REPORT.md' ':!SANITIZATION_REPORT.md'\ngit commit --amend --no-edit\ngh repo create"
+    }
   ]
 }
