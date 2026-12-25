@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFrontmatter } from '../scripts/lib/frontmatter.mjs';
-import { HANDLERS } from '../scripts/lib/hooks.mjs';
+import { HANDLERS, REMINDERS } from '../scripts/lib/hooks.mjs';
 import { diffEdits, patchedFiles } from '../scripts/lib/patch.mjs';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -134,7 +134,13 @@ export function createOpenCodePlugin({ pluginRoot = DEFAULT_ROOT, dataDir = defa
 
       registrations.push(await ctx.session.hook('prompt', (event) => {
         const result = run('user-prompt-submit', { session_id: event.sessionID, prompt: event.prompt.text });
-        prompt.set(event.sessionID, additionalContext(result));
+        // The core delivers a note or location once per session, as if it stayed in the conversation; the
+        // system text is built anew for every request, so what earlier prompts brought is kept here. A
+        // reminder is about one prompt only.
+        const { kept = [] } = prompt.get(event.sessionID) || {};
+        const text = additionalContext(result);
+        const memory = REMINDERS.reduce((rest, [, reminder]) => rest.replace(reminder, ''), text).trim();
+        prompt.set(event.sessionID, { texts: [...kept, text], kept: memory ? [...kept, memory] : kept });
       }));
 
       registrations.push(await ctx.session.hook('context', (event) => {
@@ -142,7 +148,7 @@ export function createOpenCodePlugin({ pluginRoot = DEFAULT_ROOT, dataDir = defa
           const result = run('session-start', { session_id: event.sessionID, source: 'startup' });
           startup.set(event.sessionID, additionalContext(result));
         }
-        const text = [startup.get(event.sessionID), prompt.get(event.sessionID)].filter(Boolean).join('\n\n');
+        const text = [startup.get(event.sessionID), ...(prompt.get(event.sessionID)?.texts || [])].filter(Boolean).join('\n\n');
         if (text) event.system.push({ type: 'text', text });
       }));
 

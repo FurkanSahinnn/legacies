@@ -138,6 +138,31 @@ test('OpenCode plugin registers core skills and injects project memory without c
   assert.match(request.system.map((part) => part.text).join('\n'), /Webhook imzası zorunlu/);
 });
 
+test('OpenCode keeps what an earlier prompt brought, since the shared core delivers it only once', async () => {
+  const root = gitRepo();
+  write(root, 'src/billing/invoice.ts', 'export function renderInvoice() {}\n');
+  commit(root, 'invoice');
+  initMemory(root);
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const systemAfter = async (text) => {
+    await registered.session.prompt({ sessionID: 'open-2', prompt: { text } });
+    const request = { sessionID: 'open-2', system: [] };
+    await registered.session.context(request);
+    return request.system.map((part) => part.text).join('\n');
+  };
+  await systemAfter('hello there');
+  const question = 'where is the auth session handled?';
+  const first = await systemAfter(`fix the auth session bug: ${question}`);
+  assert.match(first, /src\/auth\/session\.ts/);
+  assert.match(first, /tdd-workflow'u aç/);
+  const second = await systemAfter('where is the billing invoice rendered?');
+  assert.match(second, /src\/billing\/invoice\.ts/);
+  assert.doesNotMatch(second, /tdd-workflow'u aç/, 'a reminder is about its own prompt');
+  const again = await systemAfter(question);
+  assert.equal(again.split('src/auth/session.ts').length, 2, 'there, and only once');
+});
+
 test('OpenCode tool completion records edits through the shared hook core', async () => {
   const root = gitRepo();
   initMemory(root);

@@ -372,7 +372,7 @@ const SIMPLIFY_REQUEST = /\b(?:simplif(?:y|ies|ying)|refa[ck]tor\w*|sadelestir\w
 const KEEP_BEHAVIOR =
   `[legacies] Kodu davranışını değiştirmeden sadeleştireceksen önce neden böyle yazıldığına bak (git blame, varsa legacies notları). Küçük adımlarla ilerle ve her adımda mevcut testleri değiştirmeden çalıştır; test yoksa önce bugünkü davranışı sabitleyen bir test yaz. Cevapta, artık farklı sonuç veren her girdiyi açıkça yaz; testleri çalıştıramadıysan kullanıcıya kodu değiştirmeden önce çalıştırmasını söyle. ${OWN_RULES_FIRST}`;
 
-const REMINDERS = [
+export const REMINDERS = [
   [asksForFix, TEST_FIRST],
   [(folded) => SIMPLIFY_REQUEST.test(folded), KEEP_BEHAVIOR],
 ];
