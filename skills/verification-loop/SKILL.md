@@ -6,15 +6,7 @@ description: Six-phase check of the current work (build, type check, lint, tests
 
 # Verification Loop
 
-A full verification pass over the work done in a Claude Code session.
-
-## When to Use
-
-Invoke this skill:
-- After completing a feature or significant code change
-- Before creating a PR
-- When you want to ensure quality gates pass
-- After refactoring
+A full verification pass over the work done in this session.
 
 ## Before You Start
 
@@ -119,9 +111,5 @@ Issues to Fix:
 ## During Long Sessions
 
 Between full runs the cheap phases are enough: type check, lint and the affected tests, after each finished function or component and before moving to the next task. Run all six once, when the work is done and before a PR (`/legacies:verification-loop` in Claude Code, `$legacies:verification-loop` in Codex). A hard-to-reproduce bug or a risky change such as a migration may need the full suite earlier; run it when the risk asks for it.
-
-## Integration with Hooks
-
-This skill complements edit-time hooks (formatters, linters) but provides deeper verification. Hooks catch issues immediately; this skill provides a comprehensive review.
 
 When the session ends or reaches a milestone, put the report's one-line result in the handoff card (`/legacies:handoff` in Claude Code, `$legacies:handoff` in Codex) so the next session knows what was verified.
