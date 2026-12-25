@@ -153,8 +153,8 @@ public class MarketService {
 @Autowired
 private MarketRepository marketRepository; // use constructor injection
 
-// FAIL: [QUARKUS] @Singleton when interception or lazy init is needed
-@Singleton // non-proxyable — use @ApplicationScoped instead
+// FAIL: [QUARKUS] @Singleton when lazy init is needed
+@Singleton // no client proxy — use @ApplicationScoped instead
 public class MarketService {}
 ```
 
@@ -286,8 +286,8 @@ src/test/java/... (mirrors main)
 - Magic numbers → named constants
 - Static mutable state → prefer dependency injection
 - Silent catch blocks → log and act or rethrow
-- **[QUARKUS]**: `@Singleton` where `@ApplicationScoped` is intended — breaks proxying and interception
-- **[QUARKUS]**: Mixing `quarkus-resteasy-reactive` and `quarkus-resteasy` (classic) — pick one stack
+- **[QUARKUS]**: `@Singleton` where `@ApplicationScoped` is intended — no client proxy, so no lazy init
+- **[QUARKUS]**: Mixing `quarkus-rest` (named `quarkus-resteasy-reactive` before 3.9) and `quarkus-resteasy` (classic) — pick one stack
 - **[QUARKUS]**: Panache active-record + repository pattern in the same bounded context — pick one
 
 ## Logging
@@ -343,7 +343,7 @@ int maxPageSize;
 ### [SPRING]
 - `@WebMvcTest` for controller slices, `@DataJpaTest` for repository slices
 - `@SpringBootTest` reserved for full integration tests
-- `@MockBean` for replacing beans in Spring context
+- `@MockitoBean` for replacing beans in Spring context (Spring Boot 3.4+; `@MockBean` was removed in Spring Boot 4)
 
 ### [QUARKUS]
 - Plain JUnit 5 + Mockito for unit tests (no `@QuarkusTest`)
@@ -357,7 +357,7 @@ int maxPageSize;
 @WebMvcTest(MarketController.class)
 class MarketControllerTest {
   @Autowired MockMvc mockMvc;
-  @MockBean MarketService marketService;
+  @MockitoBean MarketService marketService;
 }
 
 // [QUARKUS] Integration test

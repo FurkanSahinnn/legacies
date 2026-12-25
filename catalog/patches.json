@@ -881,6 +881,22 @@
     {
       "find": "You DO NOT refactor or rewrite code",
       "replace": "You do not refactor or rewrite code"
+    },
+    {
+      "find": "must use `quarkus-csrf-reactive`",
+      "replace": "must use `quarkus-rest-csrf` (named `quarkus-csrf-reactive` before 3.9)"
+    },
+    {
+      "find": "`@Singleton` beans are not proxied and break lazy initialization and interception — prefer",
+      "replace": "`@Singleton` beans have no client proxy, so they are created on injection instead of on first use — prefer"
+    },
+    {
+      "find": "- **Missing `@Transactional` awareness**: MongoDB multi-document transactions require an explicit `ClientSession` — Panache MongoDB does not auto-manage transactions like Hibernate ORM; document the consistency guarantees",
+      "replace": "- **Missing `@Transactional`**: Multi-document writes that must be atomic need `@Transactional`, which Panache MongoDB supports on a replica set"
+    },
+    {
+      "find": "`CompletableFuture` or `@Async` without a custom `Executor` — default creates unbounded threads",
+      "replace": "`CompletableFuture` or `@Async` without a custom `Executor` — `CompletableFuture` shares the common `ForkJoinPool`; Spring Boot's default `@Async` pool has 8 threads and an unbounded queue"
     }
   ],
   "ecc/agents/architect.md": [
@@ -1503,6 +1519,26 @@
     {
       "find": "You DO NOT refactor or rewrite code",
       "replace": "You do not refactor or rewrite code"
+    },
+    {
+      "find": "| `@Singleton` with interceptor or `final` class | Switch to `@ApplicationScoped` or remove `final` |",
+      "replace": "| `@ApplicationScoped` or other normal-scoped bean with a `final` class | Remove `final` or switch to `@Singleton` |"
+    },
+    {
+      "find": "ensure `quarkus-resteasy-reactive` vs `quarkus-resteasy` are not mixed",
+      "replace": "ensure `quarkus-rest` (named `quarkus-resteasy-reactive` before 3.9) vs `quarkus-resteasy` are not mixed"
+    },
+    {
+      "find": "# Analyse dependency conflicts\n",
+      "replace": "# Find used-but-undeclared and unused dependencies\n"
+    },
+    {
+      "find": "./mvnw quarkus:list-extensions -q 2>&1 | grep \"✓\\|installed\"",
+      "replace": "./mvnw quarkus:list-extensions -Dinstalled"
+    },
+    {
+      "find": "# List installed extensions\n./gradlew listExtensions\n",
+      "replace": "# List installed extensions\n./gradlew listExtensions --installed\n"
     }
   ],
   "ecc/agents/django-build-resolver.md": [
@@ -1923,6 +1959,48 @@
     {
       "find": "go mod why -m package              # Why a version is selected",
       "replace": "go mod why -m package              # Which import path needs the module\ngo mod graph | grep package        # Who requires which version"
+    }
+  ],
+  "ecc/rules/java/patterns.md": [
+    {
+      "find": "public sealed interface PaymentResult permits PaymentSuccess, PaymentFailure {",
+      "replace": "public sealed interface PaymentResult permits PaymentResult.PaymentSuccess, PaymentResult.PaymentFailure {"
+    },
+    {
+      "find": "    case PaymentSuccess s ->",
+      "replace": "    case PaymentResult.PaymentSuccess s ->"
+    },
+    {
+      "find": "    case PaymentFailure f ->",
+      "replace": "    case PaymentResult.PaymentFailure f ->"
+    }
+  ],
+  "ecc/skills/java-coding-standards/SKILL.md": [
+    {
+      "find": "- `@MockBean` for replacing beans in Spring context",
+      "replace": "- `@MockitoBean` for replacing beans in Spring context (Spring Boot 3.4+; `@MockBean` was removed in Spring Boot 4)"
+    },
+    {
+      "find": "  @MockBean MarketService marketService;",
+      "replace": "  @MockitoBean MarketService marketService;"
+    },
+    {
+      "find": "// FAIL: [QUARKUS] @Singleton when interception or lazy init is needed\n@Singleton // non-proxyable — use @ApplicationScoped instead",
+      "replace": "// FAIL: [QUARKUS] @Singleton when lazy init is needed\n@Singleton // no client proxy — use @ApplicationScoped instead"
+    },
+    {
+      "find": "`@Singleton` where `@ApplicationScoped` is intended — breaks proxying and interception",
+      "replace": "`@Singleton` where `@ApplicationScoped` is intended — no client proxy, so no lazy init"
+    },
+    {
+      "find": "Mixing `quarkus-resteasy-reactive` and `quarkus-resteasy` (classic)",
+      "replace": "Mixing `quarkus-rest` (named `quarkus-resteasy-reactive` before 3.9) and `quarkus-resteasy` (classic)"
+    }
+  ],
+  "ecc/skills/jpa-patterns/SKILL.md": [
+    {
+      "find": "- Batch writes with `saveAll` and `hibernate.jdbc.batch_size`\n",
+      "replace": "- Batch writes with `saveAll` and `hibernate.jdbc.batch_size`; inserts are only batched with `GenerationType.SEQUENCE`, not with `IDENTITY`\n"
     }
   ]
 }
