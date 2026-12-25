@@ -40,16 +40,24 @@ test('every attribution in the core names a registered source with its license a
   assert.deepEqual(wrong, []);
 });
 
-test('agent descriptions say when to use the agent without pushing it on every change', () => {
-  // Descriptions sit in the context of every session, and the multi-agent rules say to do small changes without an agent.
+function agentFiles() {
   const packAgents = fs.readdirSync(path.join(ROOT, 'packs'))
     .map((id) => path.join('packs', id, 'agents'))
     .filter((dir) => fs.existsSync(path.join(ROOT, dir)))
     .flatMap((dir) => fs.readdirSync(path.join(ROOT, dir)).map((name) => path.join(dir, name)));
-  const coreAgents = fs.readdirSync(path.join(ROOT, 'agents')).map((name) => path.join('agents', name));
-
-  const pushy = [...coreAgents, ...packAgents].filter((rel) => /^description:.*(MUST BE USED|PROACTIVELY)/m.test(read(rel)));
-
   assert.ok(packAgents.length > 0);
-  assert.deepEqual(pushy, []);
+  return [...fs.readdirSync(path.join(ROOT, 'agents')).map((name) => path.join('agents', name)), ...packAgents];
+}
+
+test('agent descriptions say when to use the agent without pushing it on every change', () => {
+  // Descriptions sit in the context of every session, and the multi-agent rules say to do small changes without an agent.
+  assert.deepEqual(agentFiles().filter((rel) => /^description:.*(MUST BE USED|PROACTIVELY)/m.test(read(rel))), []);
+});
+
+test('a reviewer that filters by confidence leaves the filter to a caller that asks for every finding', () => {
+  // review-pr filters once, after it has collected the reports; an agent that filters first hides findings from it.
+  const filters = agentFiles().filter((rel) => /80% (?:sure|confidence|confident)/.test(read(rel)));
+
+  assert.ok(filters.length > 0);
+  assert.deepEqual(filters.filter((rel) => !/caller asks for every finding with its confidence/.test(read(rel))), []);
 });
