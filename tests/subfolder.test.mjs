@@ -67,7 +67,8 @@ test('the rules of a team pack of a package are visible to git', () => {
   syncPackRules(ROOT, pkg, ['go', 'react']);
   const seen = status(top);
   assert.match(seen, /legacies-golang-/);
-  assert.doesNotMatch(seen, /react|common|json/);
+  assert.match(seen, /\.legacies-pack-rules\.json/);
+  assert.doesNotMatch(seen, /react|common|local\.json/);
   uninstallRules(projectRulesDir(pkg), { projectRoot: pkg });
   syncPackRules(ROOT, pkg, []);
   assert.doesNotMatch(excludeText(top), /rules/);

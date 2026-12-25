@@ -10,14 +10,13 @@ import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } fro
 import { claudeCommand, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
 import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
-import { bundledRules, installedRuleName, installedRules, installRules, projectRulesDir, shownRulesCurrent, syncPackRules } from './rules.mjs';
+import { bundledRules, installedRuleName, installedRules, installRules, PACK_RULES_MANIFEST, packRules, projectRulesDir, shownRulesCurrent, syncPackRules, teamPacks, trackedRules } from './rules.mjs';
 import { registeredProjects } from './runtime.mjs';
 import * as ui from './tui.mjs';
 import { claudeConfigDir, exists, oneLine, readJson, readText, samePath } from './util.mjs';
 
-// The manifests rules.mjs keeps next to the rule files it copies; a refresh rewrites them too.
+// The manifest rules.mjs keeps next to the core rules it copies; a refresh rewrites it too.
 const RULES_MANIFEST = '.legacies-rules.json';
-const PACK_RULES_MANIFEST = '.legacies-pack-rules.json';
 const LAUNCHER_NAMES = ['legacies.cmd', 'legacies'];
 
 // Never prompts: a fetch that needs credentials fails instead of waiting for input nobody sees (Git
@@ -184,13 +183,6 @@ export function knownProjects() {
   return unique;
 }
 
-// Basenames of the files the project commits under .claude/rules, or null when git cannot say.
-function trackedRules(root) {
-  if (!isGitRepo(root)) return new Set();
-  const res = gitRun(root, ['ls-files', '--', '.claude/rules']);
-  return res.ok ? new Set(res.out.split('\n').filter(Boolean).map((f) => path.posix.basename(f))) : null;
-}
-
 // legacies never writes into a file the project commits; such a part is left for the user.
 function guarded(part, tracked, names, runPart) {
   if (tracked === null) return { ...part, blocked: 'git durumu okunamadı' };
@@ -228,7 +220,7 @@ function packRulesCurrent(pluginRoot, dir, packs) {
 function rulesParts(pluginRoot, root) {
   const dir = projectRulesDir(root);
   const core = installedRules(dir);
-  const packs = readJson(path.join(dir, PACK_RULES_MANIFEST), null)?.packs || {};
+  const packs = packRules(root);
   const packIds = Object.keys(packs);
   if (!core.length && !packIds.length) return [];
   const tracked = trackedRules(root);
@@ -237,14 +229,22 @@ function rulesParts(pluginRoot, root) {
     const names = [...core, ...bundledRules(pluginRoot).map((r) => installedRuleName(r.rel)), RULES_MANIFEST];
     parts.push(guarded({ id: 'rules', label: 'kodlama kuralları', fix: 'legacies setup', current: coreRulesCurrent(pluginRoot, dir, core) }, tracked, names, () => `${installRules(pluginRoot, dir, { projectRoot: root }).count} kural`));
   }
-  if (packIds.length) {
-    const names = [...Object.values(packs).flat(), ...packIds.flatMap((id) => packRuleNames(pluginRoot, id)), PACK_RULES_MANIFEST];
+  // Pack by pack: the committed rules of a team pack must not keep those of a local pack from being refreshed.
+  const team = teamPacks(root);
+  const nameSets = packIds.map((id) => [id, [...packs[id], ...packRuleNames(pluginRoot, id), ...(team.has(id) ? [PACK_RULES_MANIFEST] : [])]]);
+  const label = (ids) => ({ id: 'pack-rules', label: `paket kuralları (${ids.join(', ')})`, fix: null });
+  const committed = nameSets.filter(([, names]) => !tracked || names.some((n) => tracked.has(n)));
+  if (committed.length) parts.push(guarded(label(committed.map(([id]) => id)), tracked, committed.flatMap(([, names]) => names)));
+  const untouched = committed.map(([id]) => id);
+  const own = packIds.filter((id) => !untouched.includes(id));
+  if (own.length) {
     // exclude: false adds no line that hides rules: a team that commits its pack rules keeps doing so.
     const refresh = () => {
-      const r = syncPackRules(pluginRoot, root, packIds, { exclude: false });
+      const r = syncPackRules(pluginRoot, root, own, { exclude: false, untouched });
       return `${r.count} kural${r.removed ? `, ${r.removed} kaldırıldı` : ''}`;
     };
-    parts.push(guarded({ id: 'pack-rules', label: `paket kuralları (${packIds.join(', ')})`, fix: null, current: packRulesCurrent(pluginRoot, dir, packs) && shownRulesCurrent(root) }, tracked, names, refresh));
+    const current = packRulesCurrent(pluginRoot, dir, Object.fromEntries(own.map((id) => [id, packs[id]]))) && shownRulesCurrent(root);
+    parts.push({ ...label(own), current, run: refresh });
   }
   return parts;
 }

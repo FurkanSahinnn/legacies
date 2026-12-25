@@ -23,7 +23,7 @@ import {
 import { effectiveSettings, PROFILE_LABEL, settingsFile, updateSettings } from './multiagent.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, PROJECT_OPENCODE_LOADER, uninstallProjectOpenCode } from './opencode.mjs';
 import { MEMORY_DIRNAME, removeExcludePattern } from './project.mjs';
-import { bundledRules, installedRules, installRules, packRuleFiles, projectRulesDir, syncPackRules, uninstallRules, unscopedBytes, userRulesDir } from './rules.mjs';
+import { bundledRules, installedRules, installRules, leftRules, packRuleFiles, projectRulesDir, syncPackRules, uninstallRules, unscopedBytes, userRulesDir } from './rules.mjs';
 import { pluginDataDir, registeredProjects } from './runtime.mjs';
 import { claudeConfigDir, exists, readJson, samePath, writeAtomic } from './util.mjs';
 
@@ -655,7 +655,14 @@ export function planUninstall({ pluginRoot, found, options }) {
   }
   // The rule files the packs copied.
   for (const p of found.projects.filter((x) => x.packRules)) {
-    steps.push({ title: `Paket kuralları: ${p.root}`, run: async () => `${syncPackRules(pluginRoot, p.root, [], { exclude: false }).removed} dosya` });
+    const teamWide = found.plugins.filter((x) => x.scope === 'project' && samePath(x.projectPath, p.root)).map((x) => x.id);
+    steps.push({
+      title: `Paket kuralları: ${p.root}`,
+      run: async () => {
+        const r = syncPackRules(pluginRoot, p.root, [], { exclude: false, teamWide });
+        return [`${r.removed} dosya`, leftRules(r.left)].filter(Boolean).join(', ');
+      },
+    });
   }
   for (const p of found.projects.filter((x) => x.codex)) {
     steps.push({ title: `Codex hook'ları: ${p.root}`, run: async () => (uninstallProjectCodex(p.root), 'diğer hook\'lar korundu') });

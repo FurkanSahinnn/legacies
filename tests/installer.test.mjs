@@ -935,6 +935,8 @@ const visibleRules = (project) => run(project, 'git', ['status', '--porcelain', 
 const ruleLines = (project) => fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8').split('\n').filter((l) => l.includes('.claude/rules'));
 const REACT_RULES = ['legacies-react-react.md', 'legacies-react-testing.md'];
 const PACK_MANIFEST = '.legacies-pack-rules.json';
+const teamManifest = (project) => Object.keys(JSON.parse(fs.readFileSync(path.join(project, '.claude', 'rules', PACK_MANIFEST), 'utf8')).packs);
+const rulesDirty = (project) => run(project, 'git', ['status', '--porcelain', '-uall', '--', '.claude/rules']);
 
 function packProject() {
   const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
@@ -942,8 +944,9 @@ function packProject() {
   const packs = (...args) => {
     const r = s.cli(['packs', ...args, '--no-anim'], project);
     assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout;
   };
-  return { s, project, packs };
+  return { s, project, packs, has: (name) => fs.existsSync(path.join(project, '.claude', 'rules', name)) };
 }
 
 test('setup --scope project keeps the core rules out of git and shows git the rules of the team packs', () => {
@@ -973,8 +976,9 @@ test('a team pack is visible to git next to a local pack, whichever came first',
   for (const order of [['go', 'react'], ['react', 'go']]) {
     const { project, packs } = packProject();
     for (const id of order) packs('on', id, ...(id === 'react' ? ['--scope', 'project'] : []));
-    // The manifest also names a pack that only this computer has, so it stays here.
-    assert.deepEqual(visibleRules(project), REACT_RULES, order.join());
+    // The local pack has a manifest of its own, so the team's names only what the team has.
+    assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES], order.join());
+    assert.deepEqual(teamManifest(project), ['react']);
     packs('off', 'go');
     assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES], order.join());
     packs('remove', 'react', '--scope', 'project', '--yes');
@@ -991,9 +995,9 @@ test('the rules of a pack follow the scopes it is installed at', () => {
   // Local, then for the team too; the next pack command brings the rules in line.
   install('project');
   packs('on', 'vue');
-  assert.deepEqual(visibleRules(project), REACT_RULES);
+  assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES]);
   packs('remove', 'react', '--yes');
-  assert.deepEqual(visibleRules(project), REACT_RULES, 'still on for the team');
+  assert.deepEqual(visibleRules(project), [PACK_MANIFEST, ...REACT_RULES], 'still on for the team');
   install('local');
   packs('remove', 'react', '--scope', 'project', '--yes');
   assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', REACT_RULES[0])));
@@ -1031,6 +1035,7 @@ test('a pack rules manifest that came with a clone writes only plain file names 
   const project = gitRepo();
   write(project, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'legacies-x@legacies': true } }));
   write(project, '.claude/rules/.legacies-pack-rules.json', JSON.stringify({ packs: { x: ['legacies-a.md\n*', 'legacies-*', 'legacies-ok.md'] } }));
+  write(project, '.claude/rules/legacies-ok.md', '# ok\n');
   installRules(ROOT, projectRulesDir(project), { projectRoot: project });
   assert.deepEqual(ruleLines(project), ['/.claude/rules/*legacies*', '!/.claude/rules/*legacies-ok.md', '!/.claude/rules/*legacies-pack-rules.json']);
   assert.doesNotMatch(fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8'), /^\*$/m);
@@ -1048,4 +1053,89 @@ test('a teammate who clones the project can take the rules of a team pack away',
   const r = mate.cli(['packs', 'remove', 'react', '--scope', 'project', '--yes', '--no-anim'], clone);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(fs.readdirSync(path.join(clone, '.claude', 'rules')), []);
+});
+
+// A project whose team committed the rules of its react pack, by a user who also has the core rules.
+function committedPack() {
+  const p = packProject();
+  p.s.cli(['rules', 'install'], p.project);
+  p.packs('on', 'react', '--scope', 'project');
+  commit(p.project, 'react pack for the team');
+  return p;
+}
+
+test('turning a team pack off only for yourself leaves the committed rules in place and says so', () => {
+  const { project, packs, has } = committedPack();
+  assert.match(packs('off', 'react'), /git'te takip edilen 2 kural dosyası yerinde bırakıldı \(react\)/);
+  assert.equal(rulesDirty(project), '');
+  // Nor does a later command of this user, which has nothing to say about react.
+  assert.doesNotMatch(packs('on', 'go'), /yerinde bırakıldı/);
+  packs('off', 'go');
+  packs('on', 'react');
+  assert.equal(rulesDirty(project), '');
+  packs('off', 'react');
+  packs('remove', 'react', '--scope', 'project', '--yes');
+  assert.ok(REACT_RULES.every((name) => !has(name)), 'taking it from the team takes the files');
+  assert.equal(has(PACK_MANIFEST), false);
+});
+
+test('a team pack turned off at project scope takes its committed rules along', () => {
+  const { packs, has } = committedPack();
+  assert.doesNotMatch(packs('off', 'react', '--scope', 'project'), /yerinde bırakıldı/);
+  assert.ok([...REACT_RULES, PACK_MANIFEST].every((name) => !has(name)));
+});
+
+test('a local pack changes nothing the team committed, not even a rule the team edited', () => {
+  const { project, packs, has } = committedPack();
+  fs.appendFileSync(path.join(project, '.claude', 'rules', REACT_RULES[0]), 'our own line\n');
+  commit(project, 'our react rule');
+  packs('on', 'go');
+  assert.ok(has('legacies-golang-testing.md'));
+  assert.equal(rulesDirty(project), '');
+  packs('remove', 'go', '--yes');
+  assert.equal(has('legacies-golang-testing.md'), false);
+  assert.equal(rulesDirty(project), '');
+  assert.deepEqual(fs.readdirSync(path.join(project, '.claude', 'rules')).filter((f) => f.includes('pack-rules')), [PACK_MANIFEST]);
+});
+
+test('removing a local pack leaves its rules when the project commits them', () => {
+  const { project, packs, has } = packProject();
+  packs('on', 'react');
+  run(project, 'git', ['add', '-f', '.claude/rules']);
+  commit(project, 'rules');
+  assert.match(packs('remove', 'react', '--yes'), /yerinde bırakıldı \(react\)/);
+  assert.ok(has(REACT_RULES[0]));
+  assert.equal(rulesDirty(project), '');
+});
+
+test('the one manifest of an earlier version is split, and committed it stays as it is', () => {
+  for (const committed of [false, true]) {
+    const { s, project, packs, has } = packProject();
+    packs('on', 'react', '--scope', 'project');
+    packs('on', 'go');
+    const dir = path.join(project, '.claude', 'rules');
+    const go = fs.readdirSync(dir).filter((f) => f.startsWith('legacies-golang-'));
+    fs.rmSync(path.join(dir, '.legacies-pack-rules.local.json'));
+    fs.writeFileSync(path.join(dir, PACK_MANIFEST), JSON.stringify({ packs: { react: REACT_RULES, go } }));
+    if (committed) commit(project, 'with the manifest that names both');
+    packs('on', 'vue');
+    assert.deepEqual(teamManifest(project), committed ? ['react', 'go'] : ['react']);
+    if (committed) assert.equal(rulesDirty(project), '');
+    packs('off', 'go');
+    assert.equal(has(go[0]), false);
+    if (committed) assert.equal(rulesDirty(project), '');
+    const u = s.setup(['uninstall', '--yes']);
+    assert.equal(u.status, 0, u.stdout + u.stderr);
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.endsWith('.md')), []);
+    assert.deepEqual(ruleLines(project), []);
+  }
+});
+
+test('uninstall finds a project that has only the rules of a local pack', () => {
+  const { s, project, packs, has } = packProject();
+  packs('on', 'go');
+  assert.equal(has(PACK_MANIFEST), false);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.match(u.stdout, /Paket kuralları/);
+  assert.deepEqual(fs.readdirSync(path.join(project, '.claude', 'rules')), []);
 });
