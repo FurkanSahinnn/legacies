@@ -98,3 +98,8 @@ test('an option cut to the terminal width fills the row and leaves no style open
   // Bold (1) and dim (2) both end with 22.
   assert.equal(row.match(/\x1b\[[12]m/g).length, row.match(/\x1b\[22m/g).length, JSON.stringify(row));
 });
+
+test('a step whose title is wider than the terminal spins on one row', () => {
+  const rows = screenOf(onTerminal("await tui.task('/home/user/' + 'p'.repeat(100), () => new Promise((r) => setTimeout(r, 400)));"));
+  assert.equal(rows.filter((row) => row.includes('/home/user/')).length, 1, rows.join('\n'));
+});

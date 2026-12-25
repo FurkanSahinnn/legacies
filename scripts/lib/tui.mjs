@@ -160,7 +160,8 @@ export async function task(name, fn, { minMs = 320, progress = null } = {}) {
     hideCursor();
     timer = setInterval(() => {
       frame = (frame + 1) % FRAMES.length;
-      write(`\r   ${gradient(FRAMES[frame], frame / FRAMES.length)} ${title}\x1b[K`);
+      // One row at most: \r cannot go back over a title that wrapped.
+      write(`\r   ${gradient(FRAMES[frame], frame / FRAMES.length)} ${fit(title, (out.columns || 80) - 6)}\x1b[K`);
     }, 80);
   }
   let result;
