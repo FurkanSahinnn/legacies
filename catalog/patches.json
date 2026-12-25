@@ -111,6 +111,10 @@
     {
       "find": "- ECC skills: `security-review`, `nuxt4-patterns`.",
       "replace": "- Related skills: `security-review`, `nuxt4-patterns`."
+    },
+    {
+      "find": "  - `readValidatedBody(event, schema)` validates the body.\n  - `getValidatedQuery(event, schema)` validates the query.\n  - `getValidatedRouterParams(event, schema)` validates route params.\n- All accept a validation function or a Zod schema and throw on failure.",
+      "replace": "  - `readValidatedBody(event, schema.parse)` validates the body.\n  - `getValidatedQuery(event, schema.parse)` validates the query.\n  - `getValidatedRouterParams(event, schema.parse)` validates route params.\n- Pass a validation function, not the Zod schema itself: Nuxt 4 ships h3 v1, which calls the argument, so a bare schema answers every request with 400."
     }
   ],
   "ecc/rules/nuxt/testing.md": [

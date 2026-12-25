@@ -19,10 +19,10 @@ paths:
 ## Server-route input validation
 
 - Use h3 validating readers. Do NOT trust raw `readBody` / `getQuery` / `getRouterParam`.
-  - `readValidatedBody(event, schema)` validates the body.
-  - `getValidatedQuery(event, schema)` validates the query.
-  - `getValidatedRouterParams(event, schema)` validates route params.
-- All accept a validation function or a Zod schema and throw on failure.
+  - `readValidatedBody(event, schema.parse)` validates the body.
+  - `getValidatedQuery(event, schema.parse)` validates the query.
+  - `getValidatedRouterParams(event, schema.parse)` validates route params.
+- Pass a validation function, not the Zod schema itself: Nuxt 4 ships h3 v1, which calls the argument, so a bare schema answers every request with 400.
 
 ## SSR payload leakage
 
