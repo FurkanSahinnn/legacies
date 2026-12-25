@@ -284,7 +284,7 @@ test('update refreshes only what each project has, and leaves committed rules an
   assert.match(read(rulesOnly, CORE_RULE), /NEW RULE FROM UPSTREAM/);
   assert.ok(JSON.parse(fs.readFileSync(hooksFile, 'utf8')).hooks.SessionEnd, 'the stale Codex hooks are refreshed');
   // The OpenCode loader already matches what the pulled copy would write, so it is not a step.
-  assert.match(r.stdout, /✔ 2\/2 /);
+  assert.match(r.stdout, /[✔+] 2\/2 /); // "+" is the sign in a plain Windows console
   assert.doesNotMatch(r.stdout, /OpenCode adaptörü · tazelendi/);
   assert.ok(!fs.existsSync(path.join(withOpenCode, '.codex')) && !fs.existsSync(path.join(withOpenCode, '.claude')), 'only its adapter');
   assert.ok(!fs.existsSync(path.join(rulesOnly, '.codex')), 'no Codex hooks where there were none');
