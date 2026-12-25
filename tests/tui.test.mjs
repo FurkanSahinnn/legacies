@@ -90,3 +90,11 @@ test('a list whose question wraps is redrawn in place, not once more for every k
   const rows = screenOf(onTerminal(`${LONG_LIST} await keys(['down', 'down', 'up', 'down', 'return']); await done;`));
   assert.equal(rows.filter((row) => row.includes('Silinecek')).length, 1, rows.join('\n'));
 });
+
+test('an option cut to the terminal width fills the row and leaves no style open', () => {
+  const out = onTerminal(`${LONG_LIST} await keys(['up', 'return']); await done;`);
+  const row = out.split('\n').find((line) => line.includes('…'));
+  assert.equal([...row.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')].length, 78, JSON.stringify(row));
+  // Bold (1) and dim (2) both end with 22.
+  assert.equal(row.match(/\x1b\[[12]m/g).length, row.match(/\x1b\[22m/g).length, JSON.stringify(row));
+});

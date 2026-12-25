@@ -268,7 +268,18 @@ function onKeys(handler) {
   });
 }
 
-const fit = (text, room) => (visibleLength(text) <= room ? text : `${[...text].slice(0, Math.max(room - 1, 1)).join('')}…`);
+// Only visible characters are cut; the colour codes stay, so what a cut hint opened is closed again.
+function fit(text, room) {
+  if (visibleLength(text) <= room) return text;
+  let left = Math.max(room - 1, 1);
+  const parts = text.split(/(\x1b\[[0-9;?]*[A-Za-z])/).map((part, i) => {
+    if (i % 2) return part;
+    const kept = [...part].slice(0, left);
+    left -= kept.length;
+    return kept.join('');
+  });
+  return `${parts.join('')}…`;
+}
 
 // Terminal rows the menu takes: the options are cut to one row each, a long question wraps.
 const heightOf = (rows) => rows.reduce((n, r) => n + Math.max(1, Math.ceil(visibleLength(r) / (out.columns || 80))), 0);
