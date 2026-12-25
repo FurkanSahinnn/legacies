@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, gitDir } from './project.mjs';
+import { git, gitDir, gitTop } from './project.mjs';
 import { tokenize } from './search.mjs';
 import { exists, foldTurkish, mtimeMs, readJson, readText, writeAtomic } from './util.mjs';
 
@@ -26,7 +26,8 @@ const SKIP_FILES = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lo
 // Changes whenever the tracked files may have: caches built from them use it as their key. The index file
 // changes on every add, commit and checkout, so its mtime says that without running git.
 export function gitIndexStamp(paths) {
-  const dir = gitDir(paths.root);
+  const top = gitTop(paths.root);
+  const dir = top && gitDir(top);
   const indexFile = dir && path.join(dir, 'index');
   return indexFile && exists(indexFile) ? String(mtimeMs(indexFile)) : null;
 }

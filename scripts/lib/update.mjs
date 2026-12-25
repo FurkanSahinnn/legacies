@@ -29,6 +29,10 @@ function gitRun(root, args, timeout = 15000) {
   return { ok, out: String(res.stdout || '').trim(), err: String(res.stderr || res.error?.message || '').trim() };
 }
 
+// A copy without a .git of its own may lie inside another repository, whose commits are not legacies' and
+// which must never be pulled.
+const isCheckout = (root) => exists(path.join(root, '.git'));
+
 const short = (sha) => (sha ? sha.slice(0, 8) : '?');
 const lastLine = (text) => String(text || '').split('\n').filter(Boolean).slice(-1)[0] || '';
 
@@ -42,7 +46,7 @@ export function compareVersions(a, b) {
 export const versionOf = (root) => (readJson(path.join(root, '.claude-plugin', 'plugin.json'), {}) || {}).version || null;
 
 export function copyInfo(root) {
-  const head = isGitRepo(root) ? gitRun(root, ['rev-parse', 'HEAD']) : null;
+  const head = isCheckout(root) ? gitRun(root, ['rev-parse', 'HEAD']) : null;
   return { root, version: versionOf(root), head: head?.ok ? head.out : null };
 }
 
@@ -137,7 +141,7 @@ export function updateTarget(pluginRoot) {
 // Every reason to refuse is checked before anything changes. The fetch only updates the remote-tracking
 // refs; the working tree and the branch move later, and only by a fast-forward to the commit shown.
 export function pullPlan(root) {
-  if (!isGitRepo(root)) return { refuse: [`Bu klasör bir git deposu değil: ${root}`, 'git pull yapılamaz. Yalnız projeleri tazelemek için: legacies update --no-pull'] };
+  if (!isCheckout(root)) return { refuse: [`Bu klasör bir git deposu değil: ${root}`, 'git pull yapılamaz. Yalnız projeleri tazelemek için: legacies update --no-pull'] };
   const branch = gitRun(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
   if (!branch.ok) return { refuse: ['HEAD bir dala bağlı değil (detached HEAD); hangi dalın güncelleneceği belli değil.', 'Bir dala geç (ör. git switch main), sonra tekrar dene.'] };
   const upstream = gitRun(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
