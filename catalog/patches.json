@@ -719,6 +719,42 @@
     {
       "find": "- **Future changes**: `plan` will add `## ADDED Requirements` blocks; `tdd-workflow` will read `#### Scenario:` blocks to generate test skeletons; `code-reviewer` will grep `<!-- enforced: -->` to verify implementation still matches spec; MODIFIED Requirements will match by `<!-- id: -->`, not by name",
       "replace": "- **Future changes**: later deltas add `## ADDED Requirements` blocks; test skeletons can be generated from `#### Scenario:` blocks; a reviewer can grep `<!-- enforced: -->` to check that the implementation still matches the spec; MODIFIED Requirements match by `<!-- id: -->`, not by name"
+    },
+    {
+      "find": "This field MUST NOT change when the human-readable Requirement name changes — it anchors",
+      "replace": "This field stays the same when the human-readable Requirement name changes, because it anchors"
+    },
+    {
+      "find": "**The file contains only `### Requirement:` and `### Invariant:` blocks. No type chapters. No \"API Contracts\" section. No \"Business Rules\" section.**",
+      "replace": "**The file has three `##` sections: `## Purpose`, `## Requirements` with only `### Requirement:` blocks, and `## Invariants` with only `### Invariant:` blocks.** `openspec validate` fails without the first two, and it reads every `###` block under `## Requirements` as a requirement that needs a scenario, so invariants go in their own section. No type chapters: no \"API Contracts\" section, no \"Business Rules\" section."
+    },
+    {
+      "find": "> Last verified: YYYY-MM-DD (commit abc1234)\n\n---\n\n### Requirement: [behavior name]",
+      "replace": "> Last verified: YYYY-MM-DD (commit abc1234)\n\n## Purpose\n\n[What this capability is for, in one or two sentences.]\n\n## Requirements\n\n### Requirement: [behavior name]"
+    },
+    {
+      "find": "- **WHEN** [...]\n- **THEN** [...]\n\n---\n\n### Invariant: [invariant name]",
+      "replace": "- **WHEN** [...]\n- **THEN** [...]\n\n## Invariants\n\n### Invariant: [invariant name]"
+    },
+    {
+      "find": "[What must ALWAYS be true, regardless of triggers. Use SHALL.]",
+      "replace": "[What is true at all times, regardless of triggers. Use SHALL.]"
+    },
+    {
+      "find": "They MUST be machine-parseable:",
+      "replace": "Tools parse them, so keep the exact form"
+    },
+    {
+      "find": "When `enforced` is available, `id` MUST be set. It does NOT change when",
+      "replace": "Set `id` whenever `enforced` is available. It does not change when"
+    },
+    {
+      "find": "9. **Every Requirement MUST have at least one Scenario.**",
+      "replace": "9. **Every Requirement has at least one Scenario.** `openspec validate` rejects a Requirement without one."
+    },
+    {
+      "find": "Every `Last verified` line MUST include the current git commit hash.",
+      "replace": "Every `Last verified` line includes the current git commit hash."
     }
   ],
   "ecc/skills/x-api/SKILL.md": [
@@ -799,6 +835,14 @@
     {
       "find": "Use PROACTIVELY when planning new features, refactoring large systems, or making architectural decisions.",
       "replace": "Use when planning a feature that spans several modules, refactoring a large system, or making an architectural decision."
+    },
+    {
+      "find": "Use Redis Stack with vector search capability.",
+      "replace": "Use Redis with its vector search (part of Redis Open Source since Redis 8)."
+    },
+    {
+      "find": "- Limited to cosine similarity\n",
+      "replace": "- Vector index competes with the cache for memory\n"
     }
   ],
   "ecc/agents/refactor-cleaner.md": [
@@ -1383,6 +1427,12 @@
     {
       "find": "# BAD: restartPolicy: Always in a Job (causes infinite restart loop)",
       "replace": "# BAD: restartPolicy: Always in a Job (the API server rejects it)"
+    }
+  ],
+  "ecc/commands/plan-prd.md": [
+    {
+      "find": "\nBackground on the staged markdown flow: [docs/PLAN-PRD-PATTERN.md](../docs/PLAN-PRD-PATTERN.md).\n",
+      "replace": ""
     }
   ]
 }
