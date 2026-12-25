@@ -33,7 +33,7 @@ check the last 20-30 subject lines with `git log --no-merges --format=%s -30` an
 
 - Do they use conventional prefixes at all, or a different convention?
 - What's the typical subject length? (Many repos cluster around 50
-  characters; some, like this repository's own history, cluster closer to
+  characters; others cluster closer to
   70.) Do not hardcode a number — read it from `git log` each time.
 - Is the scope used consistently, or omitted?
 

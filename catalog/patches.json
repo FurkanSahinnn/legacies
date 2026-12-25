@@ -581,6 +581,14 @@
     {
       "find": "**OPTIONAL:** Minor bug fixes,",
       "replace": "**Optional:** Minor bug fixes,"
+    },
+    {
+      "find": "npx tsx scripts/codemaps/generate.ts    # Generate codemaps\n",
+      "replace": ""
+    },
+    {
+      "find": "npx jsdoc2md src/**/*.ts                # Extract JSDoc",
+      "replace": "npx typedoc src/index.ts                # API docs from TSDoc comments"
     }
   ],
   "ecc/skills/code-tour/SKILL.md": [
@@ -1273,6 +1281,32 @@
     {
       "find": "          admin $2a$14$...\n",
       "replace": "          admin $$2a$$14$$...   # double every $ of the hash, or Compose interpolates it\n"
+    }
+  ],
+  "ecc/commands/pr.md": [
+    {
+      "find": "gh pr checks --json name,status,conclusion",
+      "replace": "gh pr checks --json name,state,bucket"
+    }
+  ],
+  "ecc/skills/git-workflow/SKILL.md": [
+    {
+      "find": "# NEVER rebase branches that:\n- Have been pushed to a shared repository\n- Other people have based work on",
+      "replace": "# Do not rebase branches that:\n- Other people have pulled or based work on"
+    },
+    {
+      "find": "# Automatic merge failed; fix conflicts and then commit the result.\n```\n",
+      "replace": "# Automatic merge failed; fix conflicts and then commit the result.\n\n# This was only a check: leave the merge again\ngit merge --abort\n```\n"
+    },
+    {
+      "find": "npx conventional-changelog -i CHANGELOG.md -s",
+      "replace": "npm install --save-dev conventional-changelog conventional-changelog-angular\nnpx conventional-changelog -p angular   # updates CHANGELOG.md in place"
+    }
+  ],
+  "ecc/skills/conventional-commit-review/SKILL.md": [
+    {
+      "find": "some, like this repository's own history, cluster closer to",
+      "replace": "others cluster closer to"
     }
   ]
 }
