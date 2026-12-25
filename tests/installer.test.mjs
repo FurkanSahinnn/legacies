@@ -568,3 +568,15 @@ test('uninstall goes through when the folder of an installed project was deleted
   assert.match(u.stdout, /proje klasörü artık yok/);
   assert.deepEqual(s.state().plugins, [], 'removing the marketplace drops its entry');
 });
+
+test("uninstall uninstalls the packs in their projects, so no pack stays in a project's settings", () => {
+  const s = sandbox();
+  const project = reactProject();
+  installLocal(s, project);
+  assert.equal(s.cli(['packs', 'add', 'react', '--no-anim'], project).status, 0);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  const { calls } = s.state();
+  const pack = calls.indexOf('plugin uninstall legacies-react@legacies --scope local -y');
+  assert.ok(pack !== -1 && pack < calls.indexOf('plugin marketplace remove legacies'), calls.join('\n'));
+});

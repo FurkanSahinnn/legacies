@@ -570,7 +570,9 @@ export async function detectInstalled({ pluginRoot }) {
     markets = parseJsonOutput((await claude(['plugin', 'marketplace', 'list', '--json'], { cwd: os.homedir() })).stdout, []);
   }
   const roots = new Set([...registeredProjects(), ...((manifest.scopes || []).map((s) => s.projectRoot).filter(Boolean))]);
-  for (const p of listed) if (p.id === PLUGIN_ID && p.projectPath) roots.add(p.projectPath);
+  // The core and the packs: every plugin of this marketplace.
+  const plugins = listed.filter((p) => p.id.endsWith(`@${MARKETPLACE}`));
+  for (const p of plugins) if (p.projectPath) roots.add(p.projectPath);
   const projects = [...roots]
     .map((root) => ({
       root,
@@ -584,7 +586,7 @@ export async function detectInstalled({ pluginRoot }) {
   const codex = codexStatus();
   return {
     manifest,
-    plugins: listed.filter((p) => p.id === PLUGIN_ID),
+    plugins,
     marketplace: markets.find((m) => m.name === MARKETPLACE) || null,
     userRules: installedRules(userRulesDir()),
     projects,
@@ -600,16 +602,20 @@ export function nothingInstalled(found) {
   return !found.plugins.length && !found.marketplace && !found.userRules.length && !found.projects.length && !found.launchers.length && !found.codex && !found.dataDir;
 }
 
+export const pluginLabel = (p) => (p.id === PLUGIN_ID ? "legacies plugin'i" : `${p.id.split('@')[0]} paketi`);
+
 export function planUninstall({ pluginRoot, found, options }) {
   const scriptPath = path.join(pluginRoot, 'scripts', 'legacies.mjs');
   const steps = [];
+  // Removing the marketplace would drop the packs too, but leave them switched on in the projects' settings,
+  // where no claude command reaches them any more.
   for (const p of found.plugins) {
     steps.push({
-      title: `legacies plugin'i (${SCOPE_LABEL[p.scope] || p.scope}${p.projectPath ? `: ${p.projectPath}` : ''})`,
+      title: `${pluginLabel(p)} (${SCOPE_LABEL[p.scope] || p.scope}${p.projectPath ? `: ${p.projectPath}` : ''})`,
       run: async () => {
         // The CLI uninstalls a project's plugin only from that folder; removing the marketplace drops the entry.
         if (p.projectPath && !exists(p.projectPath)) return { skipped: 'proje klasörü artık yok' };
-        await claude(['plugin', 'uninstall', PLUGIN_ID, '--scope', p.scope, '-y'], { cwd: p.projectPath || os.homedir() });
+        await claude(['plugin', 'uninstall', p.id, '--scope', p.scope, '-y'], { cwd: p.projectPath || os.homedir() });
         return 'kaldırıldı';
       },
     });
@@ -627,7 +633,7 @@ export function planUninstall({ pluginRoot, found, options }) {
   for (const p of found.projects.filter((x) => x.rules)) {
     steps.push({ title: `Proje kuralları: ${p.root}`, run: async () => `${uninstallRules(projectRulesDir(p.root), { projectRoot: p.root })} dosya` });
   }
-  // Removing the marketplace uninstalls the pack plugins; the rule files they copied go here.
+  // The rule files the packs copied.
   for (const p of found.projects.filter((x) => x.packRules)) {
     steps.push({ title: `Paket kuralları: ${p.root}`, run: async () => `${syncPackRules(pluginRoot, p.root, [], { exclude: false }).removed} dosya` });
   }

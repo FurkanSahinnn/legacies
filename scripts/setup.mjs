@@ -17,6 +17,7 @@ import {
   nothingInstalled,
   planInstall,
   planUninstall,
+  pluginLabel,
   readManifest,
   SCOPE_LABEL,
   TESTED_CLAUDE,
@@ -358,12 +359,12 @@ async function uninstall(flags) {
     ui.box('Kaldırılacak bir şey yok', ['legacies bu bilgisayarda kurulu görünmüyor.']);
     return;
   }
-  for (const p of found.plugins) ui.item('info', `Plugin: ${SCOPE_LABEL[p.scope] || p.scope}`, p.projectPath || '');
+  for (const p of found.plugins) ui.item('info', `${pluginLabel(p)}: ${SCOPE_LABEL[p.scope] || p.scope}`, p.projectPath || '');
   if (found.marketplace) ui.item('info', 'Marketplace kaydı', found.marketplace.path || found.marketplace.repo || '');
   if (found.userRules.length) ui.item('info', `Global kurallar: ${found.userRules.length} dosya`);
   if (found.launchers.length) ui.item('info', "'legacies' komutu", found.launchers.join(', '));
   if (found.codex) ui.item('info', "Codex'in eski global adaptörü", found.codex.home);
-  for (const p of found.projects) ui.item('info', `Proje: ${p.root}`, [p.memory && 'hafıza', p.rules && 'kurallar', p.codex && "Codex hook'ları", p.opencode && 'OpenCode adaptörü'].filter(Boolean).join(' + '));
+  for (const p of found.projects) ui.item('info', `Proje: ${p.root}`, [p.memory && 'hafıza', p.rules && 'kurallar', p.packRules && 'paket kuralları', p.codex && "Codex hook'ları", p.opencode && 'OpenCode adaptörü'].filter(Boolean).join(' + '));
   if (found.graphify) ui.item('info', "legacies'in graphify kopyası", found.graphify);
 
   ui.section('Seçenekler', [2, 4]);
