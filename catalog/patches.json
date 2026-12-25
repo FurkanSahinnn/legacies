@@ -2290,5 +2290,39 @@
       "find": "orders.MapPost(\"/\", async (\n",
       "replace": "orders.MapPost(\"/\", async Task<Results<Created<Order>, BadRequest<string>>> (\n"
     }
+  ],
+  "ecc/skills/clickhouse-io/SKILL.md": [
+    {
+      "find": "-- PASS: GOOD: Use indexed columns first\n",
+      "replace": "-- PASS: GOOD: Filter on the leading ORDER BY columns (the order of the AND conditions does not matter)\n"
+    },
+    {
+      "find": "-- FAIL: BAD: Filter on non-indexed columns first\n",
+      "replace": "-- FAIL: BAD: No filter on the sorting key, so every granule is read\n"
+    },
+    {
+      "find": "WHERE volume > 1000\n  AND market_name LIKE '%election%'\n  AND date >= '2025-01-01';",
+      "replace": "WHERE volume > 1000\n  AND market_name LIKE '%election%';"
+    },
+    {
+      "find": "    SELECT\n        user_id,\n        min(toDate(timestamp)) AS signup_date,\n        toDate(timestamp) AS activity_date,\n        dateDiff('day', signup_date, activity_date) AS days_since_signup\n    FROM events\n    GROUP BY user_id, activity_date\n",
+      "replace": "    SELECT DISTINCT\n        user_id,\n        min(toDate(timestamp)) OVER (PARTITION BY user_id) AS signup_date,\n        toDate(timestamp) AS activity_date,\n        dateDiff('day', signup_date, activity_date) AS days_since_signup\n    FROM events\n"
+    },
+    {
+      "find": "    countIf(step = 'viewed_market') AS viewed,\n    countIf(step = 'clicked_trade') AS clicked,\n    countIf(step = 'completed_trade') AS completed,\n",
+      "replace": "    uniqIf(user_id, step = 'viewed_market') AS viewed,\n    uniqIf(user_id, step = 'clicked_trade') AS clicked,\n    uniqIf(user_id, step = 'completed_trade') AS completed,\n"
+    },
+    {
+      "find": "    WHERE event_date = today()\n)\nGROUP BY session_id;",
+      "replace": "    WHERE event_date = today()\n);"
+    },
+    {
+      "find": "\npgClient.query('LISTEN market_updates')\n",
+      "replace": "\nawait pgClient.connect()\nawait pgClient.query('LISTEN market_updates')\n"
+    },
+    {
+      "find": "- Consider cardinality (high cardinality first)",
+      "replace": "- Consider cardinality (low cardinality first)"
+    }
   ]
 }
