@@ -1681,6 +1681,30 @@
     {
       "find": "Critical alerts must NEVER be",
       "replace": "Critical alerts must never be"
+    },
+    {
+      "find": "  if (!newDrug) return [];\n",
+      "replace": "  if (!newDrug) throw new Error('Drug name is required'); // [] would read as \"no interactions\"\n"
+    },
+    {
+      "find": "  it('handles malformed drug data gracefully', () => {\n    expect(() => checkInteractions('', [], [])).not.toThrow();\n",
+      "replace": "  it('rejects malformed input instead of passing it', () => {\n    expect(() => checkInteractions('', [], [])).toThrow();\n    expect(validateDose('paracetamol', NaN, 'oral').valid).toBe(false);\n"
+    },
+    {
+      "find": "): DoseValidationResult {\n  const rules",
+      "replace": "): DoseValidationResult {\n  // NaN > max is false, so without this check a malformed dose would pass every limit below\n  if (!Number.isFinite(dose) || dose <= 0) {\n    return { valid: false, message: `Invalid dose: ${dose}`, suggestedRange: null, factors: ['dose_invalid'] };\n  }\n  const rules"
+    },
+    {
+      "find": "  consciousness: 'alert' | 'voice' | 'pain' | 'unresponsive';\n",
+      "replace": "  consciousness: 'alert' | 'new-confusion' | 'voice' | 'pain' | 'unresponsive'; // ACVPU\n"
+    },
+    {
+      "find": "// { valid: true, suggestedRange: { min: 500, max: 4000, unit: 'mg' } }",
+      "replace": "// { valid: true, suggestedRange: { min: 500, max: 1000, unit: 'mg' } }  (single dose; 4 g is the daily maximum)"
+    },
+    {
+      "find": "message: 'Exceeds absolute max 4000mg'",
+      "replace": "message: 'Exceeds absolute max 1000mg'"
     }
   ],
   "ecc/skills/healthcare-emr-patterns/SKILL.md": [
@@ -1695,6 +1719,10 @@
     {
       "find": "- Critical vitals MUST trigger",
       "replace": "- Critical vitals must trigger"
+    },
+    {
+      "find": "  → Vitals: HR 110, BP 90/60, SpO2 94%\n",
+      "replace": "  → Vitals: HR 110, BP 90/60, SpO2 94%, RR 26\n"
     }
   ],
   "ecc/skills/python-patterns/SKILL.md": [
@@ -2495,6 +2523,66 @@
     {
       "find": "Use computation expressions to simplify sequential operations that may fail.",
       "replace": "Use computation expressions to simplify sequential operations that may fail. FSharp.Core has no `result` builder; it comes from FsToolkit.ErrorHandling."
+    }
+  ],
+  "ecc/skills/healthcare-phi-compliance/SKILL.md": [
+    {
+      "find": "-- Audit log: insert-only (tamper-proof)\n",
+      "replace": "-- Audit log: insert-only. Without ENABLE the policies below have no effect.\nALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;\n"
+    }
+  ],
+  "ecc/skills/healthcare-eval-harness/SKILL.md": [
+    {
+      "find": "Tests all clinical decision support logic: drug interaction pairs (both directions), dose validation rules, clinical scoring vs published specs, no false negatives, no silent failures.\n\n```bash\nnpx jest --testPathPattern='tests/cdss' --bail --ci --coverage",
+      "replace": "Tests all clinical decision support logic: drug interaction pairs (both directions), dose validation rules, clinical scoring vs published specs, no false negatives, no silent failures.\n\n```bash\nnpx jest tests/cdss --bail --ci --coverage"
+    },
+    {
+      "find": "```bash\nnpx jest --testPathPattern='tests/security/phi' --bail --ci",
+      "replace": "```bash\nnpx jest tests/security/phi --bail --ci"
+    },
+    {
+      "find": "```bash\nnpx jest --testPathPattern='tests/data-integrity' --bail --ci",
+      "replace": "```bash\nnpx jest tests/data-integrity --bail --ci"
+    },
+    {
+      "find": "Tests end-to-end flows: encounter lifecycle, template rendering, medication sets, drug/diagnosis search, prescription PDF, red flag alerts.\n\n```bash\ntmp_json=$(mktemp)\nnpx jest --testPathPattern='tests/clinical' --ci --json --outputFile=\"$tmp_json\" || true",
+      "replace": "Tests end-to-end flows: encounter lifecycle, template rendering, medication sets, drug/diagnosis search, prescription PDF, red flag alerts.\n\n```bash\ntmp_json=$(mktemp)\nnpx jest tests/clinical --ci --json --outputFile=\"$tmp_json\" || true"
+    },
+    {
+      "find": "npx jest --testPathPattern='tests/integration' --ci --json --outputFile=\"$tmp_json\" || true",
+      "replace": "npx jest tests/integration --ci --json --outputFile=\"$tmp_json\" || true"
+    },
+    {
+      "find": "        run: npx jest --testPathPattern='tests/cdss' --bail --ci --coverage --coverageThreshold='{\"global\":{\"branches\":80,\"functions\":80,\"lines\":80}}'",
+      "replace": "        run: npx jest tests/cdss --bail --ci --coverage --coverageThreshold='{\"global\":{\"branches\":80,\"functions\":80,\"lines\":80}}'"
+    },
+    {
+      "find": "        run: npx jest --testPathPattern='tests/security/phi' --bail --ci",
+      "replace": "        run: npx jest tests/security/phi --bail --ci"
+    },
+    {
+      "find": "        run: npx jest --testPathPattern='tests/data-integrity' --bail --ci",
+      "replace": "        run: npx jest tests/data-integrity --bail --ci"
+    },
+    {
+      "find": "          npx jest --testPathPattern='tests/clinical' --ci --json --outputFile=\"$TMP_JSON\" || true",
+      "replace": "          npx jest tests/clinical --ci --json --outputFile=\"$TMP_JSON\" || true"
+    },
+    {
+      "find": "          npx jest --testPathPattern='tests/integration' --ci --json --outputFile=\"$TMP_JSON\" || true",
+      "replace": "          npx jest tests/integration --ci --json --outputFile=\"$TMP_JSON\" || true"
+    },
+    {
+      "find": "npx jest --testPathPattern='tests/cdss' --bail --ci --coverage && \\\nnpx jest --testPathPattern='tests/security/phi' --bail --ci && \\\nnpx jest --testPathPattern='tests/data-integrity' --bail --ci",
+      "replace": "npx jest tests/cdss --bail --ci --coverage && \\\nnpx jest tests/security/phi --bail --ci && \\\nnpx jest tests/data-integrity --bail --ci"
+    },
+    {
+      "find": "npx jest --testPathPattern='tests/clinical' --ci --json --outputFile=\"$tmp_json\" || true",
+      "replace": "npx jest tests/clinical --ci --json --outputFile=\"$tmp_json\" || true"
+    },
+    {
+      "find": "Each category maps to a Jest test path pattern.",
+      "replace": "Each category maps to a Jest test path pattern, passed as a positional argument: Jest 30 renamed `--testPathPattern` to `--testPathPatterns`."
     }
   ]
 }

@@ -126,7 +126,7 @@ Doctor opens encounter for Patient #4521
     → Clicks chips: "substernal", "radiating to left arm", "crushing"
     → Red flag "crushing substernal chest pain" triggers non-dismissable alert
   → Examination: CVS system — "S1 S2 normal, no murmur"
-  → Vitals: HR 110, BP 90/60, SpO2 94%
+  → Vitals: HR 110, BP 90/60, SpO2 94%, RR 26
     → NEWS2 auto-calculates: score 8, risk HIGH, escalation alert shown
   → Diagnosis: searches "ACS" → selects ICD-10 I21.9
   → Medications: selects Aspirin 300mg
