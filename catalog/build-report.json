@@ -553,6 +553,7 @@
     "ecc/rules/nuxt/security.md",
     "ecc/rules/nuxt/testing.md",
     "ecc/skills/frontend-a11y/SKILL.md",
+    "ecc/skills/nextjs-turbopack/SKILL.md",
     "ecc/agents/vue-reviewer.md",
     "ecc/rules/vue/coding-style.md",
     "ecc/rules/vue/patterns.md",
