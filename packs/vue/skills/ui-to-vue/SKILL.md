@@ -31,13 +31,13 @@ screenshots/
 |-- HomePage/
 |   |-- List/
 |   |   |-- HomePage-List-Default@3x.png
-|   |   `-- cut-images/
-|   |-- cut-images/
+|   |   `-- cut/
+|   |-- cut/
 |   `-- HomePage-Default@3x.png
-`-- cut-images/
+`-- cut/
 ```
 
-Supported cut-image directory names include `assets`, `icons`, `sprites`, `cut`, `images`, and `cut-images`.
+Supported cut-image directory names are `assets`, `icons`, `sprites`, `cut`, and `images`; images in any other directory are converted as pages.
 
 ## Conversion Model
 
@@ -52,20 +52,20 @@ Run the converter with `npx` so the documented command works without relying on 
 
 ```bash
 export DASHSCOPE_API_KEY=your_key
-npx ui-to-vue-converter@1.0.2 --input ./screenshots --ui vant --output ./src
+npx ui-to-vue-converter@1.2.4 --input ./screenshots --ui vant --output ./src
 ```
 
 For desktop UI libraries:
 
 ```bash
-npx ui-to-vue-converter@1.0.2 --input ./designs --ui element-plus --output ./src
-npx ui-to-vue-converter@1.0.2 --input ./designs --ui antd-vue --output ./src
+npx ui-to-vue-converter@1.2.4 --input ./designs --ui element-plus --output ./src
+npx ui-to-vue-converter@1.2.4 --input ./designs --ui antd-vue --output ./src
 ```
 
 If the package is installed globally, the `ui-to-vue` binary can be used directly:
 
 ```bash
-npm install -g ui-to-vue-converter@1.0.2
+npm install -g ui-to-vue-converter@1.2.4
 ui-to-vue --input ./screenshots --ui vant --output ./src
 ```
 
@@ -90,12 +90,11 @@ If a local config file is required, keep it out of version control:
 
 ```json
 {
-  "apiKey": "your_dashscope_key",
-  "input": "./designs",
-  "ui": "vant",
-  "output": "./src"
+  "apiKey": "your_dashscope_key"
 }
 ```
+
+Input, UI library and output come from the command-line options only.
 
 ```gitignore
 .ui-to-vue.config.json
@@ -124,7 +123,8 @@ If a local config file is required, keep it out of version control:
 | Issue | Check |
 | --- | --- |
 | `401` or authentication error | Confirm `DASHSCOPE_API_KEY` is set in the shell running the command. |
-| `command not found: ui-to-vue` | Use the `npx ui-to-vue-converter@1.0.2` form or install the package globally. |
+| `command not found: ui-to-vue` | Use the `npx ui-to-vue-converter@1.2.4` form or install the package globally. |
+| `Syntax error: "(" unexpected` | Versions before 1.2.1 have no shebang line; use 1.2.4. |
 | Cut images are ignored | Confirm the asset directory name is supported and nested under the matching page or module. |
 | Components ignore the requested UI library | Re-run with an explicit `--ui` value and inspect the generated imports. |
 | Generated layout dimensions look wrong | Confirm the screenshot export width matches the target library baseline. |

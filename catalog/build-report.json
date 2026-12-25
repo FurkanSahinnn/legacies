@@ -561,6 +561,7 @@
     "ecc/rules/vue/patterns.md",
     "ecc/rules/vue/security.md",
     "ecc/rules/vue/testing.md",
+    "ecc/skills/ui-to-vue/SKILL.md",
     "ecc/skills/vue-patterns/SKILL.md",
     "ecc/agents/cpp-reviewer.md",
     "ecc/agents/fsharp-reviewer.md",

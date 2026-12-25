@@ -123,6 +123,10 @@
     {
       "find": "- ECC skills: `frontend-patterns`, `vite-patterns`.",
       "replace": "- Related skills: `vue-patterns`, `vite-patterns`."
+    },
+    {
+      "find": "(`vue/vue3-recommended`)",
+      "replace": "(`flat/recommended`)"
     }
   ],
   "ecc/rules/vue/patterns.md": [
@@ -547,6 +551,34 @@
     {
       "find": "Use for any change touching .vue, .ts/.js files with Vue imports, or Vue ecosystem code (Pinia, Vue Router, Nuxt). MUST BE USED for Vue projects.",
       "replace": "Use to review changes larger than a few lines in .vue files, .ts/.js files with Vue imports or Vue ecosystem code (Pinia, Vue Router, Nuxt), or when asked for a Vue review."
+    },
+    {
+      "find": "- **`v-for` with `key={index}`**:",
+      "replace": "- **`v-for` with `:key=\"index\"`**:"
+    },
+    {
+      "find": "`v-if` evaluates per-item before `v-for` iterates; the condition runs on item, not on iteration. Almost always a logic error.",
+      "replace": "In Vue 3 `v-if` has priority over `v-for`, so the condition cannot see the loop variable. Almost always a logic error."
+    },
+    {
+      "find": "Without it, the page jumps to top unconditionally.",
+      "replace": "Without it, vue-router leaves the scroll position alone, so a new page opens wherever the previous one was scrolled to."
+    },
+    {
+      "find": "Access via `toRefs(useRoute().params)` or `computed()`.",
+      "replace": "Read `route.params.id` where it is used or wrap it in `computed()`; `toRefs(route.params)` goes stale too, because navigation replaces the `params` object."
+    },
+    {
+      "find": "without `process.client` guard or `onMounted`**",
+      "replace": "without an `import.meta.client` guard or `onMounted`**"
+    },
+    {
+      "find": "- **`useAsyncData` / `useFetch` without `key`**: Duplicate server requests, broken cache deduplication.",
+      "replace": "- **`useAsyncData` with a static `key` for data that depends on a param**: Different ids share one cache entry; put the id in the key. A missing key is fine: Nuxt generates one per call site."
+    },
+    {
+      "find": "\nvue-tsc --noEmit                                   # Vue",
+      "replace": "\nnpx vue-tsc --noEmit                               # Vue"
     }
   ],
   "ecc/skills/vue-patterns/SKILL.md": [
@@ -557,6 +589,26 @@
     {
       "find": "- `typescript` — TypeScript best practices applied to Vue projects\n",
       "replace": "- The typescript pack — TypeScript rules and review applied to Vue projects\n"
+    },
+    {
+      "find": "| `PascalCase.vue` | All components (enforced by `vue/multi-word-component-names`) |",
+      "replace": "| `PascalCase.vue` | All components, with multi-word names (enforced by `vue/multi-word-component-names`) |"
+    },
+    {
+      "find": "base/         # Base UI primitives (Button, Input, Modal)",
+      "replace": "base/         # Base UI primitives (BaseButton, BaseInput, BaseModal)"
+    },
+    {
+      "find": "  return readonly(debounced);\n",
+      "replace": "  return debounced;\n"
+    },
+    {
+      "find": "  \"user\", // unique key for caching\n",
+      "replace": "  `user:${id}`, // unique key for caching: one per user, or two ids share the same data\n"
+    },
+    {
+      "find": "| Ambiguous execution order | Use computed filtered array |",
+      "replace": "| `v-if` runs first and cannot see the `v-for` variable | Use computed filtered array |"
     }
   ],
   "ecc/commands/flutter-test.md": [
@@ -941,6 +993,40 @@
     {
       "find": "    return response.status(500).json({\n",
       "replace": "    new Logger(HttpExceptionFilter.name).error(exception);\n    return response.status(500).json({\n"
+    }
+  ],
+  "ecc/skills/ui-to-vue/SKILL.md": [
+    {
+      "find": "|   |   `-- cut-images/\n|   |-- cut-images/\n|   `-- HomePage-Default@3x.png\n`-- cut-images/",
+      "replace": "|   |   `-- cut/\n|   |-- cut/\n|   `-- HomePage-Default@3x.png\n`-- cut/"
+    },
+    {
+      "find": "include `assets`, `icons`, `sprites`, `cut`, `images`, and `cut-images`.",
+      "replace": "are `assets`, `icons`, `sprites`, `cut`, and `images`; images in any other directory are converted as pages."
+    },
+    {
+      "find": "npx ui-to-vue-converter@1.0.2 --input ./screenshots --ui vant",
+      "replace": "npx ui-to-vue-converter@1.2.4 --input ./screenshots --ui vant"
+    },
+    {
+      "find": "npx ui-to-vue-converter@1.0.2 --input ./designs --ui element-plus",
+      "replace": "npx ui-to-vue-converter@1.2.4 --input ./designs --ui element-plus"
+    },
+    {
+      "find": "npx ui-to-vue-converter@1.0.2 --input ./designs --ui antd-vue",
+      "replace": "npx ui-to-vue-converter@1.2.4 --input ./designs --ui antd-vue"
+    },
+    {
+      "find": "npm install -g ui-to-vue-converter@1.0.2",
+      "replace": "npm install -g ui-to-vue-converter@1.2.4"
+    },
+    {
+      "find": "  \"apiKey\": \"your_dashscope_key\",\n  \"input\": \"./designs\",\n  \"ui\": \"vant\",\n  \"output\": \"./src\"\n}\n```",
+      "replace": "  \"apiKey\": \"your_dashscope_key\"\n}\n```\n\nInput, UI library and output come from the command-line options only."
+    },
+    {
+      "find": "Use the `npx ui-to-vue-converter@1.0.2` form or install the package globally. |",
+      "replace": "Use the `npx ui-to-vue-converter@1.2.4` form or install the package globally. |\n| `Syntax error: \"(\" unexpected` | Versions before 1.2.1 have no shebang line; use 1.2.4. |"
     }
   ]
 }
