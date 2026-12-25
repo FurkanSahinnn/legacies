@@ -344,7 +344,7 @@ sub read_file($path) {
 }
 
 # Bad: Two-arg open (shell injection risk, see perl-security)
-open FH, $path;            # NEVER do this
+open FH, $path;            # A path like "rm -rf x |" runs as a command
 open FH, "< $path";        # Still bad — user data in mode string
 ```
 
@@ -474,7 +474,7 @@ on test => sub {
 
 ```perl
 # 1. Two-arg open (security risk)
-open FH, $filename;                     # NEVER
+open FH, $filename;                     # Global handle, mode taken from the name
 
 # 2. Indirect object syntax (ambiguous parsing)
 my $obj = new Foo(bar => 1);            # Bad

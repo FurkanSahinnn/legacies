@@ -22,14 +22,23 @@ const option = (groups, value) => groups.flatMap((g) => g.options).find((o) => o
 
 test('projectPlugins keeps this project\'s plugins and lets local scope win over project scope', () => {
   const listed = [
-    { id: 'legacies-go@legacies', scope: 'project', projectPath: ROOT, projectEnabled: true },
-    { id: 'legacies-go@legacies', scope: 'local', projectPath: ROOT, projectEnabled: false },
-    { id: 'legacies-rust@legacies', scope: 'local', projectPath: path.join(ROOT, 'other'), projectEnabled: true },
+    { id: 'legacies-go@legacies', scope: 'project', projectPath: ROOT, enabled: false, projectEnabled: true },
+    { id: 'legacies-go@legacies', scope: 'local', projectPath: ROOT, enabled: false, projectEnabled: true },
+    { id: 'legacies-rust@legacies', scope: 'local', projectPath: path.join(ROOT, 'other'), enabled: true, projectEnabled: false },
     { id: 'legacies@legacies', scope: 'user', enabled: true },
   ];
   const plugins = projectPlugins(listed, ROOT);
   assert.deepEqual([...plugins.keys()], ['legacies-go@legacies']);
   assert.deepEqual(plugins.get('legacies-go@legacies'), { scope: 'local', on: false, scopes: ['project', 'local'] });
+});
+
+// What Claude Code 2.1.358 lists after `claude plugin disable --scope local`: projectEnabled is what the
+// team's .claude/settings.json says, enabled is what holds here.
+test('projectPlugins reads a team pack this user turned off as off', () => {
+  const plugins = projectPlugins([{ id: 'legacies-go@legacies', scope: 'project', projectPath: ROOT, enabled: false, projectEnabled: true }], ROOT);
+  assert.equal(plugins.get('legacies-go@legacies').on, false);
+  const again = planPackChanges({ selected: new Set(['legacies-go@legacies']), options: ['legacies-go@legacies'], plugins, scope: 'local' });
+  assert.deepEqual(again.add, [{ id: 'legacies-go@legacies', action: 'enable', scope: 'local' }], 'packs on can turn it back on');
 });
 
 test('buildGroups pre-checks strong detections, offers weak ones unchecked and keeps enabled plugins checked', () => {

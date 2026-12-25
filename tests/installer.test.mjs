@@ -461,7 +461,7 @@ test('packs off turns a pack off without uninstalling it and takes its rules awa
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const entry = s.state().plugins.find((p) => p.id === 'legacies-react@legacies');
   assert.ok(entry, 'the pack stays installed');
-  assert.equal(entry.projectEnabled, false);
+  assert.equal(entry.enabled, false);
   assert.equal(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')), false);
 });
 
@@ -473,7 +473,7 @@ test('packs on turns a pack that was off back on without installing it again', (
   const r = s.cli(['packs', 'on', 'react', '--no-anim'], project);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(s.state().calls.filter((c) => c.startsWith('plugin install legacies-react')).length, 1);
-  assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').projectEnabled, true);
+  assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').enabled, true);
   assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
 });
 
@@ -497,6 +497,61 @@ test('packs remove without an answer deletes nothing and says how to confirm', (
   assert.match(r.stdout + r.stderr, /--yes/);
 });
 
+test('packs on, off and remove with --dry-run show the plan and change nothing', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  s.cli(['packs', 'on', 'react', '--no-anim'], project);
+  const before = s.state().plugins;
+  for (const args of [['on', 'vue'], ['off', 'react'], ['remove', 'react', '--yes']]) {
+    const r = s.cli(['packs', ...args, '--dry-run', '--no-anim'], project);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /hiçbir şey değiştirilmedi/, args.join(' '));
+    assert.match(r.stdout, new RegExp(`legacies-${args[1]}@legacies`));
+  }
+  assert.deepEqual(s.state().plugins, before);
+  assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
+});
+
+test('packs takes --scope=project like --scope project', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  const r = s.cli(['packs', 'on', 'react', '--scope=project', '--no-anim'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').scope, 'project');
+});
+
+test('packs list marks only the packs that are on, not the ones it suggests', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  assert.match(s.cli(['packs', 'list'], project).stdout, /\[ \] react ·/);
+  assert.match(s.cli(['packs', 'suggest'], project).stdout, /\[x\] react ·/, 'the suggestion stays pre-checked');
+  s.cli(['packs', 'on', 'react', '--no-anim'], project);
+  assert.match(s.cli(['packs', 'list'], project).stdout, /\[x\] react ·/);
+});
+
+test('packs remove takes the scope it is asked for when a pack is installed at both', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  const rule = path.join(project, '.claude', 'rules', 'legacies-react-react.md');
+  const scopes = () => s.state().plugins.filter((p) => p.id === 'legacies-react@legacies').map((p) => p.scope);
+  const installBoth = () => {
+    s.cli(['packs', 'on', 'react', '--scope', 'project', '--no-anim'], project);
+    spawnSync(process.execPath, [FAKE, 'plugin', 'install', 'legacies-react@legacies', '--scope', 'local'], { cwd: project, env: s.env });
+  };
+  installBoth();
+  assert.deepEqual(scopes(), ['project', 'local']);
+  const mine = s.cli(['packs', 'remove', 'react', '--yes', '--no-anim'], project);
+  assert.equal(mine.status, 0, mine.stdout + mine.stderr);
+  assert.deepEqual(scopes(), ['project']);
+  assert.ok(fs.existsSync(rule), 'the pack is still on for the team, so its rules stay');
+
+  spawnSync(process.execPath, [FAKE, 'plugin', 'install', 'legacies-react@legacies', '--scope', 'local'], { cwd: project, env: s.env });
+  const team = s.cli(['packs', 'remove', 'react', '--scope', 'project', '--yes', '--no-anim'], project);
+  assert.equal(team.status, 0, team.stdout + team.stderr);
+  assert.deepEqual(scopes(), ['local']);
+  assert.ok(fs.existsSync(rule));
+});
+
 test('packs refuses user scope, because packs are per project', () => {
   const s = sandbox();
   const r = s.cli(['packs', 'add', 'react', '--scope', 'user'], reactProject());
@@ -515,6 +570,20 @@ test('catalog add keeps a skill in the personal marketplace and registers it onc
   assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.ok(fs.existsSync(path.join(s.config, 'legacies-catalog', 'plugins', 'deploy-checklist', 'skills', 'deploy-checklist', 'SKILL.md')));
   assert.deepEqual(s.state().marketplaces.map((m) => m.name), ['legacies-personal']);
+});
+
+test('catalog remove works after a project that used the skill was deleted', () => {
+  const s = sandbox();
+  const skill = path.join(tempDir(), 'deploy-checklist');
+  write(skill, 'SKILL.md', '---\nname: deploy-checklist\ndescription: Our deploy steps.\n---\nSteps\n');
+  s.cli(['catalog', 'add', skill], s.home);
+  const [kept, deleted] = [reactProject(), reactProject()];
+  for (const project of [deleted, kept]) assert.equal(s.cli(['packs', 'on', 'deploy-checklist', '--no-anim'], project).status, 0);
+  fs.rmSync(deleted, { recursive: true, force: true });
+  const r = s.cli(['catalog', 'remove', 'deploy-checklist'], s.home);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(s.cli(['catalog', 'list'], s.home).stdout, /Kişisel katalog boş/);
+  assert.equal(s.state().calls.filter((c) => c.startsWith('plugin uninstall deploy-checklist')).length, 1);
 });
 
 test('install run from the plugin folder only prepares the machine and installs into no project', () => {
@@ -647,14 +716,14 @@ test("--disable-ecc turns off an ECC installed only in this project, and uninsta
   const ecc = tempDir('fake-ecc-');
   write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));
   const project = gitRepo();
-  const s = sandbox({ plugins: [{ id: 'ecc@ecc', scope: 'local', enabled: false, projectEnabled: true, installPath: ecc, projectPath: project }] });
+  const s = sandbox({ plugins: [{ id: 'ecc@ecc', scope: 'local', enabled: true, projectEnabled: false, installPath: ecc, projectPath: project }] });
   const r = installLocal(s, project, ['--disable-ecc']);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const entry = () => s.state().plugins.find((p) => p.id === 'ecc@ecc');
-  assert.equal(entry().projectEnabled, false);
+  assert.equal(entry().enabled, false);
   const u = s.setup(['uninstall', '--yes']);
   assert.equal(u.status, 0, u.stdout + u.stderr);
-  assert.equal(entry().projectEnabled, true);
+  assert.equal(entry().enabled, true);
 });
 
 test('uninstall passes over an ECC the user turned back on or uninstalled in the meantime', () => {

@@ -242,3 +242,39 @@ test('migrate done updates the plan and status reports the progress', () => {
   const md = fs.readFileSync(path.join(p.config, 'legacies-workspaces', 'web-mobil', 'migrations', 'web-mobil.md'), 'utf8');
   assert.match(md, /- \[x\] `route:settings\/profile` — .* · form doğrulaması eklendi/);
 });
+
+test('migrate refresh keeps each file its own status when files share a name', () => {
+  const p = twoProjects();
+  const web = tempDir('legacies-web-');
+  write(web, 'src/components/cart/Button.tsx', 'export function Button() {}\n');
+  write(web, 'src/components/form/Button.tsx', 'export function Button() {}\n');
+  const mobile = tempDir('legacies-mobile-');
+  write(mobile, 'app/index.tsx', 'export default function Home() {}\n');
+  p.run(web, ['migrate', 'start', 'plan', '--from', web, '--to', mobile]);
+  const statuses = () => Object.fromEntries(planOf(p.config, 'plan').items.map((i) => [i.source, i.status]));
+  const id = planOf(p.config, 'plan').items.find((i) => i.source === 'src/components/cart/Button.tsx').id;
+  p.run(web, ['migrate', 'done', 'plan', id, '--workspace', 'plan']);
+
+  write(web, 'src/components/basket/Button.tsx', 'export function Button() {}\n');
+  p.run(web, ['migrate', 'refresh', 'plan', '--workspace', 'plan']);
+  assert.deepEqual(statuses(), { 'src/components/basket/Button.tsx': 'todo', 'src/components/cart/Button.tsx': 'done', 'src/components/form/Button.tsx': 'todo' });
+
+  fs.rmSync(path.join(web, 'src/components/cart'), { recursive: true });
+  p.run(web, ['migrate', 'refresh', 'plan', '--workspace', 'plan']);
+  assert.deepEqual(statuses(), { 'src/components/basket/Button.tsx': 'todo', 'src/components/cart/Button.tsx': 'done', 'src/components/form/Button.tsx': 'todo' });
+  assert.equal(planOf(p.config, 'plan').items.find((i) => i.id === id).gone, true);
+});
+
+test('migrate refresh keeps the status of a page that moved into a locale folder', () => {
+  const p = twoProjects();
+  const web = tempDir('legacies-web-');
+  const page = write(web, 'app/settings/page.tsx', 'export default function Settings() {}\n');
+  const mobile = tempDir('legacies-mobile-');
+  write(mobile, 'app/index.tsx', 'export default function Home() {}\n');
+  p.run(web, ['migrate', 'start', 'plan', '--from', web, '--to', mobile]);
+  p.run(web, ['migrate', 'done', 'plan', 'route:settings', '--workspace', 'plan']);
+  fs.rmSync(page);
+  write(web, 'app/[locale]/settings/page.tsx', 'export default function Settings() {}\n');
+  p.run(web, ['migrate', 'refresh', 'plan', '--workspace', 'plan']);
+  assert.deepEqual(planOf(p.config, 'plan').items.map((i) => [i.id, i.source, i.status]), [['route:settings', 'app/[locale]/settings/page.tsx', 'done']]);
+});

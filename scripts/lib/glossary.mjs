@@ -178,7 +178,7 @@ export function glossaryIndex(paths, files) {
   const pairs = messageFilePairs(files);
   if (pairs.length === 0) return null;
   const key = [GLOSSARY_VERSION, ...pairs.flatMap((p) => [p.tr, p.en].filter(Boolean).map((f) => fileStamp(paths.root, f)))].join('|');
-  const cacheFile = path.join(paths.runtime, 'glossary.json');
+  const cacheFile = path.join(paths.cache, 'glossary.json');
   let cached = readJson(cacheFile);
   if (!cached || cached.key !== key || !cached.words) {
     const entries = [];

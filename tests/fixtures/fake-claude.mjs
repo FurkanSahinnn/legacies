@@ -71,21 +71,25 @@ else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
 } else if (a0 === 'plugin' && a1 === 'install') {
   const scope = opt('--scope') || 'user';
   const local = scope !== 'user';
-  state.plugins.push({ id: a2, scope, enabled: !local, projectEnabled: local, installPath: 'cache', ...(local ? { projectPath: process.cwd() } : {}) });
+  state.plugins.push({ id: a2, scope, enabled: true, projectEnabled: scope === 'project', installPath: 'cache', ...(local ? { projectPath: process.cwd() } : {}) });
 } else if (a0 === 'plugin' && (a1 === 'uninstall' || a1 === 'remove')) {
   const scope = opt('--scope') || 'user';
   const gone = state.plugins.filter((p) => p.id === a2 && p.scope === scope && inReach(p));
   if (!gone.length) refuse(`${a2} is not installed in ${scope} scope`);
   state.plugins = state.plugins.filter((p) => !gone.includes(p));
 } else if (a0 === 'plugin' && (a1 === 'enable' || a1 === 'disable')) {
-  // Like the real CLI: a local or project setting shows up as projectEnabled, a user setting as enabled.
-  // Without --scope the CLI finds the scope itself, but only among the installs this folder reaches. A plugin
-  // that already is as asked is an error there.
+  // Like the real CLI: enabled is what holds in this folder, projectEnabled what the shared project settings
+  // say. Without --scope it finds the scope itself, but only among the installs this folder reaches. A plugin
+  // that already is as asked is an error.
   const wanted = a1 === 'enable';
-  const field = (p) => ((opt('--scope') || p.scope || 'user') === 'user' ? 'enabled' : 'projectEnabled');
-  const hits = state.plugins.filter((p) => p.id === a2 && (opt('--scope') || inReach(p)) && p[field(p)] !== wanted);
+  const scopeOf = (p) => opt('--scope') || p.scope || 'user';
+  const stateOf = (p) => Boolean(scopeOf(p) === 'project' && opt('--scope') ? p.projectEnabled : p.enabled);
+  const hits = state.plugins.filter((p) => p.id === a2 && (opt('--scope') || inReach(p)) && stateOf(p) !== wanted);
   if (!hits.length) refuse(`Plugin "${a2}" is already ${a1}d`);
-  for (const p of hits) p[field(p)] = wanted;
+  for (const p of hits) {
+    p.enabled = wanted;
+    if (scopeOf(p) === 'project') p.projectEnabled = wanted;
+  }
 } else {
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
   process.stderr.write(`fake claude: unknown command ${args.join(' ')}`);

@@ -29,7 +29,7 @@ The specialist owners come with the technology packs a project enables, under th
 
 - If the caller says which reviewers run alongside you (for example `/legacies:review-pr` runs them in parallel), don't write hand-offs for their lanes. Review your own lane.
 - Otherwise, don't investigate a specialist lane yourself. For each lane with changes (a migration or RLS policy, auth or payment code, route handlers or server actions, new React components with hooks, code in another language), write a hand-off naming the owner as a subagent type and the files, so the caller can run that reviewer: `- legacies-security:security-reviewer: src/app/api/upload/route.ts:12 — fetch() on a user-supplied URL`. List hand-offs that could be CRITICAL first.
-- When a lane's owner isn't available in this session (its pack isn't enabled), review that lane yourself at the depth of a general review and say which specialist was missing.
+- When a lane's owner isn't available (its pack isn't enabled), review that lane yourself at the depth of a general review and say which specialist was missing. You can't see the caller's agent list. A pack that is on is `true` under `enabledPlugins` in `.claude/settings.local.json` or `.claude/settings.json`, for example `"legacies-security@legacies": true`; the first of the two files that names it decides.
 
 ## Review Process
 

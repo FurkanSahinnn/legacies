@@ -3,7 +3,7 @@
 Bu rehber legacies'i günlük işte nasıl kullanacağını anlatır. Tüm seçenekler ve teknik ayrıntılar [README](../README.tr.md) dosyasında.
 
 legacies dört iş yapar:
-- **Hafıza:** Her projenin kararlarını, tuzaklarını ve nerede kaldığını o projenin `.legacies/` klasöründe tutar. Her oturum bu bilgiyle başlar.
+- **Hafıza:** Her projenin kararlarını, tuzaklarını ve nerede kaldığını o projenin `.legacies/` klasöründe tutar. Her oturum bu bilgiyle başlar. Git worktree'leri ana çalışma klasörünün hafızasını paylaşır.
 - **Kod haritası (graphify):** Projenin kodunu tarayıp hangi fonksiyonun nerede olduğunu ve neyin neyi çağırdığını çıkarır. Kurulumla birlikte gelir, harita kendiliğinden oluşur ve güncel tutulur. Senin bir şey yapman gerekmez.
 - **Paketler:** Projenin teknolojilerine uyan skill, ajan ve kuralları yalnızca o projede açar.
 - **Korumalar:** `--no-verify` kullanımını ve koda yazılan sırları engeller. Lint ya da format ayarı değişecekse sana sorar.

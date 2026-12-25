@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ensureDir, exists, readJson, readText } from './util.mjs';
+import { ensureDir, exists, readJson, readText, samePath, toPosix } from './util.mjs';
 
 export const MEMORY_DIRNAME = '.legacies';
 
@@ -17,24 +17,68 @@ export function findProjectRoot(start) {
   }
 }
 
+// Git's own folder for this checkout: <root>/.git, or the folder a linked worktree's or submodule's .git file names.
+export function gitDir(root) {
+  const dotGit = path.join(root, '.git');
+  try {
+    if (!fs.statSync(dotGit).isFile()) return dotGit;
+  } catch {
+    return null;
+  }
+  const m = /^gitdir:\s*(.+)/.exec(readText(dotGit, ''));
+  return m ? path.resolve(root, m[1].trim()) : null;
+}
+
+// The main checkout of a linked worktree (`git worktree add`), or null for any other folder. Only a worktree's
+// git folder has a commondir file, so a submodule stays a project of its own. The worktrees of a bare
+// repository have no main checkout.
+function mainCheckout(root) {
+  const dir = gitDir(root);
+  if (!dir || dir === path.join(root, '.git')) return null;
+  const common = readText(path.join(dir, 'commondir'));
+  if (!common) return null;
+  const shared = path.resolve(dir, common.trim());
+  return path.basename(shared) === '.git' && exists(shared) ? path.dirname(shared) : null;
+}
+
+// Where the project of this checkout lives: the main checkout for a linked worktree, the folder itself otherwise.
+export function projectHome(root) {
+  return (root && mainCheckout(root)) || root;
+}
+
+// `root` is the checkout the code is read from, `home` the one whose folder holds the memory. They differ in a
+// linked worktree without a memory of its own: git ignores .legacies, so `git worktree add` never copies it,
+// and what a session records must outlive the worktree. `shown` is how messages write the memory folder, so
+// that the paths open from `root`. What is computed from the checkout's files goes to `cache`, one per checkout.
 export function memoryPaths(root) {
-  const base = path.join(root, MEMORY_DIRNAME);
+  const home = exists(path.join(root, MEMORY_DIRNAME)) ? root : projectHome(root);
+  const base = path.join(home, MEMORY_DIRNAME);
+  const runtime = path.join(base, 'state');
+  const linked = home !== root;
   return {
     root,
+    home,
     base,
+    shown: linked ? toPosix(base) : MEMORY_DIRNAME,
     project: path.join(base, 'PROJECT.md'),
     state: path.join(base, 'STATE.md'),
     memory: path.join(base, 'memory'),
     index: path.join(base, 'memory', 'INDEX.md'),
     sessions: path.join(base, 'sessions'),
     archive: path.join(base, 'sessions', 'archive'),
-    runtime: path.join(base, 'state'),
+    runtime,
+    cache: linked ? path.join(runtime, 'worktrees', path.basename(gitDir(root))) : runtime,
     config: path.join(base, 'config.json'),
   };
 }
 
 export function hasMemory(root) {
-  return root != null && exists(path.join(root, MEMORY_DIRNAME));
+  return root != null && exists(memoryPaths(root).base);
+}
+
+// Two checkouts of one repository can share a memory; it must then be read and written once.
+export function sameMemory(a, b) {
+  return Boolean(a && b) && samePath(memoryPaths(a).base, memoryPaths(b).base);
 }
 
 export function isGitRepo(root) {

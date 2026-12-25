@@ -300,7 +300,7 @@ await prisma.$transaction(async (tx) => { ... }, { timeout: 30_000 });
 `migrate dev` detects schema drift and may prompt to reset the DB, dropping all data.
 
 ```bash
-# NEVER on shared dev, staging, or production
+# Local solo dev only, never on shared dev, staging, or production
 npx prisma migrate dev --name add_column
 
 # Safe everywhere except local solo dev

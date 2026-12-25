@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   describeRole,
@@ -18,7 +17,7 @@ import {
 } from './multiagent.mjs';
 import { packIdOf } from './packs.mjs';
 import * as ui from './tui.mjs';
-import { readJson } from './util.mjs';
+import { claudeConfigDir, readJson } from './util.mjs';
 
 // `legacies multiagent`: the commands, the settings screen and the status lines.
 export class UsageError extends Error {}
@@ -105,7 +104,7 @@ function agentsHere(pluginRoot, root) {
       ...names(path.join(pluginRoot, 'agents')),
       ...enabled.filter(Boolean).flatMap((pack) => names(path.join(pluginRoot, 'packs', pack, 'agents'))),
       ...(root ? names(path.join(root, '.claude', 'agents')) : []),
-      ...names(path.join(os.homedir(), '.claude', 'agents')),
+      ...names(path.join(claudeConfigDir(), 'agents')),
     ]),
   ];
 }

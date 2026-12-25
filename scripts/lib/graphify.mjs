@@ -30,6 +30,8 @@ export function graphifyCommand() {
   return exists(exe) ? { cmd: exe, pre: [] } : null;
 }
 
+// The graph describes the project's own checkout (`home`), never a linked worktree of it: the worktrees share
+// one graph, and one branch's files must not replace another's in it.
 // No LLM backend, no tips or hosted-platform notice, no auto refresh or query log, deterministic ids,
 // and the graph kept in .legacies/graph instead of a graphify-out folder in the project.
 export function graphifyEnv(paths) {
@@ -49,7 +51,7 @@ export function runGraphify(paths, args, { timeout = 30 * 60 * 1000 } = {}) {
   const command = graphifyCommand();
   if (!command) return null;
   return spawnSync(command.cmd, [...command.pre, ...args], {
-    cwd: paths.root,
+    cwd: paths.home,
     encoding: 'utf8',
     timeout,
     windowsHide: true,
@@ -63,7 +65,7 @@ export function startGraphify(paths, args) {
   if (!command) return false;
   fs.mkdirSync(graphDir(paths), { recursive: true });
   const child = spawn(command.cmd, [...command.pre, ...args], {
-    cwd: paths.root,
+    cwd: paths.home,
     detached: true,
     stdio: 'ignore',
     windowsHide: true,

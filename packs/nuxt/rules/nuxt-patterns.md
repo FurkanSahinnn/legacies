@@ -25,7 +25,7 @@ Load-bearing. Pick by render timing, not habit.
 ## Shared state
 
 - `useState('key', () => init)` for SSR-safe shared state. Values must be JSON-serializable.
-- NEVER `export const x = ref()` at module scope. One shared instance leaks across concurrent SSR requests and causes a memory leak.
+- Never `export const x = ref()` at module scope. One shared instance leaks across concurrent SSR requests and causes a memory leak.
 - With `@pinia/nuxt`: Pinia for domain state, `useState` for small cross-component primitives.
 - Async server-side init goes in `callOnce(async () => {...})`, not as a side effect inside `useAsyncData`.
 

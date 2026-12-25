@@ -171,7 +171,7 @@ Scoring tables must match the Royal College of Physicians specification exactly.
 | Major | Warning banner inline. Orange. | Must acknowledge before proceeding |
 | Minor | Info note inline. Yellow. | Awareness only, no action required |
 
-Critical alerts must NEVER be auto-dismissed or implemented as toast notifications. Override reasons must be stored in the audit trail.
+Critical alerts must never be auto-dismissed or implemented as toast notifications. Override reasons must be stored in the audit trail.
 
 ### Testing CDSS (Zero Tolerance for False Negatives)
 

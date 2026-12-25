@@ -179,7 +179,7 @@ Agent 7: Profile, Settings, Vault, Notifications
 Agent 8: Management Suite (all pages)
 ```
 
-Agent 1 MUST complete first. Its output is input for all other agents.
+Agent 1 runs first and alone: its output is input for all other agents.
 
 ---
 
@@ -193,7 +193,7 @@ Agent 1 MUST complete first. Its output is input for all other agents.
 
 ## When NOT to Use
 
-- For API-level bugs (wrong response shape, missing endpoint) — use systematic-debugging
+- For API-level bugs (wrong response shape, missing endpoint) — use the `debugging` skill
 - For styling/layout issues — visual inspection
 - For performance issues — profiling tools
 
@@ -201,9 +201,9 @@ Agent 1 MUST complete first. Its output is input for all other agents.
 
 ## Integration with Other Skills
 
-- Run AFTER `/superpowers:systematic-debugging` (which finds the other 54 bug types)
-- Run BEFORE `/superpowers:verification-before-completion` (which verifies fixes work)
-- Feeds into `/superpowers:test-driven-development` — every bug found here should get a test
+- Run after the `debugging` skill, which finds the other kinds of bug
+- Run before `verification-loop`, which verifies that fixes work
+- Feeds into `tdd-workflow`: every bug found here should get a test
 
 ---
 

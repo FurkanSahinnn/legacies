@@ -40,7 +40,7 @@ schedule   summarises Sheets /
 |---|---|---|
 | **Scraping** | `requests` + `BeautifulSoup` | No cost, covers 80% of public sites |
 | **JS-rendered sites** | `playwright` (free) | When HTML fetching fails |
-| **AI enrichment** | Gemini Flash via REST API | 500 req/day, 1M tokens/day — free |
+| **AI enrichment** | Gemini Flash via REST API | Free tier with per-minute and per-day limits |
 | **Storage** | Notion API | Free tier, great UI for review |
 | **Schedule** | GitHub Actions cron | Free for public repos |
 | **Learning** | JSON feedback file in repo | Zero infra, persists in git |
@@ -50,11 +50,13 @@ schedule   summarises Sheets /
 Build agents to auto-fallback across Gemini models on quota exhaustion:
 
 ```
-gemini-2.0-flash-lite (30 RPM) →
-gemini-2.0-flash (15 RPM) →
-gemini-2.5-flash (10 RPM) →
+gemini-3.5-flash-lite →
+gemini-3.8-flash →
+gemini-3.6-flash →
 gemini-flash-lite-latest (fallback)
 ```
+
+Gemini models are retired often (the 2.0 Flash models were shut down on June 1, 2026), so check the [model list](https://ai.google.dev/gemini-api/docs/models) and [deprecations](https://ai.google.dev/gemini-api/docs/deprecations) before you fix the chain.
 
 ### Batch API Calls for Efficiency
 
@@ -222,9 +224,9 @@ import os, json, time, requests
 _last_call = 0.0
 
 MODEL_FALLBACK = [
-    "gemini-2.0-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
     "gemini-flash-lite-latest",
 ]
 
@@ -299,7 +301,7 @@ from ai.client import generate
 def analyse_batch(items: list[dict], context: str = "", preference_prompt: str = "") -> list[dict]:
     """Analyse items in batches. Returns items enriched with AI fields."""
     config = yaml.safe_load((Path(__file__).parent.parent / "config.yaml").read_text())
-    model = config.get("ai", {}).get("model", "gemini-2.5-flash")
+    model = config.get("ai", {}).get("model", "gemini-3.5-flash-lite")
     rate_limit = config.get("ai", {}).get("rate_limit_seconds", 7.0)
     min_score = config.get("ai", {}).get("min_score", 0)
     batch_size = config.get("ai", {}).get("batch_size", 5)
@@ -624,7 +626,7 @@ feedback:
 # AI settings
 ai:
   enabled: true
-  model: "gemini-2.5-flash"
+  model: "gemini-3.5-flash-lite"
   min_score: 0               # filter out items below this score
   rate_limit_seconds: 7      # seconds between API calls
   batch_size: 5              # items per API call
@@ -710,11 +712,9 @@ soup = BeautifulSoup(html, "lxml")
 
 | Service | Free Limit | Typical Usage |
 |---|---|---|
-| Gemini Flash Lite | 30 RPM, 1500 RPD | ~56 req/day at 3-hr intervals |
-| Gemini 2.0 Flash | 15 RPM, 1500 RPD | Good fallback |
-| Gemini 2.5 Flash | 10 RPM, 500 RPD | Use sparingly |
+| Gemini Flash and Flash-Lite | Per model and project; see [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) | ~56 req/day at 3-hr intervals |
 | GitHub Actions | Unlimited (public repos) | ~20 min/day |
-| Notion API | Unlimited | ~200 writes/day |
+| Notion API | No request fee; about 3 requests/second per connection | ~200 writes/day |
 | Supabase | 500MB DB, 2GB transfer | Fine for most agents |
 | Google Sheets API | 300 req/min | Works for small agents |
 

@@ -13,8 +13,8 @@ paths:
 
 Treat everything shipped in the app as readable by an attacker. A mobile binary can be unpacked.
 
-- NEVER ship real secrets (private API keys, service-role keys, signing secrets) in the JS bundle or `app.config`.
-- Public/anon keys (e.g. Supabase anon key, Firebase config) are acceptable ONLY when protected by server-side rules (RLS, security rules). Enforce authorization on the backend, never in the client.
+- Never ship real secrets (private API keys, service-role keys, signing secrets) in the JS bundle or `app.config`.
+- Public/anon keys (e.g. Supabase anon key, Firebase config) are acceptable only when protected by server-side rules (RLS, security rules). Enforce authorization on the backend, never in the client.
 - Keep privileged operations behind your own server / edge functions.
 
 ## Secret & Token Storage
