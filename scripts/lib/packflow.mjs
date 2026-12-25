@@ -57,6 +57,8 @@ function showPlan(changes) {
   for (const c of changes.remove) ui.item('remove', c.id, c.action === 'uninstall' ? 'silinecek; kuralları da projeden çekilir' : 'kapatılacak; kurulu kalır, yeniden açmak anında');
 }
 
+const showDryRun = () => ui.box('Deneme modu', ['--dry-run: plan gösterildi, hiçbir şey değiştirilmedi.']);
+
 function finish(failed) {
   if (failed) {
     ui.box('Bazı adımlar başarısız oldu', ['Yukarıdaki hataları düzeltip komutu yeniden çalıştır; tamamlananlar tekrar yapılmaz.'], { tone: 'fail' });
@@ -91,7 +93,7 @@ export async function choosePacks({ pluginRoot, root, scope = 'local', yes = fal
   }
   showPlan(changes);
   if (dryRun) {
-    ui.box('Deneme modu', ['--dry-run: plan gösterildi, hiçbir şey değiştirilmedi.']);
+    showDryRun();
     return;
   }
   if (!yes && !(await ui.confirm('Uygulansın mı?', { initial: true }))) {
@@ -102,7 +104,7 @@ export async function choosePacks({ pluginRoot, root, scope = 'local', yes = fal
   finish(await applyChanges({ pluginRoot, root, scope, info, changes }));
 }
 
-export async function changePacks({ pluginRoot, root, names, enable, scope = 'local' }) {
+export async function changePacks({ pluginRoot, root, names, enable, scope = 'local', dryRun = false }) {
   const info = await inspectProject(pluginRoot, root);
   const { ids, unknown } = resolvePluginIds(names, { catalog: info.catalog, personal: info.personal });
   if (unknown.length) throw new Error(`Katalogda yok: ${unknown.join(', ')} (legacies packs list ile bak)`);
@@ -112,12 +114,16 @@ export async function changePacks({ pluginRoot, root, names, enable, scope = 'lo
     return;
   }
   showPlan(changes);
+  if (dryRun) {
+    showDryRun();
+    return;
+  }
   finish(await applyChanges({ pluginRoot, root, scope, info, changes }));
 }
 
 // Deleting a pack for good: it is uninstalled at its own scope and its rules leave the project. Turning
 // it off (`legacies packs off`) is the everyday way, so this one asks first.
-export async function removePacks({ pluginRoot, root, names, scope = 'local', yes = false }) {
+export async function removePacks({ pluginRoot, root, names, scope = 'local', yes = false, dryRun = false }) {
   const info = await inspectProject(pluginRoot, root);
   const { ids, unknown } = resolvePluginIds(names, { catalog: info.catalog, personal: info.personal });
   if (unknown.length) throw new Error(`Katalogda yok: ${unknown.join(', ')} (legacies packs list ile bak)`);
@@ -133,6 +139,10 @@ export async function removePacks({ pluginRoot, root, names, scope = 'local', ye
   }
   const changes = { add: [], remove: installed.map((id) => ({ id, action: 'uninstall', scope })) };
   showPlan(changes);
+  if (dryRun) {
+    showDryRun();
+    return;
+  }
   if (!yes && !(await ui.confirm('Emin misin? Yalnız kapatmak için: legacies packs off', { initial: false }))) {
     ui.item('info', `Vazgeçildi; hiçbir şey silinmedi.${ui.interactive ? '' : ' Sormadan silmek için --yes ekle.'}`);
     process.exitCode = 1;

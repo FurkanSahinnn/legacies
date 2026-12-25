@@ -494,6 +494,21 @@ test('packs remove without an answer deletes nothing and says how to confirm', (
   assert.match(r.stdout + r.stderr, /--yes/);
 });
 
+test('packs on, off and remove with --dry-run show the plan and change nothing', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  s.cli(['packs', 'on', 'react', '--no-anim'], project);
+  const before = s.state().plugins;
+  for (const args of [['on', 'vue'], ['off', 'react'], ['remove', 'react', '--yes']]) {
+    const r = s.cli(['packs', ...args, '--dry-run', '--no-anim'], project);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /hiçbir şey değiştirilmedi/, args.join(' '));
+    assert.match(r.stdout, new RegExp(`legacies-${args[1]}@legacies`));
+  }
+  assert.deepEqual(s.state().plugins, before);
+  assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
+});
+
 test('packs refuses user scope, because packs are per project', () => {
   const s = sandbox();
   const r = s.cli(['packs', 'add', 'react', '--scope', 'user'], reactProject());

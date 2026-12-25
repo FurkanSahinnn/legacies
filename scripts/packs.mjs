@@ -80,13 +80,13 @@ async function packs(flags) {
   if (['on', 'add', 'off', 'remove'].includes(action) && !names.length) throw new Error(`Kullanım: legacies packs ${action} <ad...>`);
   // Deleting is a separate, confirmed step; off only turns a pack off.
   if (action === 'remove') {
-    await removePacks({ pluginRoot: PLUGIN_ROOT, root, names, scope: scopeOf(flags), yes: Boolean(flags.yes) });
+    await removePacks({ pluginRoot: PLUGIN_ROOT, root, names, scope: scopeOf(flags), yes: Boolean(flags.yes), dryRun: Boolean(flags['dry-run']) });
     return;
   }
   // on/off are the names users see; add is kept for scripts written against earlier versions.
   const enable = { on: true, add: true, off: false }[action];
   if (enable !== undefined) {
-    await changePacks({ pluginRoot: PLUGIN_ROOT, root, names, enable, scope: scopeOf(flags) });
+    await changePacks({ pluginRoot: PLUGIN_ROOT, root, names, enable, scope: scopeOf(flags), dryRun: Boolean(flags['dry-run']) });
     return;
   }
   process.stdout.write(HELP);
