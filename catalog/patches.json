@@ -707,6 +707,26 @@
     {
       "find": "- `frontend-patterns`\n- `design-system`",
       "replace": "- `frontend-a11y` (react pack)\n- `design-system`"
+    },
+    {
+      "find": "standards like Target Size (Minimum) and Focus Appearance.",
+      "replace": "standards like Target Size (Minimum) and Focus Not Obscured (Minimum)."
+    },
+    {
+      "find": "have a visible focus indicator (SC 2.4.11).",
+      "replace": "have a visible focus indicator (SC 2.4.7) that other content does not hide (SC 2.4.11)."
+    },
+    {
+      "find": "| `Modifier.semantics { stateDescription = ... }`             |",
+      "replace": "| `onClickLabel` of `Modifier.clickable`                      |"
+    },
+    {
+      "find": "| `.accessibilityLiveRegion(.polite)`  |",
+      "replace": "| `AccessibilityNotification.Announcement(...).post()` |"
+    },
+    {
+      "find": "or **44x44pt** (Native) target size",
+      "replace": "**44x44pt** (iOS) or **48x48dp** (Android) target size"
     }
   ],
   "ecc/skills/seo/SKILL.md": [
@@ -783,6 +803,10 @@
     {
       "find": "- [frontend-patterns](../frontend-patterns/SKILL.md)\n",
       "replace": ""
+    },
+    {
+      "find": "For a separately requested reminder, follow the repository's\n[hook documentation](../../hooks/README.md).",
+      "replace": "For a separately requested reminder, follow the hook documentation of the\nagent CLI in use."
     }
   ],
   "ecc/agents/cpp-reviewer.md": [
@@ -885,6 +909,18 @@
     {
       "find": "Use PROACTIVELY when designing UI components, establishing design systems, or auditing code for inclusive user experiences.",
       "replace": "Use when designing UI components, establishing a design system, or auditing code for accessibility."
+    },
+    {
+      "find": "focusing on new standards like Focus Appearance, Target Size, and Redundant Entry",
+      "replace": "focusing on new Level AA criteria like Focus Not Obscured, Target Size, and Redundant Entry"
+    },
+    {
+      "find": "Focus order is logical, and focus indicators are high-contrast (SC 2.4.11).",
+      "replace": "Focus order is logical, focus indicators are visible (SC 2.4.7), and the focused element is not hidden behind other content (SC 2.4.11)."
+    },
+    {
+      "find": "Ensuring the icon-only button has a visible label and",
+      "replace": "Ensuring the icon-only button has an accessible name and"
     }
   ],
   "ecc/agents/harmonyos-app-resolver.md": [
