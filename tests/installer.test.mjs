@@ -616,3 +616,27 @@ test('a claude command that does not run stops the uninstall while Claude Code s
   assert.match(u.stdout, /Tarama başarısız/);
   assert.ok(fs.existsSync(path.join(s.config, 'legacies-install.json')));
 });
+
+test('an uninstall with a failed step keeps its records, so running it again finds what is left', () => {
+  const s = sandbox();
+  installLocal(s, gitRepo());
+  // Known only from the plugin's own registry, which Claude Code deletes together with the marketplace.
+  const project = gitRepo();
+  fs.mkdirSync(s.env.CODEX_HOME, { recursive: true });
+  assert.equal(s.cli(['codex', 'install'], project).status, 0);
+  const hooks = path.join(project, '.codex', 'hooks.json');
+  const dataDir = s.env.CLAUDE_PLUGIN_DATA;
+  const text = fs.readFileSync(hooks, 'utf8');
+  s.env.FAKE_CLAUDE_FAIL = 'plugin marketplace remove';
+  const first = s.setup(['uninstall', '--yes']);
+  assert.equal(first.status, 1, first.stdout + first.stderr);
+  assert.ok(fs.existsSync(path.join(s.config, 'legacies-install.json')), 'the manifest stays');
+  // The hooks came back (or their removal had failed) and the plugin data is gone.
+  write(project, '.codex/hooks.json', text);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  delete s.env.FAKE_CLAUDE_FAIL;
+  const second = s.setup(['uninstall', '--yes']);
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.equal(fs.existsSync(hooks), false);
+  assert.ok(!fs.existsSync(path.join(s.config, 'legacies-install.json')));
+});

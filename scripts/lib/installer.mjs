@@ -606,6 +606,14 @@ export function nothingInstalled(found) {
   return !found.plugins.length && !found.marketplace && !found.userRules.length && !found.projects.length && !found.launchers.length && !found.codex && !found.dataDir;
 }
 
+// After a failed step the next uninstall must still find every project. The registry may be gone by then:
+// Claude Code deletes the plugin data together with the marketplace.
+export function keepRecords(found) {
+  const scopes = found.manifest.scopes || [];
+  const missing = found.projects.filter((p) => !scopes.some((s) => samePath(s.projectRoot, p.root)));
+  writeManifest({ scopes: [...scopes, ...missing.map((p) => ({ projectRoot: p.root }))] });
+}
+
 export const pluginLabel = (p) => (p.id === PLUGIN_ID ? "legacies plugin'i" : `${p.id.split('@')[0]} paketi`);
 
 export function planUninstall({ pluginRoot, found, options }) {
@@ -660,10 +668,11 @@ export function planUninstall({ pluginRoot, found, options }) {
     });
   }
   for (const id of options.restoreEcc ? found.eccDisabled : []) {
-    steps.push({ title: `${id} yeniden etkin`, run: async () => (await claude(['plugin', 'enable', id], { cwd: os.homedir() }), 'açıldı') });
+    steps.push({ title: `${id} yeniden etkin`, restores: true, run: async () => (await claude(['plugin', 'enable', id], { cwd: os.homedir() }), 'açıldı') });
   }
   // legacies' own graphify lives in the plugin data, so it leaves here too; one the user installed stays.
   steps.push({
+    records: true,
     title: found.graphify ? 'Kayıt ve veri dosyaları (legacies\'in graphify kopyası dahil)' : 'Kayıt ve veri dosyaları',
     run: async () => {
       fs.rmSync(pluginDataDir(), { recursive: true, force: true });

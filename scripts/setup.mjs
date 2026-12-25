@@ -13,6 +13,7 @@ import {
   hasGlobalLeftovers,
   INSTALL_SCOPES,
   installHint,
+  keepRecords,
   missingRequirements,
   nothingInstalled,
   planInstall,
@@ -35,6 +36,8 @@ import { claudeConfigDir, readJson, samePath } from './lib/util.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = (readJson(path.join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), {}) || {}).version || '?';
+
+const uninstaller = process.platform === 'win32' ? '.\\uninstall.cmd' : './uninstall.sh';
 
 const HELP = `legacies kurulum programı
 
@@ -327,7 +330,6 @@ async function install(flags) {
   if (done.includes('global-plugin')) steps.push(`legacies'i kullandığın diğer projelerde bir kez: ${ui.code('legacies setup')}`);
   if (pathCommands.length) steps.push("'legacies' komutu için PATH'e ekle; komut kutunun altında.");
   if (done.includes('codex')) steps.push(`Codex'te bu projeyi aç, güven ve ${ui.code('/hooks')} ekranında legacies hook'larını onayla.`);
-  const uninstaller = process.platform === 'win32' ? '.\\uninstall.cmd' : './uninstall.sh';
   const next = [
     ...steps.map((s, i) => `${i + 1}. ${s}`),
     '',
@@ -389,8 +391,17 @@ async function uninstall(flags) {
 
   ui.section('Kaldırılıyor', [4, 4]);
   let failures = 0;
-  for (const [i, step] of plan.steps.entries()) if (!(await ui.task(step.title, step.run, { progress: [i + 1, plan.steps.length] })).ok) failures += 1;
-  if (failures) ui.box('Kaldırma kısmen tamamlandı', [`${failures} adım başarısız oldu; yukarıdaki hataları kontrol et.`], { tone: 'warn' });
+  let leftBehind = false;
+  for (const [i, step] of plan.steps.entries()) {
+    if (step.records && leftBehind) {
+      keepRecords(found);
+      ui.item('keep', step.title, 'kalanlar yeniden bulunsun diye silinmedi');
+    } else if (!(await ui.task(step.title, step.run, { progress: [i + 1, plan.steps.length] })).ok) {
+      failures += 1;
+      leftBehind ||= !step.restores;
+    }
+  }
+  if (failures) ui.box('Kaldırma kısmen tamamlandı', [`${failures} adım başarısız oldu; yukarıdaki hataları kontrol et.`, ...(leftBehind ? [`Düzeltince plugin klasöründe ${uninstaller} çalıştır: kalanları bulup kaldırır.`] : [])], { tone: 'warn' });
   else {
     ui.box('legacies kaldırıldı', [
       "Claude Code/OpenCode'u yeniden başlat; legacies'in hook'ları ve skill'leri artık yüklenmez.",
