@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { readJsonStrict } from './codex.mjs';
 import { parseFrontmatter } from './frontmatter.mjs';
 import { claudeConfigDir, ensureDir, exists, readJson, readText, slugify, writeAtomic } from './util.mjs';
 
@@ -85,6 +86,8 @@ export function importToPersonal(source, { dir = personalDir(), name = null } = 
     const manifestName = readJson(path.join(src, '.claude-plugin', 'plugin.json'), {})?.name;
     const plugin = slugify(name || manifestName || path.basename(fromGit ? source.replace(/\.git$/, '') : src));
     const target = path.join(pluginsDir(dir), plugin);
+    // Throws when the file is not valid JSON: writing over it would lose every other entry.
+    const catalog = readJsonStrict(catalogFile(dir));
     // Copied beside the old version and swapped in at the end: the source may be that old version, and a copy
     // that fails halfway must not take it along.
     const fresh = `${target}.${process.pid}.tmp`;
@@ -96,8 +99,7 @@ export function importToPersonal(source, { dir = personalDir(), name = null } = 
     } finally {
       fs.rmSync(fresh, { recursive: true, force: true });
     }
-    const catalog = readJson(catalogFile(dir), { plugins: {} }) || { plugins: {} };
-    catalog.plugins[plugin] = { source: fromGit ? source : src, ...(cloned ? { commit: cloned.commit } : {}), importedAt: new Date().toISOString() };
+    (catalog.plugins ||= {})[plugin] = { source: fromGit ? source : src, ...(cloned ? { commit: cloned.commit } : {}), importedAt: new Date().toISOString() };
     ensureDir(dir);
     writeAtomic(catalogFile(dir), `${JSON.stringify(catalog, null, 2)}\n`);
     writeMarketplace(dir);
@@ -114,8 +116,8 @@ export function listPersonal({ dir = personalDir() } = {}) {
 }
 
 export function removePersonal(name, { dir = personalDir() } = {}) {
-  const catalog = readJson(catalogFile(dir), { plugins: {} }) || { plugins: {} };
-  if (!catalog.plugins[name]) throw new Error(`Kişisel katalogda "${name}" yok`);
+  const catalog = readJsonStrict(catalogFile(dir));
+  if (!catalog.plugins?.[name]) throw new Error(`Kişisel katalogda "${name}" yok`);
   delete catalog.plugins[name];
   fs.rmSync(path.join(pluginsDir(dir), name), { recursive: true, force: true });
   writeAtomic(catalogFile(dir), `${JSON.stringify(catalog, null, 2)}\n`);

@@ -904,3 +904,16 @@ test('a byte order mark in a file legacies saves again costs none of its entries
   assert.ok(projects.projects[first], JSON.stringify(projects));
   assert.deepEqual(Object.keys(catalog.plugins), ['one', 'two']);
 });
+
+test('catalog add and remove stop at a personal catalog that is not valid JSON instead of saving over it', () => {
+  const dir = path.join(tempDir(), 'catalog');
+  const skill = (name) => path.dirname(write(tempDir(), `${name}/SKILL.md`, `---\nname: ${name}\n---\n`));
+  importToPersonal(skill('one'), { dir });
+  const file = path.join(dir, 'catalog.json');
+  const broken = fs.readFileSync(file, 'utf8').replace(/\}\s*$/, ',}');
+  fs.writeFileSync(file, broken);
+  assert.throws(() => importToPersonal(skill('two'), { dir }), /geçerli JSON değil/);
+  assert.throws(() => removePersonal('one', { dir }), /geçerli JSON değil/);
+  assert.equal(fs.readFileSync(file, 'utf8'), broken);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'plugins')), ['one']);
+});
