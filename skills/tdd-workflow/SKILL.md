@@ -13,7 +13,7 @@ Write a failing test before the code that makes it pass, and build in thin slice
 
 ## Before the first test
 
-1. **Find the project's commands.** The Komutlar section of `.legacies/PROJECT.md` lists the test, build, lint and type-check commands; confirm them against the repo. Without it, read the build files and checked-in wrappers (`package.json` scripts, `./gradlew`, `./mvnw`, `make test`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) and the CI config, which shows the commands that gate merges. Learn how to run one focused test and the full suite, and when the repo wants the full suite run: some leave it to CI (`CLAUDE.md`, `AGENTS.md`, CONTRIBUTING). Never assume `npm test`.
+1. **Find the project's commands.** Take the test, build, lint and type-check commands from the project's own `CLAUDE.md` or `AGENTS.md`, then from the Komutlar section of `.legacies/PROJECT.md`, which may only point to those files; confirm them against the repo. Without either, read the build files and checked-in wrappers (`package.json` scripts, `./gradlew`, `./mvnw`, `make test`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) and the CI config, which shows the commands that gate merges. Learn how to run one focused test and the full suite, and when the repo wants the full suite run: some leave it to CI (`CLAUDE.md`, `AGENTS.md`, CONTRIBUTING). Never assume `npm test`.
    - In JavaScript projects the lockfile names the package manager (`pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `package-lock.json`) and `scripts.test` names the runner. They can differ: Bun may install while Jest or Vitest runs the tests.
 2. **Follow the neighbors.** Use the location, file naming, framework and assertion style of the tests next to the code you change. `legacies search "<area> test"` may already record the conventions.
 3. **State your assumptions** about requirements and scope when they aren't certain, as a short list the user can correct, before writing code. If the request and the code contradict each other, stop and ask which one wins.
@@ -40,13 +40,13 @@ fails                that passes          the tests stay green
 ### REFACTOR: clean up with the tests green
 
 - Improve names, remove duplication, simplify. Behavior doesn't change, so the tests don't either.
-- Run the tests after each refactoring step.
+- Run the affected tests after each refactoring step.
 
 ## Bugs: the Prove-It pattern
 
 1. Write a test that reproduces the bug and watch it fail; that confirms the bug.
 2. Fix the cause. When the cause isn't known yet, find it with `debugging` first.
-3. Watch the test pass, then run the full suite for regressions, unless the repo leaves it to CI.
+3. Watch the test pass, then run the tests around the fix. The full suite comes at the end of the work.
 
 For a tricky bug, a subagent can write the reproduction test from the bug description alone, without seeing your idea of the fix. Confirm that it fails, then fix.
 
@@ -55,7 +55,7 @@ For a tricky bug, a subagent can write the reproduction test from the bug descri
 - **Vertical first.** One complete path through the stack (data, API and UI for one capability) per slice, not one whole layer after another.
 - **Risk first.** When one part is uncertain, such as a new library or protocol, prove it in the first slice before building on it.
 - **Contract first.** When two sides are built in parallel, slice 0 fixes the interface: types, schema or API contract.
-- **Keep it working.** After each slice the project builds and its tests pass. More than ~100 lines without running the tests is a red flag.
+- **Keep it working.** After each slice the project builds and the affected tests pass. More than ~100 lines without running the tests is a red flag.
 - **Simplest thing that works.** Three similar lines beat a premature abstraction. Before finishing a slice, ask whether it could be done in fewer lines and whether every abstraction earns its place.
 - **Scope discipline.** Touch only what the task needs. Don't clean up adjacent code, reorder imports, delete comments you don't understand or add features that "seem useful". Report what you noticed instead:
 
@@ -64,6 +64,12 @@ For a tricky bug, a subagent can write the reproduction test from the bug descri
   - src/utils/format.ts has an unused import (unrelated to this task)
   ```
 - **Checkpoint, don't commit.** When a slice is green, report it and continue. Commit only when the user asks, and then one logical change per commit.
+
+## How much to run
+
+- **While working:** the tests your change affects.
+- **At the end of the work:** the full suite once, after the last change, unless the repo leaves it to CI. The skill that finishes the work runs it: when `verification-loop` follows, leave it to that.
+- **Again** only after another change. A bug that comes and goes or a risky change such as a migration may need more; run what the risk asks for.
 
 ## Writing good tests
 
@@ -129,8 +135,8 @@ TypeScript is shown; the shape is the same in any language.
 
 - [ ] Every new behavior has a test that was seen failing first
 - [ ] Every bug fix has a reproduction test that failed before the fix
-- [ ] The full suite passes with the repo's own command, run in this session; where the repo leaves it to CI, the reply says so and lists the tests that did run
+- [ ] The full suite passed once after the last change, with the repo's own command and in this session (here or in `verification-loop`); where the repo leaves it to CI, the reply says so and lists the tests that did run
 - [ ] No test was skipped or disabled
 - [ ] The reply lists the tests added and their RED → GREEN results; at a milestone, the one-line result goes into the handoff card (`/legacies:handoff` in Claude Code, `$legacies:handoff` in Codex)
 
-Before a PR, run the full check with `verification-loop`: build, types, lint, tests, secret scan and diff.
+Before a PR, finish with `verification-loop`: build, types, lint, the full suite, secret scan and diff.

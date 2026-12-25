@@ -18,8 +18,9 @@ Invoke this skill:
 
 ## Before You Start
 
-- **Use the project's real commands.** If the project has `.legacies/PROJECT.md`, its commands section (Komutlar) lists the exact build, test and lint commands. Otherwise read the build files and checked-in wrappers (`package.json` scripts, `./gradlew`, `./mvnw`, `Makefile`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) and the CI config, which shows what gates a merge. Never assume `npm`; in JavaScript projects the lockfile names the package manager.
+- **Use the project's real commands.** Take them from the project's own `CLAUDE.md` or `AGENTS.md`, then from the commands section (Komutlar) of `.legacies/PROJECT.md`, which may only point to those files. Otherwise read the build files and checked-in wrappers (`package.json` scripts, `./gradlew`, `./mvnw`, `Makefile`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) and the CI config, which shows what gates a merge. Never assume `npm`; in JavaScript projects the lockfile names the package manager.
 - **Never truncate output.** Do not pipe a phase through `head`, `tail` or `sed -n`: a cut-off log can hide the one line that failed. Each phase below tees its full output to a log file outside the repo. When the output is long, or the tool result is truncated, read the full log file (the Read tool; in Git Bash, `cygpath -w <path>` prints the Windows path) and search it for the failures instead of guessing.
+- **Don't repeat a run that passed.** When the full suite, the build or another phase already passed in this session and nothing changed since, report that run instead of starting it again.
 - **One Bash call per phase.** Shell variables do not survive between Bash tool calls, so every snippet sets its variables again. If your environment gives you a session scratchpad directory, use it as `LOG_DIR` instead of the temp dir.
 
 ## Verification Phases
@@ -41,7 +42,7 @@ LOG_DIR="${TMPDIR:-/tmp}/verification-loop"; mkdir -p "$LOG_DIR"
 | 3. Lint | the configured linter | `npm run lint`, `ruff check .`, `cargo clippy`, `golangci-lint run` |
 | 4. Tests | the full suite, with coverage when the project measures it | `npm test`, `pytest --cov`, `go test -cover ./...`, `dotnet test` |
 
-- **Build:** if it fails, STOP and fix it before continuing. For a stubborn build or type error, the project's build resolver subagent can make the minimal fix when the active host and a language pack provide one (`legacies-typescript:build-error-resolver`, `legacies-go:go-build-resolver` and the like).
+- **Build:** if it fails, stop and fix it before continuing. For a stubborn build or type error, the project's build resolver subagent can make the minimal fix when the active host and a language pack provide one (`legacies-typescript:build-error-resolver`, `legacies-go:go-build-resolver` and the like).
 - **Types:** report all errors. Fix critical ones before continuing.
 - **Tests:** report total, passed, failed and coverage, and hold the project's own threshold (its test config or CI) when it has one. The summary is at the end of a long log, but the failures can be anywhere: search the whole log for them. When the repository's instructions leave the full suite to CI, run the tests around the change, and report which ran and that the full suite is left to CI.
 - A phase the project has no tool for is `n/a` in the report, not a PASS.
@@ -117,7 +118,7 @@ Issues to Fix:
 
 ## During Long Sessions
 
-Between full runs the cheap phases are enough: type check, lint and the affected tests, after each finished function or component and before moving to the next task. Run all six before a PR (`/legacies:verification-loop` in Claude Code, `$legacies:verification-loop` in Codex). Don't repeat a check when nothing changed since its last run; it adds nothing.
+Between full runs the cheap phases are enough: type check, lint and the affected tests, after each finished function or component and before moving to the next task. Run all six once, when the work is done and before a PR (`/legacies:verification-loop` in Claude Code, `$legacies:verification-loop` in Codex). A hard-to-reproduce bug or a risky change such as a migration may need the full suite earlier; run it when the risk asks for it.
 
 ## Integration with Hooks
 
