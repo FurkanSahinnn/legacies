@@ -713,3 +713,17 @@ test('a marketplace registered through a link to this folder is not called anoth
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /Marketplace başka bir klasörden kayıtlı/);
 });
+
+test('setup and uninstall refuse an argument they do not know instead of ignoring it', () => {
+  const s = sandbox();
+  const project = gitRepo();
+  installLocal(s, project);
+  const before = s.state().calls.length;
+  for (const args of [['uninstall', '--yes', '--dry-run'], ['install', '--yes', '--dryrun'], ['install', '--yes', '--scope=none'], ['install', '--yes', '--scope', 'locl'], ['install', '--yes', '--scope']]) {
+    const r = s.setup(args, project);
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /Bilinmeyen/);
+  }
+  assert.equal(s.state().calls.length, before);
+  assert.ok(fs.existsSync(path.join(project, CORE_RULE)));
+});

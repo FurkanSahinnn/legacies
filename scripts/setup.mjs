@@ -93,6 +93,20 @@ function parseFlags(argv) {
   return flags;
 }
 
+const KNOWN_FLAGS = {
+  install: ['yes', 'dry-run', 'scope', 'packs', 'keep-global', 'rules', 'launcher', 'codex', 'opencode', 'graphify', 'multiagent', 'disable-ecc', 'anim'],
+  uninstall: ['yes', 'delete-memories', 'anim'],
+};
+
+// Ignored, a typo would do more than was asked: `--dryrun` would install, `uninstall --dry-run` would remove.
+function unknownArgument(mode, flags) {
+  const { _: words, ...rest } = flags;
+  const name = Object.keys(rest).find((k) => !KNOWN_FLAGS[mode].includes(k));
+  if (name) return `Bilinmeyen seçenek: --${rest[name] === false ? 'no-' : ''}${name}`;
+  if ('scope' in rest && ![...INSTALL_SCOPES, 'user'].includes(rest.scope)) return `Bilinmeyen kapsam: --scope ${rest.scope ?? ''}`.trim();
+  return words.length > 1 ? `Bilinmeyen argüman: ${words[1]}` : null;
+}
+
 function printEnvironment(env) {
   ui.item(env.node.ok ? 'ok' : 'fail', `Node ${env.node.version}`, env.node.ok ? 'en az 18' : 'en az 18 gerekli');
   ui.item(env.git ? 'ok' : 'fail', env.git ? `git ${env.git}` : 'git bulunamadı');
@@ -423,9 +437,13 @@ async function uninstall(flags) {
 
 const flags = parseFlags(process.argv.slice(2));
 const mode = flags._[0] || 'install';
+const unknown = flags.help || mode === 'help' ? null : unknownArgument(mode === 'uninstall' ? 'uninstall' : 'install', flags);
 ui.setAnimation(flags.anim !== false);
 if (flags.help || mode === 'help') process.stdout.write(HELP);
-else if (mode === 'uninstall') await uninstall(flags);
+else if (unknown) {
+  process.stderr.write(`${unknown}\nHiçbir şey değiştirilmedi. Seçenekler için: --help\n`);
+  process.exitCode = 2;
+} else if (mode === 'uninstall') await uninstall(flags);
 else if (mode === 'install' || mode === 'check') await install(mode === 'check' ? { ...flags, 'dry-run': true } : flags);
 else {
   process.stdout.write(HELP);
