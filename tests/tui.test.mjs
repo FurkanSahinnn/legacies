@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkboxKey } from '../scripts/lib/tui.mjs';
+import { tempDir } from './helpers.mjs';
 
 const DRIVER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'drive-list.mjs');
 const ENTER = { name: 'return' };
@@ -39,4 +41,52 @@ test('the confirm row ends the list at once: the plan that follows is where the 
 
 test('Space still turns an option on and off', () => {
   assert.deepEqual([...checkboxKey(list(), ' ', { name: 'space' }).chosen], ['rules']);
+});
+
+// Runs `body` with the terminal UI on a pretend 80-column colour terminal and returns what it wrote.
+const TUI = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'lib', 'tui.mjs')).href;
+function onTerminal(body, exitCode = 0) {
+  const script = `
+    Object.assign(process.stdin, { isTTY: true, setRawMode() { return this; } });
+    Object.assign(process.stdout, { isTTY: true, columns: 80 });
+    const tui = await import(${JSON.stringify(TUI)});
+    const keys = async (list) => { for (const key of list) { await new Promise((r) => setImmediate(r)); process.stdin.emit('keypress', '', typeof key === 'string' ? { name: key } : key); } };
+    ${body}
+    process.exit(0);`;
+  const { NO_COLOR, ...env } = process.env;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...env, TERM: 'xterm', LEGACIES_UNICODE: '1' }, timeout: 10000 });
+  assert.equal(res.status, exitCode, res.stderr);
+  return res.stdout;
+}
+
+// The rows an 80-column terminal ends up showing: wrapping, line feeds and the cursor moves tui.mjs uses.
+function screenOf(output) {
+  const rows = [''];
+  let [y, x] = [0, 0];
+  for (const [part] of output.matchAll(/\x1b\[[0-9;?]*[A-Za-z]|[^]/gu)) {
+    const up = /^\x1b\[(\d+)A$/.exec(part);
+    if (up) y = Math.max(0, y - Number(up[1]));
+    else if (part === '\x1b[0J') rows.splice(y, Infinity, rows[y].slice(0, x));
+    else if (part === '\x1b[K') rows[y] = rows[y].slice(0, x);
+    else if (part === '\r') x = 0;
+    else if (part === '\n') [y, x] = [y + 1, 0];
+    else if (!part.startsWith('\x1b')) {
+      if (x === 80) [y, x] = [y + 1, 0];
+      rows[y] = `${(rows[y] || '').slice(0, x)}${part}${(rows[y] || '').slice(x + 1)}`;
+      x += 1;
+    }
+    rows[y] ??= '';
+  }
+  return rows;
+}
+
+const LONG_LIST = `
+  const done = tui.multiselect('Silinecek proje hafızaları (hafızalar senin verindir; varsayılan: hiçbiri)', [
+    { value: 'a', label: 'Kodlama kuralları', hint: 'x'.repeat(100) },
+    { value: 'b', label: 'B' },
+  ]);`;
+
+test('a list whose question wraps is redrawn in place, not once more for every key', () => {
+  const rows = screenOf(onTerminal(`${LONG_LIST} await keys(['down', 'down', 'up', 'down', 'return']); await done;`));
+  assert.equal(rows.filter((row) => row.includes('Silinecek')).length, 1, rows.join('\n'));
 });

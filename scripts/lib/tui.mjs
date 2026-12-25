@@ -270,6 +270,9 @@ function onKeys(handler) {
 
 const fit = (text, room) => (visibleLength(text) <= room ? text : `${[...text].slice(0, Math.max(room - 1, 1)).join('')}…`);
 
+// Terminal rows the menu takes: the options are cut to one row each, a long question wraps.
+const heightOf = (rows) => rows.reduce((n, r) => n + Math.max(1, Math.ceil(visibleLength(r) / (out.columns || 80))), 0);
+
 function menu(question, help, rows) {
   const cols = (out.columns || 80) - 2;
   return [`  ${c.cyan('?')} ${c.bold(question)} ${c.dim(help)}`, ...rows.map((r) => fit(r, cols))];
@@ -292,7 +295,7 @@ export async function select(question, options, { initial = 0 } = {}) {
       usable.map((o, i) => `    ${i === index ? c.cyan(sym.arrow) : ' '} ${i === index ? c.bold(o.label) : o.label}${o.hint ? c.dim(` · ${o.hint}`) : ''}`),
     );
     write(`${rows.join('\n')}\n`);
-    drawn = rows.length;
+    drawn = heightOf(rows);
   };
   hideCursor();
   render();
@@ -355,7 +358,7 @@ export async function multiselect(question, options) {
       confirmRow(state.index === usable.length),
     ]);
     write(`${rows.join('\n')}\n`);
-    drawn = rows.length;
+    drawn = heightOf(rows);
   };
   hideCursor();
   render();
@@ -422,7 +425,7 @@ export async function checklist(question, groups) {
     const position = lines.length > height ? ` ${top + 1}-${top + visible.length}/${lines.length}` : '';
     const screen = menu(question, `(↑↓ gez · Enter: aç/kapat · a: grubu aç/kapat · bitince en alttaki Onaylıyorum${position})`, visible);
     write(`${screen.join('\n')}\n`);
-    drawn = screen.length;
+    drawn = heightOf(screen);
   };
   hideCursor();
   render();
