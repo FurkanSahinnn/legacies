@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { roleOf } from '../scripts/lib/multiagent.mjs';
-import { cli, gitRepo, hook, initMemory, tempDir } from './helpers.mjs';
+import { cli, gitRepo, hook, initMemory, tempDir, write } from './helpers.mjs';
 
 const SETTINGS_DRIVER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'drive-settings.mjs');
 
@@ -205,6 +205,19 @@ test('the settings screen changes a row with Enter and saves only after "Emin mi
   assert.equal(chosen.on, true);
   assert.equal(chosen.profile, 'kalite');
   assert.deepEqual(chosen.roles.uygulama, { model: 'inherit', effort: 'high' });
+});
+
+// ↑↑ wraps to the agents row; the user's agent follows Claude Code's own three; Enter gives it the first role.
+test('the settings screen offers the user agents of the Claude config folder in use', () => {
+  const config = tempDir('legacies-config-');
+  write(config, 'agents/my-agent.md', '---\nname: my-agent\n---\n');
+  const [enter, down, up] = [['\r', 'return'], ['', 'down'], ['', 'up']];
+  const keys = [up, up, enter, down, down, down, enter, enter, down, enter, ['e', 'e']];
+  const home = tempDir();
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config, KEYS: JSON.stringify(keys) };
+  const res = spawnSync(process.execPath, [SETTINGS_DRIVER], { cwd: home, encoding: 'utf8', env, timeout: 10000 });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout).agents, { 'my-agent': 'inceleme' });
 });
 
 test("roleOf places agents by their names and lets the user's assignment win", () => {
