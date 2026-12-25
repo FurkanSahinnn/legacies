@@ -47,7 +47,7 @@ After this, a fresh session should understand the project from `.legacies/` and 
 - Write only what you verified in the code. Mark guesses as `doğrulanmadı`.
 - Point to paths and symbols instead of pasting code.
 - Never store secrets, tokens or `.env` values in memory.
-- Do not edit tracked files such as CLAUDE.md, AGENTS.md or .gitignore. If CLAUDE.md or AGENTS.md is missing, bloated or outdated, suggest that the user run `/legacies:instructions` (`$legacies:instructions` in Codex). Don't move its rules into notes: notes stay on this computer, so the team would lose them.
+- Do not edit tracked files such as CLAUDE.md, AGENTS.md or .gitignore. If CLAUDE.md or AGENTS.md is missing, bloated or outdated, say so and suggest the built-in `/init`, or a direct request to shorten or correct the file (Codex's `/init` leaves an existing AGENTS.md alone). Don't move its rules into notes: notes stay on this computer, so the team would lose them.
 
 ## Example note
 

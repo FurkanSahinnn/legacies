@@ -126,7 +126,7 @@ test('doctor names an instruction file over 200 lines and what shortens it, and 
   const file = write(root, 'CLAUDE.md', lines(201));
   const res = cli(root, ['doctor']);
   assert.equal(res.status, 0, res.stderr);
-  assert.match(res.stdout, /⚠ CLAUDE\.md 201 satır.*\/legacies:instructions.*\/doctor prompt-audit/);
+  assert.match(res.stdout, /⚠ CLAUDE\.md 201 satır.*\/doctor prompt-audit/);
   assert.equal(fs.readFileSync(file, 'utf8'), lines(201));
 
   write(root, 'CLAUDE.md', lines(200));
