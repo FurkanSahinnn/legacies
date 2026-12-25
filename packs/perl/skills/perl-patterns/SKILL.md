@@ -275,7 +275,7 @@ if ($line =~ $log_re) {
 
 # Bad: Positional captures (hard to maintain)
 if ($line =~ /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+\[(\w+)\]\s+(.+)$/) {
-    say "Time: \$1, Level: \$2";
+    say "Time: ${1}, Level: ${2}";
 }
 ```
 
@@ -464,7 +464,7 @@ on test => sub {
 | `%{ $ref }` | `$ref->%*` |
 | `open FH, "< $file"` | `open my $fh, '<:encoding(UTF-8)', $file` |
 | `blessed hashref` | `Moo` class with types |
-| `\$1, \$2, \$3` | `$+{name}` (named captures) |
+| `${1}, ${2}, ${3}` | `$+{name}` (named captures) |
 | `eval { }; if ($@)` | `Try::Tiny` or native `try/catch` (5.40+) |
 | `BEGIN { require Exporter; }` | `use Exporter 'import';` |
 | Manual file ops | `Path::Tiny` |

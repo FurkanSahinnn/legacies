@@ -2085,6 +2085,14 @@
     {
       "find": "use feature 'for_list';\n",
       "replace": ""
+    },
+    {
+      "find": "    say \"Time: $1, Level: $2\";",
+      "replace": "    say \"Time: ${1}, Level: ${2}\";"
+    },
+    {
+      "find": "| `$1, $2, $3` | `$+{name}` (named captures) |",
+      "replace": "| `${1}, ${2}, ${3}` | `$+{name}` (named captures) |"
     }
   ],
   "ecc/skills/perl-testing/SKILL.md": [
@@ -2095,6 +2103,10 @@
     {
       "find": "cover -report text -select '^lib/'",
       "replace": "cover -report text -select_re '^lib/'"
+    },
+    {
+      "find": "  | perl -ne 'if (/Total.*?(\\d+\\.\\d+)/) { exit 1 if $1 < 80 }'",
+      "replace": "  | perl -ne 'if (/Total.*?(\\d+\\.\\d+)/) { exit 1 if ${1} < 80 }'"
     }
   ],
   "ecc/skills/healthcare-cdss-patterns/SKILL.md": [
@@ -2441,6 +2453,14 @@
     {
       "find": "# Run fuzzing\ngo test -fuzz=FuzzParse -fuzztime=30s ./...",
       "replace": "# Run fuzzing (one package and one fuzz target at a time)\ngo test -fuzz='^FuzzParseJSON$' -fuzztime=30s ./parser"
+    },
+    {
+      "find": "        go tool cover -func=coverage.out | grep total | awk '{print $3}' | \\",
+      "replace": "        go tool cover -func=coverage.out | grep total | awk '{print $(3)}' | \\"
+    },
+    {
+      "find": "        awk -F'%' '{if ($1 < 80) exit 1}'",
+      "replace": "        awk -F'%' '{if ($(1) < 80) exit 1}'"
     }
   ],
   "ecc/agents/go-build-resolver.md": [
@@ -2851,6 +2871,26 @@
     {
       "find": "# Require taint checking in CGI\n[Modules::RequireTaintChecking]\nseverity = 5\n\n",
       "replace": ""
+    },
+    {
+      "find": "        return $1;  # $1 is untainted",
+      "replace": "        return ${1};  # ${1} is untainted"
+    },
+    {
+      "find": "    if ($input =~ m{^([a-zA-Z0-9._-]+)$}) {\n        return $1;",
+      "replace": "    if ($input =~ m{^([a-zA-Z0-9._-]+)$}) {\n        return ${1};"
+    },
+    {
+      "find": "    return $1;  # Accepts ANYTHING — pointless",
+      "replace": "    return ${1};  # Accepts ANYTHING — pointless"
+    },
+    {
+      "find": "    if ($email =~ /^([a-zA-Z0-9._%+-]+\\@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})$/) {\n        return $1;",
+      "replace": "    if ($email =~ /^([a-zA-Z0-9._%+-]+\\@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})$/) {\n        return ${1};"
+    },
+    {
+      "find": "        return $1 + 0;  # Coerce to number",
+      "replace": "        return ${1} + 0;  # Coerce to number"
     }
   ],
   "ecc/agents/opensource-forker.md": [

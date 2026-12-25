@@ -50,7 +50,7 @@ use v5.36;
 # Good: Validate and untaint with a specific regex
 sub untaint_username($input) {
     if ($input =~ /^([a-zA-Z0-9_]{3,30})$/) {
-        return \$1;  # \$1 is untainted
+        return ${1};  # ${1} is untainted
     }
     die "Invalid username: must be 3-30 alphanumeric characters\n";
 }
@@ -58,7 +58,7 @@ sub untaint_username($input) {
 # Good: Validate and untaint a file path
 sub untaint_filename($input) {
     if ($input =~ m{^([a-zA-Z0-9._-]+)$}) {
-        return \$1;
+        return ${1};
     }
     die "Invalid filename: contains unsafe characters\n";
 }
@@ -66,7 +66,7 @@ sub untaint_filename($input) {
 # Bad: Overly permissive untainting (defeats the purpose)
 sub bad_untaint($input) {
     $input =~ /^(.*)$/s;
-    return \$1;  # Accepts ANYTHING — pointless
+    return ${1};  # Accepts ANYTHING — pointless
 }
 ```
 
@@ -87,14 +87,14 @@ sub validate_sort_field($field) {
 # Good: Validate with specific patterns
 sub validate_email($email) {
     if ($email =~ /^([a-zA-Z0-9._%+-]+\@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})$/) {
-        return \$1;
+        return ${1};
     }
     die "Invalid email address\n";
 }
 
 sub validate_integer($input) {
     if ($input =~ /^(-?\d{1,10})$/) {
-        return \$1 + 0;  # Coerce to number
+        return ${1} + 0;  # Coerce to number
     }
     die "Invalid integer\n";
 }
