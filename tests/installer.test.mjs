@@ -845,6 +845,17 @@ test('install.sh and uninstall.sh find their folder when CDPATH is exported', { 
   }
 });
 
+test('install.sh and install.cmd stop at a Node older than 18 and name the one they found', () => {
+  const s = sandbox();
+  const old = write(s.home, 'old-node.cjs', "Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '16.20.2' } });\n");
+  const env = { ...s.env, NODE_OPTIONS: `--require ${JSON.stringify(old)}` };
+  const win = process.platform === 'win32';
+  const r = win ? spawnSync(`"${path.join(ROOT, 'install.cmd')}" --help`, { cwd: s.home, env, encoding: 'utf8', shell: true }) : spawnSync('sh', [path.join(ROOT, 'install.sh'), '--help'], { cwd: s.home, env, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /Node 16(\.20\.2)? bulundu, en az 18 gerekli/);
+  assert.doesNotMatch(r.stdout, /legacies kurulum programı/);
+});
+
 test('a rules manifest that came with a cloned project deletes nothing outside the rules folder', () => {
   const project = gitRepo();
   const mine = write(project, 'mine.txt', 'keep');
