@@ -4,7 +4,8 @@
 // projects' .legacies/ folders, and `legacies uninstall` leaves it in place.
 import fs from 'node:fs';
 import path from 'node:path';
-import { claudeConfigDir, ensureDir, exists, readJson, samePath, writeAtomic } from './util.mjs';
+import { projectHome } from './project.mjs';
+import { claudeConfigDir, ensureDir, exists, readJson, samePath, toPosix, writeAtomic } from './util.mjs';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 export const WORKSPACE_ENV = 'LEGACIES_WORKSPACE';
@@ -19,7 +20,9 @@ export function workspacePaths(name) {
   const base = path.join(workspacesDir(), name);
   return {
     root: base,
+    home: base,
     base,
+    shown: toPosix(base),
     project: path.join(base, 'WORKSPACE.md'),
     state: path.join(base, 'STATE.md'),
     memory: path.join(base, 'memory'),
@@ -27,6 +30,7 @@ export function workspacePaths(name) {
     sessions: path.join(base, 'sessions'),
     archive: path.join(base, 'sessions', 'archive'),
     runtime: path.join(base, 'state'),
+    cache: path.join(base, 'state'),
     config: path.join(base, 'config.json'),
     file: path.join(base, 'workspace.json'),
     migrations: path.join(base, 'migrations'),
@@ -50,8 +54,11 @@ export function listWorkspaces() {
   return names.map(readWorkspace).filter(Boolean);
 }
 
+// A linked worktree counts as the project it was made from.
+export const isMember = (member, root) => samePath(member.path, root) || samePath(member.path, projectHome(root));
+
 export function workspacesOf(root) {
-  return root ? listWorkspaces().filter((w) => w.members.some((m) => samePath(m.path, root))) : [];
+  return root ? listWorkspaces().filter((w) => w.members.some((m) => isMember(m, root))) : [];
 }
 
 const template = (name) => `# ${name}

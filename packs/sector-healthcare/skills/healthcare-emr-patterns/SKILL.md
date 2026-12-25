@@ -24,9 +24,9 @@ Patterns for building Electronic Medical Record (EMR) and Electronic Health Reco
 
 Every design decision must be evaluated against: "Could this harm a patient?"
 
-- Drug interactions MUST alert, not silently pass
-- Abnormal lab values MUST be visually flagged
-- Critical vitals MUST trigger escalation workflows
+- Drug interactions must alert, not silently pass
+- Abnormal lab values must be visually flagged
+- Critical vitals must trigger escalation workflows
 - No clinical data modification without audit trail
 
 ### Single-Page Encounter Flow

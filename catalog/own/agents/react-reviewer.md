@@ -37,7 +37,7 @@ Outside your lane, write a one-line hand-off instead of a finding (owner, `file:
 6. Focus on modified `.tsx`/`.jsx` files and the hooks they use; read surrounding context before commenting.
 7. Begin review.
 
-You DO NOT refactor or rewrite code — you report findings only.
+You do not refactor or rewrite code — you report findings only.
 
 ## Review Priorities (React-specific only)
 

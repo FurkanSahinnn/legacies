@@ -10,7 +10,7 @@ paths:
 
 ## State Management: V2 Only
 
-**MUST use** ArkUI State Management V2. V1 decorators are deprecated and must not be used.
+Use ArkUI State Management V2. V1 decorators are deprecated and must not be used.
 
 ### V2 Decorators
 
@@ -84,7 +84,7 @@ struct ChildComponent {
 
 ## Routing: Navigation Only
 
-**MUST use** `Navigation` component with `NavPathStack`. Never use `@ohos.router`.
+Use the `Navigation` component with `NavPathStack`. Never use `@ohos.router`.
 
 ### Navigation Setup
 
@@ -189,7 +189,7 @@ struct AnimatedCard {
 - Prefer native HarmonyOS animation APIs and advanced templates
 - Use declarative UI with state-driven animations (change state variables to trigger animations)
 - Set `renderGroup(true)` for complex sub-component animations to reduce render batches
-- **NEVER** frequently change `width`, `height`, `padding`, `margin` during animations - severe performance impact
+- Do not change `width`, `height`, `padding` or `margin` on every animation frame: it costs a lot of performance
 - Use `animateTo` for explicit animation control
 - Prefer `transform` (translate, scale, rotate) and `opacity` for performant animations
 

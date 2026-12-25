@@ -8,8 +8,6 @@ description: Build MCP servers with Node/TypeScript SDK — tools, resources, pr
 
 The Model Context Protocol (MCP) lets AI assistants call tools, read resources, and use prompts from your server. Use this skill when building or maintaining MCP servers. The SDK API evolves; check Context7 (query-docs for "MCP") or the official MCP documentation for current method names and signatures.
 
-For the broader routing decision of when a capability should be a rule, a skill, MCP, or a plain CLI/API workflow, see [docs/capability-surface-selection.md](../../docs/capability-surface-selection.md).
-
 ## When to Use
 
 Use when: implementing a new MCP server, adding tools or resources, choosing stdio vs HTTP, upgrading the SDK, or debugging MCP registration and transport issues.
@@ -18,12 +16,12 @@ Use when: implementing a new MCP server, adding tools or resources, choosing std
 
 ### Core concepts
 
-- **Tools**: Actions the model can invoke (e.g. search, run a command). Register with `registerTool()` or `tool()` depending on SDK version.
-- **Resources**: Read-only data the model can fetch (e.g. file contents, API responses). Register with `registerResource()` or `resource()`. Handlers typically receive a `uri` argument.
-- **Prompts**: Reusable, parameterised prompt templates the client can surface (e.g. in Claude Desktop). Register with `registerPrompt()` or equivalent.
+- **Tools**: Actions the model can invoke (e.g. search, run a command). Register with `registerTool()`.
+- **Resources**: Read-only data the model can fetch (e.g. file contents, API responses). Register with `registerResource()`. Handlers typically receive a `uri` argument.
+- **Prompts**: Reusable, parameterised prompt templates the client can surface (e.g. in Claude Desktop). Register with `registerPrompt()`.
 - **Transport**: stdio for local clients (e.g. Claude Desktop); Streamable HTTP is preferred for remote (Cursor, cloud). Legacy HTTP/SSE is for backward compatibility.
 
-The Node/TypeScript SDK may expose `tool()` / `resource()` or `registerTool()` / `registerResource()`; the official SDK has changed over time. Always verify against the current [MCP docs](https://modelcontextprotocol.io) or Context7.
+The TypeScript SDK has two release lines. **v2** (since July 2026) is split into `@modelcontextprotocol/server` and `@modelcontextprotocol/client`. **v1** is the single package `@modelcontextprotocol/sdk`, which still gets bug and security fixes; there the older `tool()`, `resource()` and `prompt()` are deprecated in favour of the `register*` methods. Check `package.json` for the line a project uses, and verify against the current [MCP docs](https://modelcontextprotocol.io) or Context7.
 
 ### Connecting with stdio
 
@@ -40,17 +38,29 @@ For Cursor, cloud, or other remote clients, use **Streamable HTTP** (single MCP 
 ### Install and server setup
 
 ```bash
-npm install @modelcontextprotocol/sdk zod
+npm install @modelcontextprotocol/server zod
 ```
 
 ```typescript
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import * as z from "zod/v4";
 
 const server = new McpServer({ name: "my-server", version: "1.0.0" });
+
+server.registerTool(
+  "greet",
+  {
+    description: "Greet someone by name",
+    inputSchema: z.object({ name: z.string() }),
+  },
+  async ({ name }) => ({ content: [{ type: "text", text: `Hello, ${name}!` }] }),
+);
+
+await server.connect(new StdioServerTransport());
 ```
 
-Register tools and resources using the API your SDK version provides: some versions use `server.tool(name, description, schema, handler)` (positional args), others use `server.tool({ name, description, inputSchema }, handler)` or `registerTool()`. Same for resources — include a `uri` in the handler when the API provides it. Check the official MCP docs or Context7 for the current `@modelcontextprotocol/sdk` signatures to avoid copy-paste errors.
+On v1 the imports are `@modelcontextprotocol/sdk/server/mcp.js` and `@modelcontextprotocol/sdk/server/stdio.js`.
 
 Use **Zod** (or the SDK’s preferred schema format) for input validation.
 
@@ -64,6 +74,6 @@ Use **Zod** (or the SDK’s preferred schema format) for input validation.
 
 ## Official SDKs and Docs
 
-- **JavaScript/TypeScript**: `@modelcontextprotocol/sdk` (npm). Use Context7 with library name "MCP" for current registration and transport patterns.
+- **JavaScript/TypeScript**: `@modelcontextprotocol/server` and `@modelcontextprotocol/client` (npm); v1 is `@modelcontextprotocol/sdk`. Use Context7 with library name "MCP" for current registration and transport patterns.
 - **Go**: Official Go SDK on GitHub (`modelcontextprotocol/go-sdk`).
 - **C#**: Official C# SDK for .NET.

@@ -9,7 +9,7 @@ After this, a fresh session should understand the project from `.legacies/` and 
 
 ## Steps
 
-1. Run `legacies init`. It is idempotent: it creates `.legacies/` and hides it through `.git/info/exclude`, so no tracked file changes.
+1. Run `legacies init`. It is idempotent: it creates `.legacies/` and hides it through `.git/info/exclude`, so no tracked file changes. In a linked git worktree the memory lives in the main checkout; the command prints that folder, and every `.legacies/` path below means it.
 2. Read what already exists, cheapest first:
    - README files, CLAUDE.md, AGENTS.md, the index pages under docs/
    - the manifest and configs: package.json, tsconfig paths, framework config, supabase/ or migrations, pyproject, *.csproj

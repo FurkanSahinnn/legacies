@@ -53,9 +53,9 @@ For every error path, include:
 
 ## Architecture Pattern Guidance
 
-- ReAct: best for exploratory tasks with uncertain path.
-- Function-calling: best for structured deterministic flows.
-- Hybrid (recommended): ReAct planning + typed tool execution.
+- Exploratory tasks with an uncertain path: a tool-use loop where the model picks the next typed tool call. Current models reason between calls on their own, so do not prompt for written Thought/Action/Observation steps.
+- Structured, deterministic flows: put the order of steps in code and call the model for the single steps.
+- Mixed tasks: a code-driven workflow that hands only its open-ended steps to a tool-use loop.
 
 ## Benchmarking
 

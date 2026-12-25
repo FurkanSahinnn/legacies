@@ -184,3 +184,40 @@ test('commands outside a memory project fail with a clear message', () => {
   assert.equal(res.status, 2);
   assert.match(res.stderr, /legacies init/);
 });
+
+test('without a session id every day gets its own handoff card, and Codex sessions their own', () => {
+  const root = gitRepo();
+  const base = initMemory(root);
+  const cards = () => fs.readdirSync(path.join(base, 'sessions')).filter((f) => f.endsWith('.md')).sort();
+  const none = { CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '', CODEX_THREAD_ID: '' };
+  assert.equal(cli(root, ['handoff', '--text', 'today'], { env: none }).status, 0);
+  // Another day's card, under the name that day would have given it.
+  const [today] = cards();
+  const id = /-([A-Za-z0-9]+)\.md$/.exec(today)[1];
+  const now = new Date();
+  const digits = [now.getFullYear() % 100, now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('');
+  assert.ok(id.includes(digits), `${id} names no day`);
+
+  // Codex ids are UUIDv7: two sessions of the same minute share the first 8 digits.
+  for (const [thread, text] of [['019b57a1-0001-7aaa-8bbb-1111aaaa2222', 'first'], ['019b57a1-9002-7ccc-8ddd-3333bbbb4444', 'second']]) {
+    assert.equal(cli(root, ['handoff', '--text', text], { env: { ...none, CODEX_THREAD_ID: thread } }).status, 0);
+  }
+  assert.equal(cards().length, 3, cards().join(', '));
+  assert.equal(cli(root, ['handoff', '--text', 'first again'], { env: { ...none, CODEX_THREAD_ID: '019b57a1-0001-7aaa-8bbb-1111aaaa2222' } }).status, 0);
+  assert.equal(cards().length, 3);
+});
+
+test('search and the written index keep the mark of a stale note', () => {
+  const root = gitRepo();
+  const base = initMemory(root);
+  cli(root, ['add', '--type', 'gotcha', '--title', 'Session helper', '--paths', 'src/auth/**', '--text', 'x']);
+  assert.doesNotMatch(cli(root, ['search', 'session', 'helper']).stdout, /⚠/);
+  write(root, 'src/auth/session.ts', 'export const changed = 1;\n');
+  commit(root, 'change');
+  assert.match(cli(root, ['search', 'session', 'helper']).stdout, /⚠ doğrulanmalı/);
+  cli(root, ['add', '--type', 'howto', '--title', 'Unrelated', '--text', 'y']);
+  const index = () => fs.readFileSync(path.join(base, 'memory', 'INDEX.md'), 'utf8');
+  assert.match(index(), /Session helper.*⚠/);
+  cli(root, ['verify', 'memory/gotcha/session-helper.md']);
+  assert.doesNotMatch(index(), /⚠/);
+});

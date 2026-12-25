@@ -35,6 +35,13 @@ test('removeAgentsBlock drops the block an earlier version wrote and keeps the r
   assert.equal(removeAgentsBlock(withBlock).trim(), user.trim());
 });
 
+test("removeAgentsBlock leaves the user's own blank lines alone", () => {
+  const before = '# Style\n\n```python\nimport os\n\n\ndef main():\n    pass\n```\n';
+  const after = '\n## Tests\n\nRun them.\n';
+  const block = '<!-- legacies:start -->\n- Run legacies search first.\n<!-- legacies:end -->\n';
+  assert.equal(removeAgentsBlock(`${before}\n${block}${after}`), `${before}${after}`);
+});
+
 // A Codex home with hooks turned on, plus a launcher folder, both thrown away after the test.
 function codexEnv() {
   const home = tempDir('codex-home-');

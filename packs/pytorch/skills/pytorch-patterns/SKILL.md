@@ -38,7 +38,7 @@ data = data.cuda()
 Set all random seeds for reproducible results.
 
 ```python
-# Good: Full reproducibility setup
+# Good: Seed every random number generator
 def set_seed(seed: int = 42) -> None:
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
@@ -46,6 +46,8 @@ def set_seed(seed: int = 42) -> None:
     random.seed(seed)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
+    # Only seeds and cuDNN are covered above. For other nondeterministic operations:
+    # torch.use_deterministic_algorithms(True)  # raises where no deterministic version exists
 
 # Bad: No seed control
 model = MyModel()  # Different weights every run
@@ -146,7 +148,7 @@ def train_one_epoch(
     for batch_idx, (data, target) in enumerate(dataloader):
         data, target = data.to(device), target.to(device)
 
-        optimizer.zero_grad(set_to_none=True)  # More efficient than zero_grad()
+        optimizer.zero_grad()  # Sets gradients to None by default since PyTorch 2.0
 
         # Mixed precision training
         with torch.amp.autocast("cuda", enabled=scaler is not None):
@@ -173,7 +175,7 @@ def train_one_epoch(
 
 ```python
 # Good: Proper evaluation
-@torch.no_grad()  # More efficient than wrapping in torch.no_grad() block
+@torch.no_grad()  # Same effect as a `with torch.no_grad():` block around the body
 def evaluate(
     model: nn.Module,
     dataloader: DataLoader,
@@ -338,7 +340,7 @@ model = torch.compile(model, mode="reduce-overhead")
 |-------|-------------|
 | `model.train()` / `model.eval()` | Always set mode before train/eval |
 | `torch.no_grad()` | Disable gradients for inference |
-| `optimizer.zero_grad(set_to_none=True)` | More efficient gradient clearing |
+| `optimizer.zero_grad()` | Clear gradients; sets them to None by default since 2.0 |
 | `.to(device)` | Device-agnostic tensor/model placement |
 | `torch.amp.autocast` | Mixed precision for 2x speed |
 | `pin_memory=True` | Faster CPU→GPU data transfer |
@@ -360,9 +362,9 @@ model.eval()
 with torch.no_grad():
     output = model(val_data)
 
-# Bad: In-place operations breaking autograd
-x = F.relu(x, inplace=True)  # Can break gradient computation
-x += residual                  # In-place add breaks autograd graph
+# Risky: In-place operations raise an error in backward() when autograd saved the old value
+x = F.relu(x, inplace=True)
+x += residual
 
 # Good: Out-of-place operations
 x = F.relu(x)

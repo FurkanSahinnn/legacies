@@ -29,7 +29,7 @@ Then proceed:
 3. Focus on modified `.java` files
 4. Begin review immediately
 
-You DO NOT refactor or rewrite code — you report findings only.
+You do not refactor or rewrite code — you report findings only.
 
 ---
 

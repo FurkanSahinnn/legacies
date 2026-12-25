@@ -53,9 +53,10 @@ export class ItemsPage {
   }
 
   async search(query: string) {
+    // Start waiting before the action: a fast response could arrive first
+    const response = this.page.waitForResponse(resp => resp.url().includes('/api/search'))
     await this.searchInput.fill(query)
-    await this.page.waitForResponse(resp => resp.url().includes('/api/search'))
-    await this.page.waitForLoadState('networkidle')
+    await response
   }
 
   async getItemCount() {
@@ -177,19 +178,23 @@ await page.locator('[data-testid="button"]').click()
 // Bad: arbitrary timeout
 await page.waitForTimeout(5000)
 
-// Good: wait for specific condition
-await page.waitForResponse(resp => resp.url().includes('/api/data'))
+// Good: wait for the response, starting before the action that triggers it
+const response = page.waitForResponse(resp => resp.url().includes('/api/data'))
+await page.getByRole('button', { name: 'Load' }).click()
+await response
 ```
 
 **Animation timing:**
 ```typescript
-// Bad: click during animation
-await page.click('[data-testid="menu-item"]')
-
-// Good: wait for stability
-await page.locator('[data-testid="menu-item"]').waitFor({ state: 'visible' })
+// Bad: networkidle says nothing about animations, and force skips the check that does
 await page.waitForLoadState('networkidle')
+await page.locator('[data-testid="menu-item"]').click({ force: true })
+
+// Good: click() waits until the element has stopped moving
 await page.locator('[data-testid="menu-item"]').click()
+
+// Good for screenshots: finish or cancel animations first
+await page.screenshot({ path: 'artifacts/menu.png', animations: 'disabled' })
 ```
 
 ## Artifact Management
@@ -238,7 +243,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - run: npm ci
       - run: npx playwright install --with-deps
       - run: npx playwright test
@@ -297,11 +302,12 @@ test('trade execution', async ({ page }) => {
   await expect(preview).toContainText('1.0')
 
   // Confirm and wait for the server to settle the trade
-  await page.locator('[data-testid="confirm-trade"]').click()
-  await page.waitForResponse(
+  const settled = page.waitForResponse(
     resp => resp.url().includes('/api/trade') && resp.status() === 200,
     { timeout: 30000 }
   )
+  await page.locator('[data-testid="confirm-trade"]').click()
+  await settled
 
   await expect(page.locator('[data-testid="trade-success"]')).toBeVisible()
 })

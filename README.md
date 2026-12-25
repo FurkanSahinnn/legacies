@@ -295,6 +295,8 @@ The setup program asks for the scope. To do it by hand, first add the marketplac
 
 No file in the repository changes: the `.legacies/` folder is hidden through `.git/info/exclude` rather than the committed `.gitignore`.
 
+**Git worktrees:** folders made with `git worktree add` (`claude --worktree` included) use the memory of the main checkout. Notes and handoff cards are written there, so they outlive the worktree. Whether a note is stale is worked out against the worktree's own branch. A worktree that has a `.legacies/` folder of its own keeps using it. The code graph is shared and built from the main checkout's code. The Codex and OpenCode adapters are installed per folder; to use them in a worktree, run the install command there as well.
+
 Which sentence opens which skill, what happens on its own, and all the skills: [User guide](docs/KULLANIM.md) (in Turkish), sections 3 and 4.
 
 ## Your own CLAUDE.md and AGENTS.md

@@ -30,13 +30,14 @@ export function loadCatalog(pluginRoot) {
 }
 
 // This folder's plugins from `claude plugin list --json`. Local scope wins over project scope, as in
-// Claude Code; `scopes` lists every scope the plugin is installed at here.
+// Claude Code; `scopes` lists every scope the plugin is installed at here. `enabled` is what holds in this
+// folder; `projectEnabled` only repeats .claude/settings.json, also when this user turned the plugin off.
 export function projectPlugins(listed, root) {
   const here = new Map();
   for (const p of listed) {
     if (p.scope === 'user' || !samePath(p.projectPath, root)) continue;
     const previous = here.get(p.id);
-    const effective = previous && p.scope !== 'local' ? previous : { scope: p.scope, on: Boolean(p.projectEnabled || p.enabled) };
+    const effective = previous && p.scope !== 'local' ? previous : { scope: p.scope, on: Boolean(p.enabled) };
     here.set(p.id, { scope: effective.scope, on: effective.on, scopes: [...(previous?.scopes || []), p.scope] });
   }
   return here;
@@ -75,17 +76,17 @@ export function buildGroups({ catalog, detection, plugins, personal = [], hasBin
     const hit = packHits.get(pack.id);
     const value = packPluginId(pack.id);
     const hint = [hit ? null : pack.layer, packContents(pack.manifest), hit?.reasons.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
-    return { value, label: pack.id, hint, checked: on(value) || Boolean(hit && !hit.weak) };
+    return { value, label: pack.id, hint, on: on(value), checked: on(value) || Boolean(hit && !hit.weak) };
   };
   const officialOption = (plugin) => {
     const hit = officialHits.get(plugin.name);
     const value = `${plugin.name}@${OFFICIAL}`;
     const hint = [officialHint(plugin, hasBinary), hit?.reasons[0]].filter(Boolean).join(' · ');
-    return { value, label: `${plugin.name} (resmi)`, hint, checked: on(value) || Boolean(hit && !hit.weak && safeToPrecheck(plugin, hasBinary)) };
+    return { value, label: `${plugin.name} (resmi)`, hint, on: on(value), checked: on(value) || Boolean(hit && !hit.weak && safeToPrecheck(plugin, hasBinary)) };
   };
   const mine = personal.map((p) => {
     const value = `${p.name}@${PERSONAL_MARKETPLACE}`;
-    return { value, label: p.name, hint: p.description || '', checked: on(value) };
+    return { value, label: p.name, hint: p.description || '', on: on(value), checked: on(value) };
   });
   return [
     { title: 'Bu projede tespit edilenler', options: [...catalog.packs.filter((p) => packHits.has(p.id)).map(packOption), ...catalog.official.filter((o) => officialHits.has(o.name)).map(officialOption)] },

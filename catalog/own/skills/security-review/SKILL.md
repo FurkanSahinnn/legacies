@@ -26,13 +26,13 @@ To audit existing changes rather than write new code, the `legacies:security-rev
 
 ### 1. Secrets Management
 
-#### FAIL: NEVER Do This
+#### FAIL: Secrets in source code
 ```typescript
 const apiKey = "sk-proj-xxxxx"  // Hardcoded secret
 const dbPassword = "password123" // In source code
 ```
 
-#### PASS: ALWAYS Do This
+#### PASS: Secrets from the environment
 ```typescript
 const apiKey = process.env.OPENAI_API_KEY
 const dbUrl = process.env.DATABASE_URL
@@ -113,14 +113,14 @@ function validateFileUpload(file: File) {
 
 ### 3. SQL Injection Prevention
 
-#### FAIL: NEVER Concatenate SQL
+#### FAIL: Concatenated SQL
 ```typescript
 // DANGEROUS - SQL Injection vulnerability
 const query = `SELECT * FROM users WHERE email = '${userEmail}'`
 await db.query(query)
 ```
 
-#### PASS: ALWAYS Use Parameterized Queries
+#### PASS: Parameterized queries
 ```typescript
 // Safe - parameterized query
 const { data } = await supabase
@@ -163,7 +163,7 @@ res.setHeader('Set-Cookie',
 #### Authorization Checks
 ```typescript
 export async function deleteUser(userId: string, requesterId: string) {
-  // ALWAYS verify authorization first
+  // Verify authorization first
   const requester = await db.users.findUnique({
     where: { id: requesterId }
   })
@@ -211,7 +211,7 @@ On large tables, write `(SELECT auth.uid())` instead of a bare `auth.uid()`, so 
 ```typescript
 import DOMPurify from 'isomorphic-dompurify'
 
-// ALWAYS sanitize user-provided HTML
+// Sanitize user-provided HTML before rendering it
 function renderUserContent(html: string) {
   const clean = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: ['b', 'i', 'em', 'strong', 'p'],
@@ -226,6 +226,11 @@ function renderUserContent(html: string) {
 Start strict and loosen only with a documented removal plan. Do not default to
 `'unsafe-inline'` or `'unsafe-eval'`; they neutralize much of CSP's protection
 and should be treated as temporary compatibility debt.
+
+`script-src 'self'` blocks the inline scripts that Next.js itself emits. There,
+set the policy per request with a nonce in `proxy.ts` (`middleware.ts` before
+Next.js 16) instead of the static header below; pages with a nonce are rendered
+dynamically.
 
 ```typescript
 // next.config.js
@@ -292,7 +297,7 @@ import rateLimit from 'express-rate-limit'
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // 100 requests per window
+  limit: 100, // 100 requests per window (named max before v7)
   message: 'Too many requests'
 })
 
@@ -305,14 +310,14 @@ app.use('/api/', limiter)
 // Aggressive rate limiting for searches
 const searchLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 10, // 10 requests per minute
+  limit: 10, // 10 requests per minute
   message: 'Too many search requests'
 })
 
 app.use('/api/search', searchLimiter)
 ```
 
-`express-rate-limit` is Express middleware. Next.js route handlers and middleware need a shared store instead: a Redis-backed limiter (for example `@upstash/ratelimit`, or `INCR` plus `EXPIRE` on a per-window key), keyed by user id when authenticated and by IP otherwise.
+`express-rate-limit` is Express middleware. Next.js route handlers and `proxy.ts` (`middleware.ts` before Next.js 16) need a shared store instead: a Redis-backed limiter (for example `@upstash/ratelimit`, or `INCR` plus `EXPIRE` on a per-window key), keyed by user id when authenticated and by IP otherwise.
 
 #### Verification Steps
 - [ ] Rate limiting on all API endpoints
@@ -378,7 +383,7 @@ npm outdated
 
 #### Lock Files
 ```bash
-# ALWAYS commit lock files (package-lock.json, pnpm-lock.yaml, yarn.lock, bun.lock)
+# Commit lock files (package-lock.json, pnpm-lock.yaml, yarn.lock, bun.lock)
 git add package-lock.json
 
 # Use in CI/CD for reproducible builds
@@ -434,7 +439,7 @@ test('enforces rate limits', async () => {
 
 ## Pre-Deployment Security Checklist
 
-Before ANY production deployment:
+Before every production deployment:
 
 - [ ] **Secrets**: No hardcoded secrets, all in env vars
 - [ ] **Input Validation**: All user inputs validated

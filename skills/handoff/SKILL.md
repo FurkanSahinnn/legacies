@@ -5,7 +5,7 @@ description: Write or update this session's handoff card in legacies memory, so 
 
 # Handoff: leave the next session a short, exact card
 
-Each session has one card. Running the command again rewrites it in place. The session id is picked up automatically.
+Each session has one card, and running the command again replaces it. In Claude Code and Codex the session id is picked up automatically. Elsewhere, such as in OpenCode, all sessions of one day share a card (`.legacies/sessions/*-m<YYMMDD>.md`): read it first and keep what is still open in it.
 
 If the session also changed another project, write that project's card into its own memory with `legacies handoff --project "<its folder>" <<'EOF' …`. The Stop reminder names each project that needs one.
 
@@ -34,4 +34,4 @@ EOF
 - **STATE.md.** If the project's focus changed, update `.legacies/STATE.md` too.
 - **Durable lessons.** A lesson that will matter after this task belongs in a note: use the Legacies remember skill (`/legacies:remember` in Claude Code, `$legacies:remember` in Codex).
 - **Nothing worth keeping.** If the session produced nothing worth a card, such as a trivial change, run `legacies handoff --skip "<reason>"` instead.
-- **Language.** Write in the user's language.
+- **Language.** Write in the user's language, headings included. The Turkish headings above are only an example.

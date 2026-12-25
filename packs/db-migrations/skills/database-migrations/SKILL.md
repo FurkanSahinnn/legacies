@@ -236,7 +236,7 @@ npx kysely migrate list
 // migrations/2024_01_15_001_create_user_profile.ts
 import { type Kysely, sql } from 'kysely'
 
-// IMPORTANT: Always use Kysely<any>, not your typed DB interface.
+// Use Kysely<any>, not your typed DB interface.
 // Migrations are frozen in time and must not depend on current schema types.
 export async function up(db: Kysely<any>): Promise<void> {
   await db.schema
