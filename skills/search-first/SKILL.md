@@ -176,17 +176,17 @@ Result: Zero custom code, battle-tested solution
 ```
 Need: Resilient HTTP client with retries and timeout handling
 Search: npm "http client retry", PyPI "httpx retry"
-Found: got (Node) with retry plugin, httpx (Python) with built-in retry
-Action: ADOPT — use got/httpx directly with retry config
+Found: got (Node) retries failed requests by default; httpx (Python) retries only failed connections, so pair it with tenacity
+Action: ADOPT — got with its retry options, or httpx + tenacity
 Result: Zero custom code, production-proven libraries
 ```
 
 ### Example 3: "Add config file linter"
 ```
 Need: Validate project config files against a schema
-Search: npm "config linter schema", "json schema validator cli"
-Found: ajv-cli (score: 8/10)
-Action: ADOPT + EXTEND — install ajv-cli, write project-specific schema
+Search: npm and PyPI "json schema validator cli"
+Found: check-jsonschema (PyPI, maintained); ajv-cli (npm) has had no release for years
+Action: ADOPT + EXTEND — install check-jsonschema, write project-specific schema
 Result: 1 package + 1 schema file, no custom validation logic
 ```
 
