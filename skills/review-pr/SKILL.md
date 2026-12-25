@@ -11,6 +11,8 @@ argument-hint: "[PR number or URL] [--focus=code,ts,react,db,security,errors,typ
 
 Arguments: $ARGUMENTS
 
+Codex leaves the line above as a placeholder: there, take the arguments from the text after the skill's name in the user's message.
+
 Run a comprehensive multi-perspective review. This skill only reviews: don't edit files, commit, push or post to GitHub unless the user asks.
 
 ## 1. Pick the target

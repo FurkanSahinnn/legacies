@@ -11,6 +11,8 @@ argument-hint: "[feature description | path/to/spec.md]"
 
 Request: $ARGUMENTS
 
+Codex leaves the line above as a placeholder: there, take the request from the text after the skill's name in the user's message.
+
 Create an implementation plan before writing any code. Until the user explicitly confirms the plan, write nothing outside `.legacies/`: no source edits, no new files, no commands that change the project. The plan file is the only thing you write (plus `legacies init` if the folder is missing).
 
 Plan in this session. In a large repo you may hand the code sweep to an Explore subagent and keep only its conclusions.

@@ -10,6 +10,8 @@ argument-hint: "[what to build]"
 
 Request: $ARGUMENTS
 
+Codex leaves the line above as a placeholder: there, take the request from the text after the skill's name in the user's message.
+
 A spec is the shared answer to "what are we building, why, and how will we know it is done". Its job is to surface misunderstandings before any code exists. Until the user approves it, write nothing outside `.legacies/`.
 
 ## Steps
