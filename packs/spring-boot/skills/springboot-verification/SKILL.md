@@ -128,7 +128,7 @@ Test controller layer with full Spring context:
 class UserControllerTest {
 
   @Autowired private MockMvc mockMvc;
-  @MockBean private UserService userService;
+  @MockitoBean private UserService userService; // Spring Boot 3.4+; @MockBean was removed in 4.0
 
   @Test
   void createUser_validInput_returns201() throws Exception {

@@ -95,9 +95,11 @@ public record MarketResponse(Long id, String name, MarketStatus status) {
 
 ```java
 @ControllerAdvice
-class GlobalExceptionHandler {
-  @ExceptionHandler(MethodArgumentNotValidException.class)
-  ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {
+// The base class keeps 400/404/405 for Spring MVC's own exceptions; without it handleGeneric turns them into 500
+class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+  @Override
+  protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+      HttpHeaders headers, HttpStatusCode status, WebRequest request) {
     String message = ex.getBindingResult().getFieldErrors().stream()
         .map(e -> e.getField() + ": " + e.getDefaultMessage())
         .collect(Collectors.joining(", "));

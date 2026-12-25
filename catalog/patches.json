@@ -1615,6 +1615,10 @@
     {
       "find": "you MUST configure",
       "replace": "you must configure"
+    },
+    {
+      "find": "class GlobalExceptionHandler {\n  @ExceptionHandler(MethodArgumentNotValidException.class)\n  ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {\n",
+      "replace": "// The base class keeps 400/404/405 for Spring MVC's own exceptions; without it handleGeneric turns them into 500\nclass GlobalExceptionHandler extends ResponseEntityExceptionHandler {\n  @Override\n  protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,\n      HttpHeaders headers, HttpStatusCode status, WebRequest request) {\n"
     }
   ],
   "ecc/skills/perl-patterns/SKILL.md": [
@@ -2001,6 +2005,18 @@
     {
       "find": "- Batch writes with `saveAll` and `hibernate.jdbc.batch_size`\n",
       "replace": "- Batch writes with `saveAll` and `hibernate.jdbc.batch_size`; inserts are only batched with `GenerationType.SEQUENCE`, not with `IDENTITY`\n"
+    }
+  ],
+  "ecc/skills/springboot-tdd/SKILL.md": [
+    {
+      "find": "  @MockBean MarketService marketService;",
+      "replace": "  @MockitoBean MarketService marketService; // Spring Boot 3.4+; @MockBean was removed in 4.0"
+    }
+  ],
+  "ecc/skills/springboot-verification/SKILL.md": [
+    {
+      "find": "  @MockBean private UserService userService;",
+      "replace": "  @MockitoBean private UserService userService; // Spring Boot 3.4+; @MockBean was removed in 4.0"
     }
   ]
 }

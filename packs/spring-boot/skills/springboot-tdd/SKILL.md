@@ -53,7 +53,7 @@ Patterns:
 @WebMvcTest(MarketController.class)
 class MarketControllerTest {
   @Autowired MockMvc mockMvc;
-  @MockBean MarketService marketService;
+  @MockitoBean MarketService marketService; // Spring Boot 3.4+; @MockBean was removed in 4.0
 
   @Test
   void returnsMarkets() throws Exception {
