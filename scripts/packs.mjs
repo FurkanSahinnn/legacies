@@ -72,7 +72,8 @@ async function packs(flags) {
     return;
   }
   if (action === 'suggest' || action === 'list') {
-    const info = await inspectProject(PLUGIN_ROOT, root);
+    const info = await inspectProject(PLUGIN_ROOT, root, { stateOptional: action === 'suggest' });
+    if (info.unknown) process.stderr.write(`legacies packs: bu projede neyin açık olduğu bilinmiyor: ${info.unknown}\n`);
     const data = action === 'suggest' ? { root, ...describeSuggestions(info) } : { root, groups: info.groups };
     if (flags.json) process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
     else if (action === 'list') printGroups(info.groups, (option) => option.on);

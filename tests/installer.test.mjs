@@ -455,6 +455,21 @@ test('packs suggest reports the packs a project\'s dependencies point to', () =>
   assert.equal(react.enabled, false);
 });
 
+test('packs suggest works without Claude Code and says that it does not know what is on', () => {
+  const s = sandbox();
+  s.env.LEGACIES_CLAUDE_BIN = '__none__';
+  const project = reactProject();
+  const json = s.cli(['packs', 'suggest', '--json'], project);
+  assert.equal(json.status, 0, json.stdout + json.stderr);
+  const react = JSON.parse(json.stdout).packs.find((p) => p.id === 'react');
+  assert.ok(react.reasons.includes('package.json: react'), json.stdout);
+  assert.equal(react.enabled, null);
+  assert.match(json.stderr, /bilinmiyor.*claude/);
+  assert.match(s.cli(['packs', 'suggest'], project).stdout, /react ·/);
+  const list = s.cli(['packs', 'list'], project);
+  assert.equal(list.status, 1, 'the list marks what is on, so it still needs Claude Code');
+});
+
 test('packs add installs a pack at local scope and copies its rules without touching git', () => {
   const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
   const project = reactProject();
