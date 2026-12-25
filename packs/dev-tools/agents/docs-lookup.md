@@ -57,7 +57,7 @@ Input: "How do I configure Next.js middleware?"
 
 Action: Call the resolve-library-id tool (e.g. mcp__context7__resolve-library-id) with libraryName "Next.js", query as above; pick `/vercel/next.js` or versioned ID; call the query-docs tool (e.g. mcp__context7__query-docs) with that libraryId and same query; summarize and include middleware example from docs.
 
-Output: Concise steps plus a code block for `middleware.ts` (or equivalent) from the docs.
+Output: Concise steps plus a code block from the docs for `proxy.ts` (`middleware.ts` before Next.js 16).
 
 ### Example: API usage
 

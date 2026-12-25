@@ -163,7 +163,7 @@ services:
           import common_proxy
         }
         basic_auth /admin/* {
-          admin \$2a\$14$...
+          admin $\$2a$\$14$$...   # double every $ of the hash, or Compose interpolates it
         }
       }
 ```
@@ -211,7 +211,7 @@ services:
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - db-data:/var/lib/postgresql   # postgres 18+; up to 17 it is /var/lib/postgresql/data
     x-machines: db-machine
 
 volumes:

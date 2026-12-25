@@ -475,6 +475,14 @@
     {
       "find": "For the ECC repository's maintainer release path, especially `ECC-031` and any\nfollow-up where tag identity, npm provenance, and announcement evidence must\nall line up, read [references/ecc-release-checklist.md](references/ecc-release-checklist.md)\nbefore mutating tags, npm dist-tags, or GitHub Releases. That checklist\ncaptures the exact-green-main, signed-tag, registry-readback, and announcement\nrequirements that the generic examples below do not.\n\n",
       "replace": ""
+    },
+    {
+      "find": "gh issue list --label \"stale\" --state open\n",
+      "replace": "gh issue list --state open --search \"updated:<YYYY-MM-DD\"   # the date 14 days ago\n"
+    },
+    {
+      "find": "select(.updatedAt < \"2026-03-01\")",
+      "replace": "select(.updatedAt < \"YYYY-MM-DD\")"
     }
   ],
   "ecc/skills/agent-security-hardening/SKILL.md": [
@@ -1197,6 +1205,74 @@
     {
       "find": "- Run AFTER `/superpowers:systematic-debugging` (which finds the other 54 bug types)\n- Run BEFORE `/superpowers:verification-before-completion` (which verifies fixes work)\n- Feeds into `/superpowers:test-driven-development` — every bug found here should get a test\n",
       "replace": "- Run after the `debugging` skill, which finds the other kinds of bug\n- Run before `verification-loop`, which verifies that fixes work\n- Feeds into `tdd-workflow`: every bug found here should get a test\n"
+    }
+  ],
+  "ecc/commands/jira.md": [
+    {
+      "find": "Add `jira` to your `mcpServers` config (see `mcp-configs/mcp-servers.json` for the template).",
+      "replace": "Add `jira` to your `mcpServers` config (the `jira-integration` skill has the template)."
+    },
+    {
+      "find": "- **MCP config:** `mcp-configs/mcp-servers.json` → `jira`\n",
+      "replace": ""
+    }
+  ],
+  "ecc/skills/jira-integration/SKILL.md": [
+    {
+      "find": "      \"JIRA_EMAIL\": \"your.email@example.com\",",
+      "replace": "      \"JIRA_USERNAME\": \"your.email@example.com\","
+    },
+    {
+      "find": "Prefer setting `JIRA_URL`, `JIRA_EMAIL`, and `JIRA_API_TOKEN` in",
+      "replace": "Prefer setting `JIRA_URL`, `JIRA_USERNAME`, and `JIRA_API_TOKEN` in"
+    },
+    {
+      "find": "  --data-urlencode \"jql=project = PROJ AND status = 'In Progress'\" \\\n  \"$JIRA_URL/rest/api/3/search\"\n```\n",
+      "replace": "  --data-urlencode \"jql=project = PROJ AND status = 'In Progress'\" \\\n  --data-urlencode \"fields=summary,status,assignee\" \\\n  \"$JIRA_URL/rest/api/3/search/jql\"\n```\n\nAtlassian removed the older `/rest/api/3/search`. The new endpoint returns only issue ids unless you ask for `fields`, and pages with `nextPageToken` instead of `startAt`.\n"
+    }
+  ],
+  "ecc/agents/docs-lookup.md": [
+    {
+      "find": "a code block for `middleware.ts` (or equivalent) from the docs.",
+      "replace": "a code block from the docs for `proxy.ts` (`middleware.ts` before Next.js 16)."
+    }
+  ],
+  "ecc/skills/documentation-lookup/SKILL.md": [
+    {
+      "find": "include a minimal `middleware.ts` example",
+      "replace": "include a minimal `proxy.ts` example (`middleware.ts` before Next.js 16)"
+    }
+  ],
+  "ecc/skills/flox-environments/SKILL.md": [
+    {
+      "find": "nodejs.version = \"^20.0\"          # Semver range: latest 20.x",
+      "replace": "nodejs.version = \"^24.0\"          # Semver range: latest 24.x"
+    },
+    {
+      "find": "nodejs.version = \"^20.0\"\n",
+      "replace": "nodejs.version = \"^24.0\"\n"
+    },
+    {
+      "find": "# macOS frameworks\nSecurity.pkg-path = \"darwin.apple_sdk.frameworks.Security\"\nSecurity.systems = [\"x86_64-darwin\", \"aarch64-darwin\"]\n",
+      "replace": "# macOS-only tools\nxcodegen.pkg-path = \"xcodegen\"\nxcodegen.systems = [\"x86_64-darwin\", \"aarch64-darwin\"]\n"
+    },
+    {
+      "find": "# IMPORTANT: gcc alone doesn't expose",
+      "replace": "# gcc alone doesn't expose"
+    },
+    {
+      "find": "[include]\nbase.floxhub = \"myorg/python-base\"",
+      "replace": "[include]\nenvironments = [{ remote = \"myorg/python-base\" }]"
+    }
+  ],
+  "ecc/skills/uncloud/SKILL.md": [
+    {
+      "find": "      - db-data:/var/lib/postgresql/data\n",
+      "replace": "      - db-data:/var/lib/postgresql   # postgres 18+; up to 17 it is /var/lib/postgresql/data\n"
+    },
+    {
+      "find": "          admin $2a$14$...\n",
+      "replace": "          admin $$2a$$14$$...   # double every $ of the hash, or Compose interpolates it\n"
     }
   ]
 }

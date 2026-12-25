@@ -92,7 +92,7 @@ rustup.pkg-path = "rustup"
 ```toml
 [install]
 nodejs.pkg-path = "nodejs"
-nodejs.version = "^20.0"          # Semver range: latest 20.x
+nodejs.version = "^24.0"          # Semver range: latest 24.x
 
 postgres.pkg-path = "postgresql"
 postgres.version = "16.2"         # Exact version
@@ -106,9 +106,9 @@ postgres.version = "16.2"         # Exact version
 valgrind.pkg-path = "valgrind"
 valgrind.systems = ["x86_64-linux", "aarch64-linux"]
 
-# macOS frameworks
-Security.pkg-path = "darwin.apple_sdk.frameworks.Security"
-Security.systems = ["x86_64-darwin", "aarch64-darwin"]
+# macOS-only tools
+xcodegen.pkg-path = "xcodegen"
+xcodegen.systems = ["x86_64-darwin", "aarch64-darwin"]
 
 # GNU tools on macOS (where BSD defaults differ)
 coreutils.pkg-path = "coreutils"
@@ -174,7 +174,7 @@ on-activate = """
 ```toml
 [install]
 nodejs.pkg-path = "nodejs"
-nodejs.version = "^20.0"
+nodejs.version = "^24.0"
 
 [hook]
 on-activate = """
@@ -227,7 +227,7 @@ common = """
 gcc.pkg-path = "gcc13"
 gcc.pkg-group = "compilers"
 
-# IMPORTANT: gcc alone doesn't expose libstdc++ headers — you need gcc-unwrapped
+# gcc alone doesn't expose libstdc++ headers — you need gcc-unwrapped
 gcc-unwrapped.pkg-path = "gcc-unwrapped"
 gcc-unwrapped.pkg-group = "libraries"
 
@@ -431,7 +431,7 @@ Compose environments with `[include]`:
 
 ```toml
 [include]
-base.floxhub = "myorg/python-base"
+environments = [{ remote = "myorg/python-base" }]
 
 [install]
 # Project-specific additions on top of base

@@ -618,8 +618,14 @@
     "ecc/agents/e2e-runner.md",
     "ecc/skills/browser-qa/SKILL.md",
     "ecc/skills/windows-desktop-e2e/SKILL.md",
+    "ecc/agents/docs-lookup.md",
+    "ecc/commands/jira.md",
     "ecc/skills/codehealth-mcp/SKILL.md",
-    "ecc/skills/github-ops/SKILL.md"
+    "ecc/skills/documentation-lookup/SKILL.md",
+    "ecc/skills/flox-environments/SKILL.md",
+    "ecc/skills/github-ops/SKILL.md",
+    "ecc/skills/jira-integration/SKILL.md",
+    "ecc/skills/uncloud/SKILL.md"
   ],
   "patchFailures": [],
   "unusedPatches": [],
