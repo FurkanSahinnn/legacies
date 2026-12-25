@@ -447,6 +447,66 @@
     {
       "find": "- `frontend-patterns` — React component patterns",
       "replace": "- `react-patterns` (react pack) — React component patterns"
+    },
+    {
+      "find": "uses Rolldown (v7+) or Rollup (v5–v6)",
+      "replace": "uses Rolldown (v8+) or Rollup (v5–v7)"
+    },
+    {
+      "find": "converts CJS/UMD deps to ESM once via esbuild and caches",
+      "replace": "converts CJS/UMD deps to ESM once via Rolldown (esbuild before v8) and caches"
+    },
+    {
+      "find": "import { defineConfig } from 'vite'\nimport react from '@vitejs/plugin-react'\n\nexport default defineConfig({\n  plugins: [react()],\n  resolve: {\n    alias: { '@': new URL('./src', import.meta.url).pathname },",
+      "replace": "import { fileURLToPath } from 'node:url'\nimport { defineConfig } from 'vite'\nimport react from '@vitejs/plugin-react'\n\nexport default defineConfig({\n  plugins: [react()],\n  resolve: {\n    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },"
+    },
+    {
+      "find": "| `@vitejs/plugin-react-swc` | React HMR + Fast Refresh via SWC | Default for React apps (faster than Babel variant) |\n| `@vitejs/plugin-react` | React HMR + Fast Refresh via Babel | Only if you need Babel plugins (emotion, MobX decorators) |",
+      "replace": "| `@vitejs/plugin-react` | React HMR + Fast Refresh via Oxc | Default for React apps |\n| `@vitejs/plugin-react-swc` | React HMR + Fast Refresh via SWC | Only if you need SWC plugins |"
+    },
+    {
+      "find": "| `vite-tsconfig-paths` | Honors `tsconfig.json` `paths` aliases | Any time you already have aliases in `tsconfig.json` |\n",
+      "replace": ""
+    },
+    {
+      "find": "`hotUpdate` (custom HMR — replaces deprecated `handleHotUpdate` in v7+).",
+      "replace": "`handleHotUpdate` (custom HMR; `hotUpdate` is its per-environment successor, v6+)."
+    },
+    {
+      "find": "      // Object form: group specific packages\n      manualChunks: {\n        'react-vendor': ['react', 'react-dom'],\n        'ui-vendor': ['@radix-ui/react-dialog', '@radix-ui/react-popover'],\n      },\n    },\n  },\n}\n```\n\n```typescript\n// Function form: split by heuristic\nmanualChunks(id) {\n  if (id.includes('node_modules/react')) return 'react-vendor'\n  if (id.includes('node_modules')) return 'vendor'\n}\n```\n",
+      "replace": "      // Vite 8+: the object form of manualChunks fails the build and the function form is deprecated\n      codeSplitting: {\n        groups: [\n          { name: 'react-vendor', test: /node_modules[\\\\/](react|react-dom)[\\\\/]/ },\n          { name: 'vendor', test: /node_modules/ },\n        ],\n      },\n    },\n  },\n}\n```\n"
+    },
+    {
+      "find": "Dev uses esbuild/Rolldown for transforms; build uses Rolldown for bundling.",
+      "replace": "Dev serves source files unbundled; build bundles them with Rolldown."
+    },
+    {
+      "find": "Vite has no built-in solution. Mitigations:",
+      "replace": "Vite emits `vite:preloadError` on `window` but does not recover by itself. Mitigations:"
+    },
+    {
+      "find": "- Catch dynamic import errors in your router and force a page reload",
+      "replace": "- Listen for `vite:preloadError` and reload the page"
+    },
+    {
+      "find": "Vite restricts file serving to the project root. Packages outside root are blocked:",
+      "replace": "Vite restricts file serving to the workspace root it detects (`pnpm-workspace.yaml`, `lerna.json` or a `workspaces` field), otherwise to the project root. Packages outside it are blocked:"
+    },
+    {
+      "find": "manualChunks(id) {\n  if (id.includes('node_modules')) {\n    return id.split('node_modules/')[1].split('/')[0]   // one chunk per package\n  }\n}",
+      "replace": "codeSplitting: {\n  groups: [{ test: /node_modules/, name: (id) => id.split('node_modules/')[1].split('/')[0] }]   // one chunk per package\n}"
+    },
+    {
+      "find": "use `vite-tsconfig-paths` instead. Observed",
+      "replace": "set `resolve.tsconfigPaths: true` (Vite 8+; the `vite-tsconfig-paths` plugin before that). Observed"
+    },
+    {
+      "find": "| `vite-tsconfig-paths` | Instead of hand-rolled `resolve.alias` |",
+      "replace": "| `resolve.tsconfigPaths` | Instead of hand-rolled `resolve.alias` |"
+    },
+    {
+      "find": "| `manualChunks` (object) | Vendor bundle splitting |",
+      "replace": "| `codeSplitting.groups` | Vendor bundle splitting |"
     }
   ],
   "ecc/skills/dashboard-builder/SKILL.md": [
@@ -833,6 +893,54 @@
     {
       "find": "to inspect output and find heavy dependencies; enable via config or experimental flag (see Next.js docs for your version).",
       "replace": "to inspect output and find heavy dependencies: run `npx next experimental-analyze` (named `next analyze` since 16.4)."
+    }
+  ],
+  "ecc/skills/backend-patterns/SKILL.md": [
+    {
+      "find": "  findById(id: string): Promise<Market | null>\n  create(",
+      "replace": "  findById(id: string): Promise<Market | null>\n  findByIds(ids: string[]): Promise<Market[]>\n  create("
+    },
+    {
+      "find": "    // Sort by similarity\n",
+      "replace": "    // Most similar first\n"
+    },
+    {
+      "find": "      return scoreA - scoreB\n",
+      "replace": "      return scoreB - scoreA\n"
+    },
+    {
+      "find": "AS $$\nBEGIN\n  -- Start transaction automatically\n  INSERT INTO markets VALUES (market_data);\n  INSERT INTO positions VALUES (position_data);\n  RETURN jsonb_build_object('success', true);\nEXCEPTION\n  WHEN OTHERS THEN\n    -- Rollback happens automatically\n    RETURN jsonb_build_object('success', false, 'error', SQLERRM);\nEND;\n$$;",
+      "replace": "AS $$\nDECLARE\n  new_market_id markets.id%TYPE;\nBEGIN\n  -- Runs in one transaction: any error rolls back both inserts and reaches the caller as `error`.\n  -- An EXCEPTION block that returns success:false would hide it.\n  INSERT INTO markets (name) VALUES (market_data->>'name')\n  RETURNING id INTO new_market_id;\n  INSERT INTO positions (market_id, amount)\n  VALUES (new_market_id, (position_data->>'amount')::numeric);\n  RETURN jsonb_build_object('market_id', new_market_id);\nEND;\n$$;"
+    },
+    {
+      "find": "export async function GET(request: Request) {\n  const user = await requireAuth(request)\n\n  const data = await getDataForUser(user.userId)\n\n  return NextResponse.json({ success: true, data })\n}",
+      "replace": "export async function GET(request: Request) {\n  try {\n    const user = await requireAuth(request)\n    const data = await getDataForUser(user.userId)\n    return NextResponse.json({ success: true, data })\n  } catch (error) {\n    return errorHandler(error, request) // an uncaught ApiError would become a 500\n  }\n}"
+    },
+    {
+      "find": "interface User {\n  id: string\n  role:",
+      "replace": "interface User {\n  userId: string\n  role:"
+    },
+    {
+      "find": "      const user = await requireAuth(request)\n\n      if (!hasPermission(user, permission)) {\n        throw new ApiError(403, 'Insufficient permissions')\n      }\n\n      return handler(request, user)\n    }",
+      "replace": "      try {\n        const user = await requireAuth(request)\n\n        if (!hasPermission(user, permission)) {\n          throw new ApiError(403, 'Insufficient permissions')\n        }\n\n        return await handler(request, user)\n      } catch (error) {\n        return errorHandler(error, request)\n      }\n    }"
+    }
+  ],
+  "ecc/skills/nestjs-patterns/SKILL.md": [
+    {
+      "find": "  providers: [UsersService],\n",
+      "replace": "  providers: [UsersService, UsersRepository],\n"
+    },
+    {
+      "find": "  constructor(private readonly usersRepo: UsersRepository) {}\n",
+      "replace": "  constructor(private readonly usersRepo: UsersRepository) {}\n\n  async getById(id: string) {\n    return this.usersRepo.findById(id);\n  }\n"
+    },
+    {
+      "find": "  @IsEnum(UserRole)\n  role?: UserRole;\n}\n```\n",
+      "replace": "  @IsEnum(Locale)\n  locale?: Locale;\n}\n```\n\n- Leave privileged fields such as `role` out of public DTOs; a client could otherwise grant itself admin.\n"
+    },
+    {
+      "find": "    return response.status(500).json({\n",
+      "replace": "    new Logger(HttpExceptionFilter.name).error(exception);\n    return response.status(500).json({\n"
     }
   ]
 }

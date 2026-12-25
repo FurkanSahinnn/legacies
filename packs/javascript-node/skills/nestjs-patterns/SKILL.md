@@ -82,7 +82,7 @@ bootstrap();
 ```ts
 @Module({
   controllers: [UsersController],
-  providers: [UsersService],
+  providers: [UsersService, UsersRepository],
   exports: [UsersService],
 })
 export class UsersModule {}
@@ -106,6 +106,10 @@ export class UsersController {
 export class UsersService {
   constructor(private readonly usersRepo: UsersRepository) {}
 
+  async getById(id: string) {
+    return this.usersRepo.findById(id);
+  }
+
   async create(dto: CreateUserDto) {
     return this.usersRepo.create(dto);
   }
@@ -128,10 +132,12 @@ export class CreateUserDto {
   name!: string;
 
   @IsOptional()
-  @IsEnum(UserRole)
-  role?: UserRole;
+  @IsEnum(Locale)
+  locale?: Locale;
 }
 ```
+
+- Leave privileged fields such as `role` out of public DTOs; a client could otherwise grant itself admin.
 
 - Validate every request DTO with `class-validator`.
 - Use dedicated response DTOs or serializers instead of returning ORM entities directly.
@@ -168,6 +174,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       });
     }
 
+    new Logger(HttpExceptionFilter.name).error(exception);
     return response.status(500).json({
       path: request.url,
       error: 'Internal server error',
