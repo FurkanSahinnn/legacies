@@ -1082,5 +1082,31 @@
       "find": "-- MySQL legacy terminology, still common in existing fleets\n",
       "replace": "-- MariaDB and older MySQL; removed in MySQL 8.4\n"
     }
+  ],
+  "ecc/skills/redis-patterns/SKILL.md": [
+    {
+      "find": "| Bloom filter / HLL | HyperLogLog | `hll:pageviews` |",
+      "replace": "| Approximate unique count | HyperLogLog | `hll:pageviews` |"
+    },
+    {
+      "find": "local key = KEYS[1]\nlocal now",
+      "replace": "local key = KEYS[1]\nlocal seq_key = KEYS[2]  -- every key goes through KEYS; Cluster needs both in one slot\nlocal now"
+    },
+    {
+      "find": "    local seq_key = key .. ':seq'\n",
+      "replace": ""
+    },
+    {
+      "find": "    key = f\"ratelimit:sliding:{user_id}\"\n    now = int(time.time() * 1000)\n    return bool(sliding_window(keys=[key], args=[now, 60000, 100]))",
+      "replace": "    key = f\"ratelimit:sliding:{{{user_id}}}\"  # {...} is a hash tag: both keys share a slot\n    now = int(time.time() * 1000)\n    return bool(sliding_window(keys=[key, f\"{key}:seq\"], args=[now, 60000, 100]))"
+    },
+    {
+      "find": "from redis.cluster import RedisCluster\n\nr = RedisCluster(\n    startup_nodes=[{\"host\": \"redis-1\", \"port\": 6379}],\n    decode_responses=True,\n    skip_full_coverage_check=True,\n)",
+      "replace": "from redis.cluster import ClusterNode, RedisCluster\n\nr = RedisCluster(\n    startup_nodes=[ClusterNode(\"redis-1\", 6379)],\n    decode_responses=True,\n    require_full_coverage=False,  # keep serving when some slots are uncovered\n)"
+    },
+    {
+      "find": "# Consumer group — guarantees at-least-once delivery\n",
+      "replace": "# Consumer group — at-least-once delivery, provided entries left pending by a crashed\n# consumer are reclaimed (XAUTOCLAIM); reading '>' never returns them\n"
+    }
   ]
 }

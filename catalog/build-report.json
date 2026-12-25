@@ -552,6 +552,7 @@
     "ecc/skills/fastapi-patterns/SKILL.md",
     "ecc/skills/vite-patterns/SKILL.md",
     "ecc/skills/mysql-patterns/SKILL.md",
+    "ecc/skills/redis-patterns/SKILL.md",
     "ecc/skills/docker-patterns/SKILL.md",
     "ecc/skills/dashboard-builder/SKILL.md",
     "ecc/skills/angular-developer/SKILL.md",

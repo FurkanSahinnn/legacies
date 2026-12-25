@@ -32,7 +32,7 @@ Redis is an in-memory data structure store that supports strings, hashes, lists,
 | Activity feed | List | `feed:user:456` |
 | Event stream | Stream | `events:orders` |
 | Counters / rate limits | String (INCR) | `ratelimit:user:123` |
-| Bloom filter / HLL | HyperLogLog | `hll:pageviews` |
+| Approximate unique count | HyperLogLog | `hll:pageviews` |
 
 ## Core Patterns
 
@@ -134,6 +134,7 @@ def is_rate_limited(user_id: int, limit: int = 100, window: int = 60) -> bool:
 ```lua
 -- sliding_window.lua
 local key = KEYS[1]
+local seq_key = KEYS[2]  -- every key goes through KEYS; Cluster needs both in one slot
 local now = tonumber(ARGV[1])
 local window = tonumber(ARGV[2])
 local limit = tonumber(ARGV[3])
@@ -143,7 +144,6 @@ local count = redis.call('ZCARD', key)
 
 if count < limit then
     -- Use unique member (now + sequence) to avoid collisions within the same millisecond
-    local seq_key = key .. ':seq'
     local seq = redis.call('INCR', seq_key)
     redis.call('EXPIRE', seq_key, math.ceil(window / 1000))
     redis.call('ZADD', key, now, now .. '-' .. seq)
@@ -157,9 +157,9 @@ return 0
 sliding_window = r.register_script(open('sliding_window.lua').read())
 
 def allow_request(user_id: int) -> bool:
-    key = f"ratelimit:sliding:{user_id}"
+    key = f"ratelimit:sliding:{{{user_id}}}"  # {...} is a hash tag: both keys share a slot
     now = int(time.time() * 1000)
-    return bool(sliding_window(keys=[key], args=[now, 60000, 100]))
+    return bool(sliding_window(keys=[key, f"{key}:seq"], args=[now, 60000, 100]))
 ```
 
 ## Distributed Locks
@@ -222,7 +222,8 @@ def subscribe_events(channel: str):
 def emit(stream: str, event: dict):
     r.xadd(stream, event, maxlen=10000)  # Cap stream length
 
-# Consumer group — guarantees at-least-once delivery
+# Consumer group — at-least-once delivery, provided entries left pending by a crashed
+# consumer are reclaimed (XAUTOCLAIM); reading '>' never returns them
 try:
     r.xgroup_create('events:orders', 'processor', id='0', mkstream=True)
 except Exception:
@@ -293,12 +294,12 @@ r = Redis(connection_pool=pool)
 ### Cluster Mode
 
 ```python
-from redis.cluster import RedisCluster
+from redis.cluster import ClusterNode, RedisCluster
 
 r = RedisCluster(
-    startup_nodes=[{"host": "redis-1", "port": 6379}],
+    startup_nodes=[ClusterNode("redis-1", 6379)],
     decode_responses=True,
-    skip_full_coverage_check=True,
+    require_full_coverage=False,  # keep serving when some slots are uncovered
 )
 ```
 
