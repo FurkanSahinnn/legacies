@@ -607,6 +607,8 @@ export function planUninstall({ pluginRoot, found, options }) {
     steps.push({
       title: `legacies plugin'i (${SCOPE_LABEL[p.scope] || p.scope}${p.projectPath ? `: ${p.projectPath}` : ''})`,
       run: async () => {
+        // The CLI uninstalls a project's plugin only from that folder; removing the marketplace drops the entry.
+        if (p.projectPath && !exists(p.projectPath)) return { skipped: 'proje klasörü artık yok' };
         await claude(['plugin', 'uninstall', PLUGIN_ID, '--scope', p.scope, '-y'], { cwd: p.projectPath || os.homedir() });
         return 'kaldırıldı';
       },

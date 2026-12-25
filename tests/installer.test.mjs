@@ -15,6 +15,7 @@ const FAKE_CODEX = path.join(ROOT, 'tests', 'fixtures', 'fake-codex.mjs');
 const FAKE_OPENCODE = path.join(ROOT, 'tests', 'fixtures', 'fake-opencode.mjs');
 const FAKE_UV = path.join(ROOT, 'tests', 'fixtures', 'fake-uv.mjs');
 const FAKE_GRAPHIFY = path.join(ROOT, 'tests', 'fixtures', 'fake-graphify.mjs');
+const CORE_RULE = '.claude/rules/legacies-common-core.md';
 
 // A throwaway home: Claude config, Codex home, launcher folder and a fake `claude` that records every call.
 function sandbox(initial = {}) {
@@ -555,4 +556,15 @@ test('packs add copies no rules for a pack whose install failed', () => {
   const r = s.cli(['packs', 'add', 'react', '--no-anim'], project);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.equal(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')), false);
+});
+
+test('uninstall goes through when the folder of an installed project was deleted', () => {
+  const s = sandbox();
+  const project = gitRepo();
+  installLocal(s, project);
+  fs.rmSync(project, { recursive: true, force: true });
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.match(u.stdout, /proje klasörü artık yok/);
+  assert.deepEqual(s.state().plugins, [], 'removing the marketplace drops its entry');
 });

@@ -29,6 +29,13 @@ const opt = (name) => {
 };
 const [a0, a1, a2, a3] = args;
 let output = '';
+// Like the real CLI, a local or project install is reached only from its own project's folder.
+const inReach = (p) => p.scope === 'user' || !p.projectPath || p.projectPath === process.cwd();
+const refuse = (message) => {
+  fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  process.stderr.write(`fake claude: ${message}`);
+  process.exit(1);
+};
 
 // FAKE_CLAUDE_FAIL makes every call whose argument line contains it fail, as a broken install would.
 if (process.env.FAKE_CLAUDE_FAIL && args.join(' ').includes(process.env.FAKE_CLAUDE_FAIL)) {
@@ -59,19 +66,24 @@ else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
   // Re-reading a known marketplace changes nothing in the fake state.
 } else if (a0 === 'plugin' && a1 === 'marketplace' && (a2 === 'remove' || a2 === 'rm')) {
   state.marketplaces = state.marketplaces.filter((m) => m.name !== a3);
+  // Its plugins go too, but not the entries they left in the projects' settings files.
+  state.plugins = state.plugins.filter((p) => !p.id.endsWith(`@${a3}`));
 } else if (a0 === 'plugin' && a1 === 'install') {
   const scope = opt('--scope') || 'user';
   const local = scope !== 'user';
   state.plugins.push({ id: a2, scope, enabled: !local, projectEnabled: local, installPath: 'cache', ...(local ? { projectPath: process.cwd() } : {}) });
 } else if (a0 === 'plugin' && (a1 === 'uninstall' || a1 === 'remove')) {
   const scope = opt('--scope') || 'user';
-  state.plugins = state.plugins.filter((p) => !(p.id === a2 && p.scope === scope));
+  const gone = state.plugins.filter((p) => p.id === a2 && p.scope === scope && inReach(p));
+  if (!gone.length) refuse(`${a2} is not installed in ${scope} scope`);
+  state.plugins = state.plugins.filter((p) => !gone.includes(p));
 } else if (a0 === 'plugin' && (a1 === 'enable' || a1 === 'disable')) {
   // Like the real CLI: a local or project setting shows up as projectEnabled, a user setting as enabled.
-  const scope = opt('--scope') || 'user';
-  for (const p of state.plugins) {
-    if (p.id !== a2) continue;
-    if (scope === 'user') p.enabled = a1 === 'enable';
+  // Without --scope the CLI finds the scope itself, but only among the installs this folder reaches.
+  const hits = state.plugins.filter((p) => p.id === a2 && (opt('--scope') || inReach(p)));
+  if (!hits.length) refuse(`${a2} is already ${a1}d`);
+  for (const p of hits) {
+    if ((opt('--scope') || p.scope || 'user') === 'user') p.enabled = a1 === 'enable';
     else p.projectEnabled = a1 === 'enable';
   }
 } else {
