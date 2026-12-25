@@ -71,7 +71,10 @@ function writeMarketplace(dir) {
 function cloneSource(url) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'legacies-import-'));
   const clone = spawnSync('git', ['clone', '--depth', '1', '--quiet', url, tmp], { encoding: 'utf8', windowsHide: true, timeout: 120000 });
-  if (clone.status !== 0) throw new Error(`git clone başarısız: ${(clone.stderr || '').trim().split('\n').pop()}`);
+  if (clone.status !== 0) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    throw new Error(`git clone başarısız: ${(clone.stderr || '').trim().split('\n').pop()}`);
+  }
   const commit = spawnSync('git', ['-C', tmp, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).stdout.trim();
   return { tmp, commit };
 }

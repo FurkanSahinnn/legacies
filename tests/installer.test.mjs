@@ -917,3 +917,15 @@ test('catalog add and remove stop at a personal catalog that is not valid JSON i
   assert.equal(fs.readFileSync(file, 'utf8'), broken);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'plugins')), ['one']);
 });
+
+test('a git source that cannot be cloned leaves no folder in the temp folder', () => {
+  const tmp = tempDir();
+  const before = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
+  Object.assign(process.env, { TMPDIR: tmp, TEMP: tmp, TMP: tmp });
+  try {
+    assert.throws(() => importToPersonal('https://127.0.0.1:1/none.git', { dir: path.join(tmp, 'catalog') }), /git clone başarısız/);
+  } finally {
+    for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+  assert.deepEqual(fs.readdirSync(tmp), []);
+});
