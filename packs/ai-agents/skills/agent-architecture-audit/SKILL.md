@@ -11,7 +11,7 @@ A diagnostic workflow for agent systems that hide failures behind wrapper layers
 
 ## When to Activate
 
-**MANDATORY for:**
+**Use it when:**
 - Releasing any agent or LLM-powered application to production
 - Shipping features with tool calling, memory, or multi-step workflows
 - Agent behavior degrades after adding wrapper layers

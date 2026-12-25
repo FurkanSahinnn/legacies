@@ -399,6 +399,10 @@
     {
       "find": "- `autonomous-agent-harness` — Set up autonomous agent operations",
       "replace": "- `enterprise-agent-ops` — Operate long-lived agent systems in production"
+    },
+    {
+      "find": "**MANDATORY for:**",
+      "replace": "**Use it when:**"
     }
   ],
   "ecc/skills/benchmark/SKILL.md": [
@@ -845,6 +849,18 @@
     {
       "find": "- **Use prompt caching** for system prompts over 1024 tokens — saves both cost and latency",
       "replace": "- **Use prompt caching** for long system prompts that repeat — saves both cost and latency. The shortest prompt that can be cached depends on the model.\n- **Budget for thinking** — it is billed as output. Tune it with `output_config={\"effort\": ...}` and keep `max_tokens` well above the length of the answer."
+    },
+    {
+      "find": "```python\nfrom anthropic import (\n    APIConnectionError,",
+      "replace": "```python\nimport time\n\nfrom anthropic import (\n    APIConnectionError,"
+    },
+    {
+      "find": "    # AuthenticationError, BadRequestError etc. → raise immediately\n```\n",
+      "replace": "    # AuthenticationError, BadRequestError etc. → raise immediately\n```\n\nThe Anthropic SDK already retries these errors itself, twice by default. Either set the number there (`Anthropic(max_retries=3)`) and skip this wrapper, or use the wrapper with `Anthropic(max_retries=0)` so that the two do not multiply.\n"
+    },
+    {
+      "find": "Cache long system prompts to avoid resending them on every request.",
+      "replace": "Cache long system prompts so that repeated requests pay the much lower cache-read price for them. The prompt is still sent with every request."
     }
   ],
   "ecc/skills/regex-vs-llm-structured-text/SKILL.md": [
@@ -885,6 +901,104 @@
     {
       "find": "| Continuous Learning v2 | Santa findings become instincts. Repeated failures on the same criterion → learned behavior to avoid the pattern. |\n| Strategic Compact | Run Santa BEFORE compacting. Don't lose review context mid-verification. |\n",
       "replace": ""
+    }
+  ],
+  "ecc/skills/eval-harness/SKILL.md": [
+    {
+      "find": "npm test -- --testPathPattern=\"auth\" &&",
+      "replace": "npm test -- auth &&"
+    },
+    {
+      "find": "npm test -- --testPathPattern=\"existing\"",
+      "replace": "npm test -- existing"
+    },
+    {
+      "find": "### Pre-Implementation\n```\n/eval define feature-name\n```\nCreates eval definition file at `.claude/evals/feature-name.md`\n\n### During Implementation\n```\n/eval check feature-name\n```\nRuns current evals and reports status\n\n### Post-Implementation\n```\n/eval report feature-name\n```\nGenerates full eval report\n",
+      "replace": "- **Pre-implementation**: write the eval definition to `.claude/evals/feature-name.md`\n- **During implementation**: run the current evals and report their status\n- **Post-implementation**: write the full eval report\n"
+    },
+    {
+      "find": "Run: /eval check add-authentication",
+      "replace": "Run every eval defined above and record PASS/FAIL"
+    },
+    {
+      "find": "## Local Framework Utilities\n\nThe mechanical utilities ship in `scripts/lib/eval-harness/`:\n\n```sh\nnode scripts/eval-harness.js example\n```\n\n- Capsule: hash-linked journal with five lineages and local integrity checks.\n- Inspection: source digests, validated variant paths, and syntactic warnings.\n- Replay: declared tools and content-addressed fixtures. Missing fixtures fail\n  closed; SE3 and above are refused in replay. Record mode invokes the registered\n  implementation, so only register trusted functions.\n- Receipt: offline verification of capsule and artifact bytes, with named checks.\n- Retrospective preparation: `node scripts/eval-harness.js capsule group <dir> [<dir> ...]`\n  groups 1 to 100 explicitly selected, verified local capsule snapshots from one\n  task family by declared harness version. Repeated snapshots count once;\n  conflicting identities or invalid capsules reject the whole report. This is\n  read-only record counting, with no new rollouts, scores or promotion. Use small,\n  quiescent capsules. Payloads, directory arguments and raw run/capsule IDs are\n  omitted, but task-family/version labels are verbatim and digest references are\n  linkable; review them before sharing. Operational validation remains pending.\n\nCandidate execution is disabled on every OS because no verified OS containment\nbackend is implemented. `gate run`, `runGate`, `runVariant`, direct child launch,\nand the retired effect preload refuse with `gate.isolation_required`. No trust\nflag or caller-supplied executor can bypass the refusal. The example records\nthat refusal and inspects source without executing or scoring it.\n\nDo not present static warnings, a capsule receipt, or successful utility tests\nas candidate containment or promotion evidence. A future gate requires an\nindependently reviewed OS boundary, protected checker and audit channels, and\nfatal baseline rejection. See `docs/architecture/eval-harness-frameworks.md`.\n\n",
+      "replace": ""
+    }
+  ],
+  "ecc/skills/mcp-server-patterns/SKILL.md": [
+    {
+      "find": "For the broader routing decision of when a capability should be a rule, a skill, MCP, or a plain CLI/API workflow, see [docs/capability-surface-selection.md](../../docs/capability-surface-selection.md).\n\n",
+      "replace": ""
+    },
+    {
+      "find": "Register with `registerTool()` or `tool()` depending on SDK version.",
+      "replace": "Register with `registerTool()`."
+    },
+    {
+      "find": "Register with `registerResource()` or `resource()`. Handlers",
+      "replace": "Register with `registerResource()`. Handlers"
+    },
+    {
+      "find": "Register with `registerPrompt()` or equivalent.",
+      "replace": "Register with `registerPrompt()`."
+    },
+    {
+      "find": "The Node/TypeScript SDK may expose `tool()` / `resource()` or `registerTool()` / `registerResource()`; the official SDK has changed over time. Always verify against the current [MCP docs](https://modelcontextprotocol.io) or Context7.",
+      "replace": "The TypeScript SDK has two release lines. **v2** (since July 2026) is split into `@modelcontextprotocol/server` and `@modelcontextprotocol/client`. **v1** is the single package `@modelcontextprotocol/sdk`, which still gets bug and security fixes; there the older `tool()`, `resource()` and `prompt()` are deprecated in favour of the `register*` methods. Check `package.json` for the line a project uses, and verify against the current [MCP docs](https://modelcontextprotocol.io) or Context7."
+    },
+    {
+      "find": "npm install @modelcontextprotocol/sdk zod\n```\n\n```typescript\nimport { McpServer } from \"@modelcontextprotocol/sdk/server/mcp.js\";\nimport { z } from \"zod\";\n\nconst server = new McpServer({ name: \"my-server\", version: \"1.0.0\" });\n```\n",
+      "replace": "npm install @modelcontextprotocol/server zod\n```\n\n```typescript\nimport { McpServer } from \"@modelcontextprotocol/server\";\nimport { StdioServerTransport } from \"@modelcontextprotocol/server/stdio\";\nimport * as z from \"zod/v4\";\n\nconst server = new McpServer({ name: \"my-server\", version: \"1.0.0\" });\n\nserver.registerTool(\n  \"greet\",\n  {\n    description: \"Greet someone by name\",\n    inputSchema: z.object({ name: z.string() }),\n  },\n  async ({ name }) => ({ content: [{ type: \"text\", text: `Hello, ${name}!` }] }),\n);\n\nawait server.connect(new StdioServerTransport());\n```\n\nOn v1 the imports are `@modelcontextprotocol/sdk/server/mcp.js` and `@modelcontextprotocol/sdk/server/stdio.js`.\n"
+    },
+    {
+      "find": "Register tools and resources using the API your SDK version provides: some versions use `server.tool(name, description, schema, handler)` (positional args), others use `server.tool({ name, description, inputSchema }, handler)` or `registerTool()`. Same for resources — include a `uri` in the handler when the API provides it. Check the official MCP docs or Context7 for the current `@modelcontextprotocol/sdk` signatures to avoid copy-paste errors.\n\n",
+      "replace": ""
+    },
+    {
+      "find": "- **JavaScript/TypeScript**: `@modelcontextprotocol/sdk` (npm).",
+      "replace": "- **JavaScript/TypeScript**: `@modelcontextprotocol/server` and `@modelcontextprotocol/client` (npm); v1 is `@modelcontextprotocol/sdk`."
+    }
+  ],
+  "ecc/skills/agent-harness-construction/SKILL.md": [
+    {
+      "find": "- ReAct: best for exploratory tasks with uncertain path.\n- Function-calling: best for structured deterministic flows.\n- Hybrid (recommended): ReAct planning + typed tool execution.\n",
+      "replace": "- Exploratory tasks with an uncertain path: a tool-use loop where the model picks the next typed tool call. Current models reason between calls on their own, so do not prompt for written Thought/Action/Observation steps.\n- Structured, deterministic flows: put the order of steps in code and call the model for the single steps.\n- Mixed tasks: a code-driven workflow that hands only its open-ended steps to a tool-use loop.\n"
+    }
+  ],
+  "ecc/skills/operator-approval-loop/SKILL.md": [
+    {
+      "find": "Focused local validation uses temporary databases, separate connections and a\nsimulated attempt counter, not a provider or real message:\n`python3 -m unittest discover -s tests/skills -p 'test_approval_delivery_claims.py'`.\nThe tests require Python 3.11+ with SQLite serialization support; the reference\nuses only the standard library. The existing desk-pattern contract checks remain\na separate compatibility check.\n",
+      "replace": "Test your copy with temporary databases, separate connections and a simulated\nattempt counter, not a provider or real message. The reference uses only the\nPython standard library.\n"
+    }
+  ],
+  "ecc/skills/data-scraper-agent/SKILL.md": [
+    {
+      "find": "| 500 req/day, 1M tokens/day — free |",
+      "replace": "| Free tier with per-minute and per-day limits |"
+    },
+    {
+      "find": "gemini-2.0-flash-lite (30 RPM) →\ngemini-2.0-flash (15 RPM) →\ngemini-2.5-flash (10 RPM) →\ngemini-flash-lite-latest (fallback)\n```\n",
+      "replace": "gemini-3.5-flash-lite →\ngemini-3.8-flash →\ngemini-3.6-flash →\ngemini-flash-lite-latest (fallback)\n```\n\nGemini models are retired often (the 2.0 Flash models were shut down on June 1, 2026), so check the [model list](https://ai.google.dev/gemini-api/docs/models) and [deprecations](https://ai.google.dev/gemini-api/docs/deprecations) before you fix the chain.\n"
+    },
+    {
+      "find": "    \"gemini-2.0-flash-lite\",\n    \"gemini-2.0-flash\",\n    \"gemini-2.5-flash\",\n",
+      "replace": "    \"gemini-3.5-flash-lite\",\n    \"gemini-3.8-flash\",\n    \"gemini-3.6-flash\",\n"
+    },
+    {
+      "find": ".get(\"model\", \"gemini-2.5-flash\")",
+      "replace": ".get(\"model\", \"gemini-3.5-flash-lite\")"
+    },
+    {
+      "find": "  model: \"gemini-2.5-flash\"",
+      "replace": "  model: \"gemini-3.5-flash-lite\""
+    },
+    {
+      "find": "| Gemini Flash Lite | 30 RPM, 1500 RPD | ~56 req/day at 3-hr intervals |\n| Gemini 2.0 Flash | 15 RPM, 1500 RPD | Good fallback |\n| Gemini 2.5 Flash | 10 RPM, 500 RPD | Use sparingly |\n",
+      "replace": "| Gemini Flash and Flash-Lite | Per model and project; see [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) | ~56 req/day at 3-hr intervals |\n"
+    },
+    {
+      "find": "| Notion API | Unlimited | ~200 writes/day |",
+      "replace": "| Notion API | No request fee; about 3 requests/second per connection | ~200 writes/day |"
     }
   ]
 }

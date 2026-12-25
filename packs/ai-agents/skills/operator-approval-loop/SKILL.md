@@ -154,12 +154,9 @@ manual handling. Internal receipt footers remain internal:
 `approved by <operator> · receipt <decision_id> · draft sha256 <prefix>`.
 Never alter already-approved external text to append workflow metadata.
 
-Focused local validation uses temporary databases, separate connections and a
-simulated attempt counter, not a provider or real message:
-`python3 -m unittest discover -s tests/skills -p 'test_approval_delivery_claims.py'`.
-The tests require Python 3.11+ with SQLite serialization support; the reference
-uses only the standard library. The existing desk-pattern contract checks remain
-a separate compatibility check.
+Test your copy with temporary databases, separate connections and a simulated
+attempt counter, not a provider or real message. The reference uses only the
+Python standard library.
 
 ### Time-boxed auto-approval (optional)
 
