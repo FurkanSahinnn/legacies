@@ -176,7 +176,7 @@ legacies catalog add <klasör|git-url>   # kendi skill'lerin (tek skill, skill k
 ```
 
 - **Tespit:** Şu dosyalar okunur: `package.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`/Gradle, `*.csproj`, `composer.json`, `Gemfile`, `pubspec.yaml` ve docker-compose dosyaları. İşaret dosyaları (`next.config.*`, `angular.json`…) monorepo alt klasörlerinde de bulunur. Her öneri kanıtıyla gelir (`package.json: next`). Yalnızca birkaç dosya uzantısına dayanan zayıf eşleşmeler işaretsiz önerilir. İsimden tahmin yapılmaz: bir MySQL projesine Supabase paketi önerilmez.
-- **Seçim ekranı:** Tespit edilenler üstte ve işaretli gelir. Diğer paketler, kendi eklediklerin ve resmi plugin'ler gruplar halinde altta durur. `a` tuşu imlecin bulunduğu grubun tamamını seçer ya da temizler.
+- **Seçim ekranı:** Tespit edilenler üstte ve işaretli gelir; bu projede kapattıkların işaretsiz kalır. Diğer paketler, kendi eklediklerin ve resmi plugin'ler gruplar halinde altta durur. `a` tuşu imlecin bulunduğu grubun tamamını seçer ya da temizler.
 - **Resmi plugin'ler:** Yalnızca sürpriz yaratmayanlar önceden işaretlenir. Hook ya da MCP sunucusu getirenler ve içeriği yerelde doğrulanamayanlar notuyla birlikte işaretsiz gelir. Dil sunucusu plugin'leri, sunucusu PATH'teyse işaretlenir.
 - **Kapsam:** Varsayılan `local`: yalnız bu projede, yalnız bu bilgisayarda (`.claude/settings.local.json`). Ekiple paylaşmak için `--scope project`.
 - **Kurallar:** Plugin'ler kural taşıyamadığı için paketlerin kuralları projenin `.claude/rules/` klasörüne `legacies-*.md` adlarıyla kopyalanır. `local` kapsamda bu dosyalar git'ten gizlenir. Paket kapanınca kuralları da silinir.

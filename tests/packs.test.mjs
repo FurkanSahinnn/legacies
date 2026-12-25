@@ -51,6 +51,15 @@ test('buildGroups pre-checks strong detections, offers weak ones unchecked and k
   assert.equal(option(groups, 'legacies-react@legacies').checked, true);
 });
 
+test('buildGroups does not pre-check a detected pack or plugin that is installed here but turned off', () => {
+  const detection = { packs: [{ id: 'go', reasons: ['go.mod'], weak: false }], official: [{ name: 'commit-commands', reasons: ['go.mod'], weak: false }] };
+  const off = { scope: 'local', on: false, scopes: ['local'] };
+  const plugins = new Map([['legacies-go@legacies', off], ['commit-commands@claude-plugins-official', off]]);
+  const groups = buildGroups({ catalog: CATALOG, detection, plugins });
+  assert.equal(option(groups, 'legacies-go@legacies').checked, false);
+  assert.equal(option(groups, 'commit-commands@claude-plugins-official').checked, false);
+});
+
 test('buildGroups pre-checks a detected official plugin only when it is safe to turn on', () => {
   const detection = {
     packs: [],

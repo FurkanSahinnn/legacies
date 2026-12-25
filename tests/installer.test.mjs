@@ -477,6 +477,17 @@ test('packs on turns a pack that was off back on without installing it again', (
   assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
 });
 
+test('packs --yes leaves a detected pack off that was turned off in this project', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  s.cli(['packs', 'on', 'react', '--no-anim'], project);
+  s.cli(['packs', 'off', 'react', '--no-anim'], project);
+  const r = s.cli(['packs', '--yes', '--no-anim'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').enabled, false);
+  assert.match(s.cli(['packs', 'suggest'], project).stdout, /\[ \] react ·/);
+});
+
 test('packs remove deletes a pack after a yes and takes its rules away', () => {
   const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
   const project = reactProject();

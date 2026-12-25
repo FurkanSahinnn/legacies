@@ -70,19 +70,21 @@ function safeToPrecheck(plugin, hasBinary) {
 
 export function buildGroups({ catalog, detection, plugins, personal = [], hasBinary = () => false }) {
   const on = (id) => plugins.get(id)?.on === true;
+  // One that is installed here but off was turned off on purpose; detecting its stack must not undo that.
+  const precheck = (id, suggested) => on(id) || (suggested && !plugins.has(id));
   const packHits = new Map(detection.packs.map((d) => [d.id, d]));
   const officialHits = new Map(detection.official.map((d) => [d.name, d]));
   const packOption = (pack) => {
     const hit = packHits.get(pack.id);
     const value = packPluginId(pack.id);
     const hint = [hit ? null : pack.layer, packContents(pack.manifest), hit?.reasons.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
-    return { value, label: pack.id, hint, on: on(value), checked: on(value) || Boolean(hit && !hit.weak) };
+    return { value, label: pack.id, hint, on: on(value), checked: precheck(value, Boolean(hit && !hit.weak)) };
   };
   const officialOption = (plugin) => {
     const hit = officialHits.get(plugin.name);
     const value = `${plugin.name}@${OFFICIAL}`;
     const hint = [officialHint(plugin, hasBinary), hit?.reasons[0]].filter(Boolean).join(' · ');
-    return { value, label: `${plugin.name} (resmi)`, hint, on: on(value), checked: on(value) || Boolean(hit && !hit.weak && safeToPrecheck(plugin, hasBinary)) };
+    return { value, label: `${plugin.name} (resmi)`, hint, on: on(value), checked: precheck(value, Boolean(hit && !hit.weak && safeToPrecheck(plugin, hasBinary))) };
   };
   const mine = personal.map((p) => {
     const value = `${p.name}@${PERSONAL_MARKETPLACE}`;

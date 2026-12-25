@@ -178,7 +178,7 @@ legacies catalog add <folder|git-url>   # your own skills (one skill, a folder o
 ```
 
 - **Detection:** these files are read: `package.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`/Gradle, `*.csproj`, `composer.json`, `Gemfile`, `pubspec.yaml` and docker-compose files. Marker files (`next.config.*`, `angular.json`…) are also found in monorepo subfolders. Every suggestion comes with its evidence (`package.json: next`). Weak matches that rest on only a few file extensions are suggested unselected. Nothing is guessed from names: a MySQL project is not offered the Supabase pack.
-- **Selection screen:** detected packs come at the top, selected. Other packs, your own additions and official plugins sit below in groups. The `a` key selects or clears the whole group the cursor is in.
+- **Selection screen:** detected packs come at the top, selected, except ones you turned off in this project. Other packs, your own additions and official plugins sit below in groups. The `a` key selects or clears the whole group the cursor is in.
 - **Official plugins:** only the ones that bring no surprises are pre-selected. Those that bring hooks or an MCP server, and those whose content could not be verified locally, come unselected with a note. Language server plugins are selected if their server is on PATH.
 - **Scope:** the default is `local`: only in this project, only on this computer (`.claude/settings.local.json`). To share with the team, use `--scope project`.
 - **Rules:** because plugins cannot carry rules, the packs' rules are copied into the project's `.claude/rules/` folder under `legacies-*.md` names. In `local` scope these files are hidden from git. When a pack is turned off, its rules are deleted too.
