@@ -75,6 +75,32 @@ test('multiagent settings saved under the path as it was typed still apply, and 
   assert.doesNotMatch(m.start(link), /Çoklu ajan düzeni/);
 });
 
+test('a settings file saved with a byte order mark still counts and keeps every project', () => {
+  const m = machine();
+  const [first, second] = [project(), project()];
+  m.run(first, ['on', 'maliyet']);
+  const file = path.join(m.env.CLAUDE_CONFIG_DIR, 'legacies-multiagent.json');
+  fs.writeFileSync(file, `\uFEFF${fs.readFileSync(file, 'utf8')}`);
+  assert.match(m.start(first), /\(açık · Maliyet\)/);
+  m.run(second, ['on', 'kalite']);
+  assert.match(m.start(first), /\(açık · Maliyet\)/);
+});
+
+test('multiagent does not write over a settings file it cannot read, and the session still starts', () => {
+  const m = machine();
+  const root = project();
+  const file = path.join(m.env.CLAUDE_CONFIG_DIR, 'legacies-multiagent.json');
+  const broken = '{ "projects": { "/work/web": { "on": true, } } }';
+  fs.writeFileSync(file, broken);
+  for (const args of [['on'], ['default', 'on'], ['reset']]) {
+    const res = cli(root, ['multiagent', ...args], { env: m.env });
+    assert.equal(res.status, 1, args.join(' '));
+    assert.match(res.stderr, /geçerli JSON değil/);
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), broken);
+  assert.match(m.start(root), /legacies/);
+});
+
 test('multiagent off takes the rules away and keeps the chosen balance for next time', () => {
   const m = machine();
   const root = project();
