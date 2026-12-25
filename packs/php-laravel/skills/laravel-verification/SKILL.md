@@ -64,7 +64,10 @@ vendor/bin/psalm
 
 ## Phase 3: Tests and Coverage
 
+Clear the config cache first. With a cached config, `phpunit.xml` is ignored and `RefreshDatabase` wipes the database from `.env`.
+
 ```bash
+php artisan config:clear
 php artisan test
 ```
 
@@ -154,6 +157,7 @@ php artisan --version
 composer validate
 vendor/bin/pint --test
 vendor/bin/phpstan analyse
+php artisan config:clear
 php artisan test
 composer audit
 php artisan migrate --pretend
@@ -168,6 +172,7 @@ composer validate
 composer dump-autoload -o
 vendor/bin/pint --test
 vendor/bin/phpstan analyse
+php artisan config:clear
 XDEBUG_MODE=coverage php artisan test --coverage
 composer audit
 php artisan migrate --pretend

@@ -853,6 +853,10 @@
     {
       "find": "Use for all PHP code changes. MUST BE USED for PHP projects.",
       "replace": "Use to review PHP changes larger than a few lines, or when asked for a PHP review."
+    },
+    {
+      "find": "Proper `#[Rule]` attributes",
+      "replace": "Proper `#[Validate]` attributes"
     }
   ],
   "ecc/agents/ruby-reviewer.md": [
@@ -2133,6 +2137,126 @@
     {
       "find": "# Check all configuration properties\nmvn quarkus:info\n\n# List all config sources\ncurl http://localhost:8080/q/dev/io.quarkus.quarkus-vertx-http/config\n",
       "replace": "# Show the platform BOMs and extensions in use\nmvn quarkus:info\n\n# Configuration properties and their sources: Dev UI, in dev mode only\n# http://localhost:8080/q/dev-ui\n"
+    }
+  ],
+  "ecc/skills/laravel-security/SKILL.md": [
+    {
+      "find": "// config/app.php for trusted proxies (load balancers)\n",
+      "replace": "// bootstrap/app.php: trusted proxies (load balancers)\n"
+    },
+    {
+      "find": "'trusted_proxies' => ['10.0.0.0/8', '172.16.0.0/12'],\n",
+      "replace": "->withMiddleware(function (Middleware $middleware): void {\n    $middleware->trustProxies(at: ['10.0.0.0/8', '172.16.0.0/12']);\n})\n"
+    },
+    {
+      "find": "    env('APP_URL') ? ',' . parse_url(env('APP_URL'), PHP_URL_HOST) : ''\n)));",
+      "replace": "    env('APP_URL') ? ',' . parse_url(env('APP_URL'), PHP_URL_HOST) : ''\n))),"
+    },
+    {
+      "find": "// Validate abilities on routes\n",
+      "replace": "// bootstrap/app.php: the ability middleware has no alias until you register it\n->withMiddleware(function (Middleware $middleware): void {\n    $middleware->alias([\n        'abilities' => \\Laravel\\Sanctum\\Http\\Middleware\\CheckAbilities::class,\n        'ability' => \\Laravel\\Sanctum\\Http\\Middleware\\CheckForAnyAbility::class,\n    ]);\n})\n\n// Validate abilities on routes\n"
+    },
+    {
+      "find": "// Rate limit login attempts\n// App\\Http\\Controllers\\Auth\\AuthenticatedSessionController\nprotected function authenticated(Request $request, $user)\n{\n    if ($user->wasRecentlyLockedOut()) {\n        // Notify user of suspicious login\n        $user->notify(new SuspiciousLoginNotification($request->ip()));\n    }\n}\n",
+      "replace": "// Rate limit login attempts ('auth' is the limiter defined under API Security)\nRoute::post('/login', [AuthenticatedSessionController::class, 'store'])\n    ->middleware('throttle:auth');\n"
+    },
+    {
+      "find": "redirect()->intended(RouteServiceProvider::HOME)",
+      "replace": "redirect()->intended('/dashboard')"
+    },
+    {
+      "find": "// App\\Providers\\AuthServiceProvider\nuse",
+      "replace": "// App\\Providers\\AppServiceProvider\nuse"
+    },
+    {
+      "find": "    // Or: $this->authorize('update-post', $post);\n",
+      "replace": "    // Or: $this->authorize('update-post', $post); // needs the AuthorizesRequests trait on the base controller\n"
+    },
+    {
+      "find": "// Register in AuthServiceProvider\nprotected $policies = [\n    Post::class => PostPolicy::class,\n];\n",
+      "replace": "// Found by name (App\\Models\\Post -> App\\Policies\\PostPolicy); register others in AppServiceProvider::boot()\nGate::policy(Post::class, PostPolicy::class);\n"
+    },
+    {
+      "find": "    $this->authorize('view', $post);",
+      "replace": "    Gate::authorize('view', $post);"
+    },
+    {
+      "find": "    $this->authorize('download', $document);",
+      "replace": "    Gate::authorize('download', $document);"
+    },
+    {
+      "find": "// Register in Kernel\nprotected $routeMiddleware = [\n    'role' => \\App\\Http\\Middleware\\CheckRole::class,\n];\n",
+      "replace": "// Register in bootstrap/app.php\n->withMiddleware(function (Middleware $middleware): void {\n    $middleware->alias(['role' => \\App\\Http\\Middleware\\CheckRole::class]);\n})\n"
+    },
+    {
+      "find": "'encrypted:array', // Laravel 11+ encrypted casting",
+      "replace": "'encrypted:array', // Encrypted casting"
+    },
+    {
+      "find": "// Laravel CSRF is enabled by default via VerifyCsrfToken middleware\n// app/Http/Kernel.php (protected $middlewareGroups['web'])\n",
+      "replace": "// Laravel CSRF is enabled by default in the web middleware group\n"
+    },
+    {
+      "find": "// app/Http/Middleware/VerifyCsrfToken.php\nclass VerifyCsrfToken extends Middleware\n{\n    // Only exclude routes that have external CSRF protection (webhooks, etc.)\n    protected $except = [\n        'stripe/*', // Stripe webhooks use their own signature verification\n        // Avoid blanket 'api/*' — stateful Sanctum routes need CSRF.\n        // Exclude only specific stateless webhook/endpoint routes.\n    ];\n}\n",
+      "replace": "// bootstrap/app.php\n->withMiddleware(function (Middleware $middleware): void {\n    // Only exclude routes that have external CSRF protection (webhooks, etc.)\n    $middleware->validateCsrfTokens(except: [\n        'stripe/*', // Stripe webhooks use their own signature verification\n        // Avoid blanket 'api/*' — stateful Sanctum routes need CSRF.\n        // Exclude only specific stateless webhook/endpoint routes.\n    ]);\n})\n"
+    },
+    {
+      "find": "// Axios example (Laravel ships with Axios)",
+      "replace": "// Axios example (npm install axios; not in the Laravel 13 skeleton)"
+    },
+    {
+      "find": "        $response->headers->set('X-XSS-Protection', '1; mode=block');\n",
+      "replace": ""
+    },
+    {
+      "find": "// Register in kernel\nprotected $middleware = [\n    \\App\\Http\\Middleware\\SecurityHeaders::class,\n];\n",
+      "replace": "// Register in bootstrap/app.php\n->withMiddleware(function (Middleware $middleware): void {\n    $middleware->append(\\App\\Http\\Middleware\\SecurityHeaders::class);\n})\n"
+    },
+    {
+      "find": "'max:255', 'sanitize_html'],",
+      "replace": "'max:255'],"
+    },
+    {
+      "find": "// App/Providers/RouteServiceProvider\nprotected",
+      "replace": "// App/Providers/AppServiceProvider — call this from boot()\nprotected"
+    },
+    {
+      "find": "'expiration' => 60 * 24, // Tokens expire after 24 hours\n'model' => User::class,\n",
+      "replace": "'expiration' => 60 * 24, // Tokens expire after 24 hours\n"
+    },
+    {
+      "find": "    'server_side_encryption' => 'AES256', // Encrypt at rest\n",
+      "replace": "    'options' => ['ServerSideEncryption' => 'AES256'], // Encrypt at rest\n"
+    },
+    {
+      "find": "# Check for abandoned packages\ncomposer why-not\n",
+      "replace": "# Check for abandoned packages\ncomposer audit --abandoned=report\n"
+    }
+  ],
+  "ecc/skills/laravel-patterns/SKILL.md": [
+    {
+      "find": "DB::transaction(function (): void {\n    $order->update",
+      "replace": "DB::transaction(function () use ($order): void {\n    $order->update"
+    }
+  ],
+  "ecc/skills/laravel-tdd/SKILL.md": [
+    {
+      "find": "    </testsuites>\n    <php>\n",
+      "replace": "    </testsuites>\n    <source>\n        <include>\n            <directory>app</directory>\n        </include>\n    </source>\n    <php>\n"
+    }
+  ],
+  "ecc/skills/laravel-verification/SKILL.md": [
+    {
+      "find": "## Phase 3: Tests and Coverage\n\n```bash\nphp artisan test\n",
+      "replace": "## Phase 3: Tests and Coverage\n\nClear the config cache first. With a cached config, `phpunit.xml` is ignored and `RefreshDatabase` wipes the database from `.env`.\n\n```bash\nphp artisan config:clear\nphp artisan test\n"
+    },
+    {
+      "find": "composer validate\nvendor/bin/pint --test\nvendor/bin/phpstan analyse\nphp artisan test\n",
+      "replace": "composer validate\nvendor/bin/pint --test\nvendor/bin/phpstan analyse\nphp artisan config:clear\nphp artisan test\n"
+    },
+    {
+      "find": "composer dump-autoload -o\nvendor/bin/pint --test\nvendor/bin/phpstan analyse\nXDEBUG_MODE",
+      "replace": "composer dump-autoload -o\nvendor/bin/pint --test\nvendor/bin/phpstan analyse\nphp artisan config:clear\nXDEBUG_MODE"
     }
   ]
 }
