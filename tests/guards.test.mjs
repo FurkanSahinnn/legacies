@@ -367,3 +367,13 @@ test('guards stay fast on text made to be slow', () => {
   const ms = Number(process.hrtime.bigint() - started) / 1e6;
   assert.ok(ms < 1500, `${Math.round(ms)} ms`);
 });
+
+test('a long class name that starts with sk- is not taken for an API key', () => {
+  assert.equal(findSecret('<div class="sk-fading-circle-delay-animation-container">'), null);
+  assert.equal(findSecret(`const key = "sk-${'proj-'}${'aB3dE5fG7h'.repeat(4)}"`), 'OpenAI API anahtarı');
+  assert.equal(findSecret('sk-' + 'q'.repeat(40)), 'OpenAI API anahtarı');
+
+  const started = Date.now();
+  for (const text of ['sk-'.repeat(50000), `sk-${'-_'.repeat(50000)}A`, `sk-${'ab-'.repeat(50000)}Z`]) findSecret(text);
+  assert.ok(Date.now() - started < 2000, 'text made to be slow is still read quickly');
+});
