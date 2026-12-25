@@ -367,7 +367,7 @@ status: active
 Why it is true, where it lives and how to verify it.
 ```
 
-The `verified` field holds the commit at which the note was verified. If files under `paths` change after that commit, the note arrives in the context marked **"⚠ doğrulanmalı"** ("needs verification"). After comparing the note with the code and correcting it, you can clear the mark with `legacies verify <file>`.
+The `verified` field holds the commit at which the note was verified. If files under `paths` change after that commit, the note arrives in the context marked **"⚠ doğrulanmalı"** ("needs verification"). It gets the same mark when the repository no longer has that commit, for example after a rebase. After comparing the note with the code and correcting it, you can clear the mark with `legacies verify <file>`.
 
 ## CLI
 

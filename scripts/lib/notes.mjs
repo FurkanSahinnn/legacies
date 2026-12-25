@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter, toList } from './frontmatter.mjs';
-import { changedSince } from './project.mjs';
+import { changedSinceEach } from './project.mjs';
 import { oneLine, readText, toPosix, writeAtomic } from './util.mjs';
 
 export const NOTE_TYPES = ['decision', 'gotcha', 'convention', 'howto', 'reference'];
@@ -109,31 +109,29 @@ export function pathMatches(pattern, file) {
   return globToRegExp(p).test(f);
 }
 
-// Maps note.rel -> files under the note's paths that changed since the commit it was verified at.
-export function findStale(root, notes, { maxCommits = 8 } = {}) {
-  const groups = new Map();
-  for (const note of notes) {
-    const sha = verifiedSha(note.verified);
-    if (!sha || note.status !== 'active' || note.paths.length === 0) continue;
-    if (!groups.has(sha)) groups.set(sha, []);
-    groups.get(sha).push(note);
-  }
+// Maps note.rel -> files under the note's paths that changed since the commit it was verified at. The list
+// is empty when that commit is gone: nobody can tell what changed, so the note needs a check as well.
+export function findStale(root, notes) {
+  const checked = notes
+    .map((note) => ({ note, sha: verifiedSha(note.verified) }))
+    .filter(({ note, sha }) => sha && note.status === 'active' && note.paths.length > 0);
   const stale = new Map();
-  for (const [sha, group] of [...groups].slice(0, maxCommits)) {
-    const changed = changedSince(root, sha);
-    if (!changed) continue;
-    for (const note of group) {
-      const files = changed.filter((f) => note.paths.some((p) => pathMatches(p, f)));
-      if (files.length) stale.set(note.rel, files);
-    }
+  const changes = changedSinceEach(root, checked.map(({ sha }) => sha));
+  if (!changes) return stale;
+  for (const { note, sha } of checked) {
+    const changed = changes.get(sha);
+    const files = (changed || []).filter((f) => note.paths.some((p) => pathMatches(p, f)));
+    if (files.length || !changed) stale.set(note.rel, files);
   }
   return stale;
 }
 
+export const COMMIT_GONE = 'doğrulandığı commit bu repoda yok';
+
 export function indexLine(note, staleFiles, linkBase = '') {
   const summary = note.summary ? ` — ${note.summary}` : '';
   const where = note.paths.length ? ` · ${note.paths.slice(0, 3).join(', ')}` : '';
-  const flag = staleFiles ? ` ⚠ doğrulanmalı (${staleFiles.length} dosya değişti)` : '';
+  const flag = staleFiles ? ` ⚠ doğrulanmalı (${staleFiles.length ? `${staleFiles.length} dosya değişti` : COMMIT_GONE})` : '';
   return `- [${note.title}](${linkBase}${note.rel})${summary}${where}${flag}`;
 }
 

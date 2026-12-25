@@ -88,6 +88,62 @@ test('stale flags a note after its code changes and verify clears it', () => {
   assert.match(cli(root, ['stale']).stdout, /Bayat not yok/);
 });
 
+test('stale follows files with non-ASCII names and files that were moved', () => {
+  const root = gitRepo();
+  cli(root, ['init']);
+  write(root, 'src/ödeme.ts', 'export const pay = 1;\n');
+  write(root, 'src/old.ts', 'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n');
+  commit(root, 'files');
+  cli(root, ['add', '--type', 'gotcha', '--title', 'Payment note', '--paths', 'src/ödeme.ts', '--text', 'x']);
+  cli(root, ['add', '--type', 'gotcha', '--title', 'Moved note', '--paths', 'src/old.ts', '--text', 'x']);
+  write(root, 'src/ödeme.ts', 'export const pay = 2;\n');
+  fs.renameSync(path.join(root, 'src/old.ts'), path.join(root, 'src/new.ts'));
+  commit(root, 'change and move');
+
+  const stale = cli(root, ['stale']);
+  assert.match(stale.stdout, /Payment note/);
+  assert.match(stale.stdout, /değişenler: src\/ödeme\.ts/);
+  assert.match(stale.stdout, /Moved note/);
+});
+
+test('a note whose verification commit is gone is reported, not taken for fresh', () => {
+  const root = gitRepo();
+  cli(root, ['init']);
+  cli(root, ['add', '--type', 'gotcha', '--title', 'Orphan note', '--paths', 'src/auth/**', '--text', 'x']);
+  const note = path.join(root, '.legacies/memory/gotcha/orphan-note.md');
+  fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replace(/@[0-9a-f]+/, '@deadbeef'));
+
+  assert.match(cli(root, ['stale']).stdout, /Orphan note[\s\S]*doğrulandığı commit bu repoda yok/);
+  assert.match(cli(root, ['context']).stdout, /Orphan note.*⚠ doğrulanmalı \(doğrulandığı commit bu repoda yok\)/);
+});
+
+test('session context flags stale notes from every verification commit and shows paths as written', () => {
+  const root = gitRepo();
+  cli(root, ['init']);
+  for (let i = 1; i <= 10; i += 1) {
+    write(root, `src/f${i}.ts`, `export const v = ${i};\n`);
+    commit(root, `add ${i}`);
+    cli(root, ['add', '--type', 'gotcha', '--title', `Note ${i}`, '--paths', `src/f${i}.ts`, '--text', 'x']);
+  }
+  for (let i = 1; i <= 10; i += 1) write(root, `src/f${i}.ts`, 'export const v = 0;\n');
+  commit(root, 'change all');
+  write(root, 'README.md', '# changed\n');
+  write(root, 'src/şema.ts', 'export {};\n');
+
+  const context = cli(root, ['context']).stdout;
+  assert.equal(context.match(/\[Note \d+\].*⚠ doğrulanmalı/g)?.length, 10);
+  assert.match(context, /^ {5}M README\.md$/m, 'the first status line keeps its leading space');
+  assert.match(context, /\?\? src\/şema\.ts/);
+});
+
+test('map finds a tracked file with a non-ASCII name', () => {
+  const root = gitRepo();
+  cli(root, ['init']);
+  write(root, 'src/fatura-ödeme.ts', 'export const pay = 1;\n');
+  commit(root, 'invoice');
+  assert.match(cli(root, ['map', 'fatura ödeme']).stdout, /^- src\/fatura-ödeme\.ts$/m);
+});
+
 test('stale and index check notes from every verification commit', () => {
   const root = gitRepo();
   initMemory(root);

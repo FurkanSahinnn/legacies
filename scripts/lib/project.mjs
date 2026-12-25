@@ -62,8 +62,11 @@ export function loadConfig(paths) {
   return { ...DEFAULT_CONFIG, ...((paths && readJson(paths.config, {})) || {}) };
 }
 
-export function git(root, args, { timeout = 3000, trim = true } = {}) {
-  const res = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout, windowsHide: true });
+// Large repositories list more than spawnSync's default 1 MB of file names.
+const MAX_OUTPUT = 64 * 1024 * 1024;
+
+export function git(root, args, { timeout = 3000, trim = true, input } = {}) {
+  const res = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout, input, maxBuffer: MAX_OUTPUT, windowsHide: true });
   if (res.error || res.status !== 0) return null;
   return trim ? res.stdout.trim() : res.stdout;
 }
@@ -77,13 +80,36 @@ export function commitsSince(root, sha) {
   return out == null ? null : Number(out);
 }
 
-export function changedSince(root, sha) {
-  const out = git(root, ['diff', '--name-only', `${sha}..HEAD`]);
-  return out == null ? null : out.split('\n').filter(Boolean);
+// Maps each commit to the files that differ between it and HEAD, or to null when the repository no longer
+// has the commit (a rebase and a cleanup). Two git calls, however many commits: a hook runs this. A moved
+// file is listed under its old name too, and names come as they are, not quoted and escaped. Returns null
+// when git itself fails.
+export function changedSinceEach(root, shas) {
+  const list = [...new Set(shas)];
+  if (!list.length) return new Map();
+  const found = git(root, ['cat-file', '--batch-check'], { input: ['HEAD', ...list].map((sha) => `${sha}^{tree}\n`).join('') });
+  if (found == null) return null;
+  const [head, ...trees] = found.split('\n').map((line) => /^([0-9a-f]+) tree /.exec(line)?.[1] ?? null);
+  if (!head) return null;
+  const pairs = [...new Set(trees)].filter((tree) => tree && tree !== head).map((tree) => `${tree} ${head}`);
+  const files = new Map([[head, []]]);
+  if (pairs.length) {
+    const out = git(root, ['diff-tree', '--stdin', '-r', '-z', '--name-only', '--no-renames'], { input: `${pairs.join('\n')}\n`, trim: false });
+    if (out == null) return null;
+    // Each pair's names follow a line that repeats the pair.
+    let current = null;
+    for (const part of out.split('\0')) {
+      const header = /^([0-9a-f]{40,64}) [0-9a-f]{40,64}\n/.exec(part);
+      if (header) files.set(header[1], (current = []));
+      const name = header ? part.slice(header[0].length) : part;
+      if (name && current) current.push(name);
+    }
+  }
+  return new Map(list.map((sha, i) => [sha, trees[i] ? files.get(trees[i]) ?? [] : null]));
 }
 
 export function statusShort(root, limit = 20) {
-  const out = git(root, ['status', '--short', '--untracked-files=normal']);
+  const out = git(root, ['-c', 'core.quotepath=off', 'status', '--short', '--untracked-files=normal'], { trim: false });
   if (out == null) return [];
   return out
     .split('\n')

@@ -49,8 +49,8 @@ export function trackedFiles(paths) {
   const cacheFile = path.join(paths.runtime, 'files.json');
   const cached = readJson(cacheFile);
   if (cached && cached.key === key && Array.isArray(cached.files)) return cached.files;
-  const out = git(paths.root, ['ls-files'], { timeout: 5000 });
-  const files = out ? out.split('\n').filter((f) => f && !SKIP_FILES.test(f)) : [];
+  const out = git(paths.root, ['ls-files', '-z'], { timeout: 5000, trim: false });
+  const files = out ? out.split('\0').filter((f) => f && !SKIP_FILES.test(f)) : [];
   try {
     writeAtomic(cacheFile, JSON.stringify({ key, files }));
   } catch {

@@ -99,7 +99,7 @@ function freshness(paths, stale) {
     if (n) lines.push(`- PROJECT.md ${n} commit önce doğrulandı${n >= 20 ? ' ⚠ mimari bilgiler eskimiş olabilir; kullanmadan önce kodla karşılaştır' : ''}.`);
   }
   if (stale.size) {
-    lines.push(`- ${stale.size} not, doğrulandıktan sonra değişen dosyalara işaret ediyor (dizinde ⚠). Kullanmadan önce kodla doğrula, sonra \`legacies verify <dosya>\`.`);
+    lines.push(`- ${stale.size} notun kodu doğrulandıktan sonra değişti ya da doğrulandığı commit artık yok (dizinde ⚠). Kullanmadan önce kodla doğrula, sonra \`legacies verify <dosya>\`.`);
   }
   const graph = graphIndex(paths);
   if (graph) {

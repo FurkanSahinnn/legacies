@@ -365,7 +365,7 @@ status: active
 Neden doğru olduğu, nerede yaşadığı ve nasıl doğrulanacağı.
 ```
 
-`verified` alanında notun doğrulandığı commit tutulur. O commit'ten sonra `paths` altındaki dosyalar değişirse not, bağlamda **"⚠ doğrulanmalı"** işaretiyle gelir. Notu kodla karşılaştırıp düzelttikten sonra `legacies verify <dosya>` ile işareti kaldırabilirsin.
+`verified` alanında notun doğrulandığı commit tutulur. O commit'ten sonra `paths` altındaki dosyalar değişirse not, bağlamda **"⚠ doğrulanmalı"** işaretiyle gelir. O commit artık repoda yoksa (örneğin rebase sonrası) not yine bu işareti alır. Notu kodla karşılaştırıp düzelttikten sonra `legacies verify <dosya>` ile işareti kaldırabilirsin.
 
 ## CLI
 

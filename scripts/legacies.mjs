@@ -27,7 +27,7 @@ import { BUILD_ARGS, GRAPHIFY_ADVICE, graphifyCommand, runGraphify, startGraphif
 import { contentIndex, lookupContent, projectVocabulary } from './lib/content.mjs';
 import { docIndex, lookupDocs } from './lib/docindex.mjs';
 import { HANDLERS } from './lib/hooks.mjs';
-import { findStale, listMarkdown, loadNotes, NOTE_TYPES, writeIndex } from './lib/notes.mjs';
+import { COMMIT_GONE, findStale, listMarkdown, loadNotes, NOTE_TYPES, writeIndex } from './lib/notes.mjs';
 import { commitsSince, excludePattern, findProjectRoot, git, gitHead, hasMemory, isGitRepo, MEMORY_DIRNAME, memoryPaths } from './lib/project.mjs';
 import { bundledRules, installedRuleName, installRules, projectRulesDir, uninstallRules, unscopedBytes } from './lib/rules.mjs';
 import { currentSessionFile, logError, pluginDataDir, record, registerProject } from './lib/runtime.mjs';
@@ -292,7 +292,7 @@ async function cmdHandoff(args) {
 function cmdIndex(args) {
   const paths = requireMemory(args);
   const notes = loadNotes(paths);
-  const stale = isGitRepo(paths.root) ? findStale(paths.root, notes, { maxCommits: Infinity }) : new Map();
+  const stale = isGitRepo(paths.root) ? findStale(paths.root, notes) : new Map();
   writeIndex(paths, notes, stale);
   out(`Dizin güncellendi: ${notes.length} not${stale.size ? `, ${stale.size} tanesi doğrulanmalı` : ''}.`);
 }
@@ -304,7 +304,7 @@ function cmdStale(args) {
     return;
   }
   const notes = loadNotes(paths);
-  const stale = findStale(paths.root, notes, { maxCommits: Infinity });
+  const stale = findStale(paths.root, notes);
   if (stale.size === 0) {
     out('Bayat not yok: notların işaret ettiği dosyalar doğrulandıklarından beri değişmedi.');
     return;
@@ -312,7 +312,7 @@ function cmdStale(args) {
   for (const note of notes.filter((n) => stale.has(n.rel))) {
     const files = stale.get(note.rel);
     out(`- ${note.title} — ${MEMORY_DIRNAME}/${note.rel} (doğrulandı: ${note.verified})`);
-    out(`  değişenler: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` +${files.length - 5}` : ''}`);
+    out(files.length ? `  değişenler: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` +${files.length - 5}` : ''}` : `  ${COMMIT_GONE}`);
   }
   out('Notu kodla karşılaştır, gerekirse düzelt, sonra `legacies verify <dosya>` çalıştır.');
 }
