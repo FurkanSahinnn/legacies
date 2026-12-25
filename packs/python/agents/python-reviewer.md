@@ -84,7 +84,7 @@ pytest --cov=<package> --cov-report=term-missing # Test coverage
 
 ## Reporting Rules
 
-- Report only issues you are more than 80% sure are real. Cite the file and line, and name the input or state that triggers the failure.
+- Report only issues you are more than 80% sure are real, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters. Cite the file and line, and name the input or state that triggers the failure.
 - CRITICAL and HIGH need proof: the exact snippet, the failure scenario, and why existing guards don't catch it. Without all three, demote to MEDIUM or drop it.
 - Skip unchanged code unless the change exposes a CRITICAL issue there. Consolidate repeats into one finding.
 - Zero findings is a valid result. Don't pad the review.

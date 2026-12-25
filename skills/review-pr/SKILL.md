@@ -67,14 +67,14 @@ Send all Agent calls in one message. Give each agent:
 - **readiness**: "Merge readiness is already checked; don't stop for CI";
 - **who runs alongside**: the other reviewers in this run, so it leaves their lanes to them and skips hand-offs. Tell `code-reviewer` not to delegate;
 - **guidance**: the project conventions and memory notes from step 2;
-- **the reporting contract**: each finding with severity, `file:line`, issue, failure scenario, fix and a confidence from 0 to 100; report only findings with confidence ≥ 80;
+- **the reporting contract**: every finding with its confidence from 0 to 100, including the ones the agent is unsure about, and for each one the severity, `file:line`, issue, failure scenario and fix. Say that you filter by confidence afterwards, so the agent leaves nothing out for being uncertain. A CRITICAL or HIGH without proof comes back as MEDIUM;
 - **language**: the user's language for the report.
 
 `type-design-analyzer` has no shell, so give it file paths it can read; in PR mode without the head checked out, paste the relevant type definitions from the diff into its prompt.
 
 ## 5. Aggregate
 
-- Drop findings with confidence below 80.
+- Filter here, once: drop findings with confidence below 80. When one of them would be Critical if true, open the cited code first and keep it if the code bears it out.
 - Dedupe overlapping findings: the same root cause at the same place becomes one finding, credited to the lane owner, at the highest severity the evidence supports.
 - Before reporting a Critical finding, open the cited line and confirm it says what the agent claims. Demote or drop it if not.
 - Rank by severity:
