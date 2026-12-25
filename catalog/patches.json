@@ -1518,5 +1518,33 @@
       "find": "            dragConstraints={{ top: 0 }}\n            style={{ y, opacity }}\n            onDragEnd={(_, info) => {\n              if (info.offset.y > 120 || info.velocity.y > 500) onClose()",
       "replace": "            dragConstraints={{ top: 0 }}\n            dragSnapToOrigin\n            style={{ y, opacity }}\n            onDragEnd={(_, info) => {\n              if (info.offset.y > 120 || (info.offset.y > 20 && info.velocity.y > 500)) onClose()"
     }
+  ],
+  "ecc/skills/android-clean-architecture/SKILL.md": [
+    {
+      "find": "            localDataSource.getItemsByCategory(category).map { it.toDomain() }\n        }\n",
+      "replace": "            localDataSource.getItemsByCategory(category).map { it.toDomain() }\n        }.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation\n"
+    },
+    {
+      "find": "            localDataSource.insertItems(listOf(item.toEntity()))\n        }\n",
+      "replace": "            localDataSource.insertItems(listOf(item.toEntity()))\n        }.onFailure { if (it is CancellationException) throw it }\n"
+    },
+    {
+      "find": "    tags = tags.split(\"|\"),",
+      "replace": "    tags = tags.split(\"|\").filter { it.isNotEmpty() }, // \"\".split(\"|\") is [\"\"], not []"
+    },
+    {
+      "find": "    id(\"org.jetbrains.kotlin.multiplatform\")\n}\n\nkotlin {\n    androidTarget()\n",
+      "replace": "    id(\"org.jetbrains.kotlin.multiplatform\")\n    id(\"com.android.kotlin.multiplatform.library\") // Google's plugin; replaces androidTarget() on AGP 9\n}\n\nkotlin {\n    android { /* namespace, compileSdk, minSdk */ }\n"
+    }
+  ],
+  "ecc/skills/compose-multiplatform-patterns/SKILL.md": [
+    {
+      "find": "    val systemUiController = rememberSystemUiController()\n    SideEffect { systemUiController.setStatusBarColor(Color.Transparent, darkIcons) }",
+      "replace": "    // Call enableEdgeToEdge() in the Activity; Accompanist's SystemUiController was removed\n    val view = LocalView.current\n    val window = (view.context as Activity).window\n    SideEffect {\n        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons\n    }"
+    },
+    {
+      "find": "// BAD — new lambda and list every recomposition",
+      "replace": "// BAD — new list every recomposition, and rows without a key"
+    }
   ]
 }
