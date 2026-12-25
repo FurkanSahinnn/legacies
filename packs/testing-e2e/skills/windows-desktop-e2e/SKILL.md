@@ -40,7 +40,7 @@ Your test (Python)
 | Framework | AutomationId | Reliability | Notes |
 |-----------|-------------|-------------|-------|
 | WPF | 5/5 | Excellent | `x:Name` maps directly to AutomationId |
-| WinForms | 4/5 | Good | `AccessibleName` = AutomationId |
+| WinForms | 4/5 | Good | `Control.Name` = AutomationId; `AccessibleName` = UIA Name |
 | UWP / WinUI 3 | 5/5 | Excellent | Full Microsoft support |
 | Qt 6.x | 5/5 | Excellent | Accessibility enabled by default; class names change to `Qt6*` |
 | Qt 5.15+ | 4/5 | Good | Improved Accessibility module |
@@ -82,11 +82,13 @@ The single most impactful thing you can do is **give every interactive control a
 ### WinForms
 
 ```csharp
-// Set in designer or code
-usernameInput.AccessibleName = "usernameInput";
-passwordInput.AccessibleName = "passwordInput";
-btnLogin.AccessibleName = "btnLogin";
-lblError.AccessibleName = "lblError";
+// Control.Name becomes the AutomationId. The designer sets it; set it yourself for controls created in code
+usernameInput.Name = "usernameInput";
+passwordInput.Name = "passwordInput";
+btnLogin.Name = "btnLogin";
+lblError.Name = "lblError";
+// AccessibleName is the UIA Name that screen readers announce: keep it human-readable
+usernameInput.AccessibleName = "User name";
 ```
 
 ### Win32 / MFC
@@ -186,11 +188,12 @@ class BasePage:
             ctrl.set_edit_text(text)
         except Exception as e:
             # Qt 5.x fallback: UIA Value Pattern may be incomplete
-            import sys, pywinauto.keyboard as kb
+            import re, sys, pywinauto.keyboard as kb
             print(f"[windows-desktop-e2e] set_edit_text failed ({e}), using keyboard fallback", file=sys.stderr)
             ctrl.click_input()
             kb.send_keys("^a")
-            kb.send_keys(text, with_spaces=True)
+            # + ^ % ~ ( ) { } are special in send_keys; braces make them literal
+            kb.send_keys(re.sub(r"([+^%~(){}])", r"{\1}", text), with_spaces=True)
 
     def get_text(self, spec):
         ctrl = spec.wrapper_object()
@@ -292,7 +295,9 @@ def pytest_runtest_makereport(item, call):
 ```python
 import os
 APP_PATH          = os.environ.get("APP_PATH", "")           # set via env — no default path
-MAIN_WINDOW_TITLE = os.environ.get("APP_TITLE", "")
+APP_ARGS          = os.environ.get("APP_ARGS", "")
+APP_TITLE         = os.environ.get("APP_TITLE", "")
+MAIN_WINDOW_TITLE = APP_TITLE
 LAUNCH_TIMEOUT    = int(os.environ.get("LAUNCH_TIMEOUT", "15"))
 ACTION_TIMEOUT    = int(os.environ.get("ACTION_TIMEOUT", "10"))
 ARTIFACT_DIR      = os.path.join(os.path.dirname(__file__), "artifacts")
@@ -312,8 +317,8 @@ addopts = -v --tb=short --html=artifacts/report.html --self-contained-html
 ## Locator Strategy
 
 ```
-AutomationId  >  Name (text)  >  ClassName + index  >  XPath
-  (stable)         (readable)       (fragile)           (last resort)
+AutomationId  >  Name (text)  >  ClassName + index
+  (stable)         (readable)       (fragile, last resort)
 ```
 
 Inspect with Accessibility Insights → **Properties** pane → look for `AutomationId` first.
@@ -374,7 +379,7 @@ The default failure screenshot is often too thin for diagnosing flaky tests. The
 
 ```bash
 E2E_TRACE=1 pytest tests/test_login.py -v
-# Include typed text in the JSONL log (DO NOT use on tests that type credentials/PII):
+# Include typed text in the JSONL log (not on tests that type credentials/PII: the log keeps them in plain text):
 E2E_TRACE=1 E2E_TRACE_INCLUDE_TEXT=1 pytest ...
 ```
 
@@ -445,7 +450,7 @@ Common causes and fixes:
 | Window not focused | Add `win.set_focus()` before interactions |
 | Animation in progress | `wait_until(lambda: not loading_indicator.exists())` |
 | Dialog timing | `wait_window(title, timeout=15)` |
-| CI display not ready | Set `DISPLAY` or use virtual desktop in CI |
+| No interactive desktop in CI | UIA needs a logged-in, unlocked desktop session: run the agent interactively, not as a service |
 | `set_edit_text` raises NotImplementedError | UIA ValuePattern missing (common on Qt 5.x) — `BasePage.type_text` already falls back to `keyboard.send_keys` |
 | Control exists but `wait_visible` times out | Window minimised or off-screen — call `win.restore()` + `win.set_focus()` before waiting |
 
@@ -517,8 +522,8 @@ def pytest_runtest_makereport(item, call):
 ### Tier 2 — Windows Job Object (optional: process-lifetime containment)
 
 Attach the process to a Job Object so it is **automatically terminated** when
-the test fixture's job handle is GC'd. Also prevents the app from spawning
-child processes that escape fixture cleanup.
+the last handle to the job is closed: in the fixture teardown, or when the test
+process dies. Child processes the app starts join the same job.
 
 > **Scope of isolation:** Job Objects do NOT virtualize filesystem access or
 > block network traffic. File-write and network isolation require AppContainer,
@@ -530,44 +535,71 @@ Requires no extra dependencies.
 ```python
 import ctypes, ctypes.wintypes as wt
 
+class BasicLimits(ctypes.Structure):
+    _fields_ = [
+        ("PerProcessUserTimeLimit", wt.LARGE_INTEGER),
+        ("PerJobUserTimeLimit",     wt.LARGE_INTEGER),
+        ("LimitFlags",              wt.DWORD),
+        ("MinimumWorkingSetSize",   ctypes.c_size_t),
+        ("MaximumWorkingSetSize",   ctypes.c_size_t),
+        ("ActiveProcessLimit",      wt.DWORD),
+        ("Affinity",                ctypes.c_size_t),
+        ("PriorityClass",           wt.DWORD),
+        ("SchedulingClass",         wt.DWORD),
+    ]
+
+class ExtendedLimits(ctypes.Structure):
+    _fields_ = [
+        ("BasicLimitInformation", BasicLimits),
+        ("IoInfo",                ctypes.c_ulonglong * 6),  # IO_COUNTERS
+        ("ProcessMemoryLimit",    ctypes.c_size_t),
+        ("JobMemoryLimit",        ctypes.c_size_t),
+        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+        ("PeakJobMemoryUsed",     ctypes.c_size_t),
+    ]
+
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32.CreateJobObjectW.restype = wt.HANDLE
+kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wt.LPCWSTR]
+kernel32.OpenProcess.restype = wt.HANDLE
+kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+kernel32.SetInformationJobObject.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD]
+kernel32.AssignProcessToJobObject.argtypes = [wt.HANDLE, wt.HANDLE]
+kernel32.CloseHandle.argtypes = [wt.HANDLE]
+
 def restrict_process(pid: int):
     """
-    Attach the process to a Job Object that prevents it from:
-    - spawning processes outside the job (LIMIT_KILL_ON_JOB_CLOSE)
-    Does NOT block network — use Windows Firewall rules for that.
+    Attach the process to a Job Object that is killed when its handle closes.
+    Does NOT block network: use Windows Firewall rules for that.
     """
+    # KILL_ON_JOB_CLOSE works only through the extended structure (class 9), not the basic one (class 2)
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+    JobObjectExtendedLimitInformation  = 9
     # Minimal rights: SET_QUOTA (0x0100) | TERMINATE (0x0001)
     PROCESS_SET_QUOTA_AND_TERMINATE    = 0x0101
 
-    kernel32 = ctypes.windll.kernel32
-    job   = kernel32.CreateJobObjectW(None, None)
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+    info = ExtendedLimits()
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not kernel32.SetInformationJobObject(
+        job, JobObjectExtendedLimitInformation, ctypes.byref(info), ctypes.sizeof(info)
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+
     hproc = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE, False, pid)
-
-    # Correct struct layout — LimitFlags is at offset +16, not +44
-    class JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
-        _fields_ = [
-            ("PerProcessUserTimeLimit", wt.LARGE_INTEGER),
-            ("PerJobUserTimeLimit",     wt.LARGE_INTEGER),
-            ("LimitFlags",             wt.DWORD),
-            ("MinimumWorkingSetSize",   ctypes.c_size_t),
-            ("MaximumWorkingSetSize",   ctypes.c_size_t),
-            ("ActiveProcessLimit",      wt.DWORD),
-            ("Affinity",               ctypes.c_size_t),
-            ("PriorityClass",          wt.DWORD),
-            ("SchedulingClass",        wt.DWORD),
-        ]
-
-    info = JOBOBJECT_BASIC_LIMIT_INFORMATION()
-    info.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-    ok = kernel32.SetInformationJobObject(job, 2, ctypes.byref(info), ctypes.sizeof(info))
-    if not ok:
-        raise ctypes.WinError()
-    kernel32.AssignProcessToJobObject(job, hproc)
+    if not hproc:
+        raise ctypes.WinError(ctypes.get_last_error())
+    assigned = kernel32.AssignProcessToJobObject(job, hproc)
+    error = ctypes.get_last_error()
     kernel32.CloseHandle(hproc)
-    return job  # keep alive — job closes (kills proc) when GC'd
+    if not assigned:
+        raise ctypes.WinError(error)
+    return job  # a plain handle: Python never closes it for you
 
 # After proc = subprocess.Popen(...):  job = restrict_process(proc.pid)
+# In the fixture teardown:             kernel32.CloseHandle(job)  # kills what is left in the job
 ```
 
 ### Tier 3 — Windows Sandbox (CI full-OS isolation)
@@ -598,11 +630,15 @@ Create `e2e-sandbox.wsb` in your project root:
   </MappedFolders>
   <LogonCommand>
     <!--
-      Windows Sandbox starts with no Python. Install it silently first,
-      then install deps and run tests. Artifacts are written back to the
+      Windows Sandbox starts with no WinGet and no Python. Install both
+      first, then install deps and run tests. Artifacts are written back to the
       host via the MappedFolder above.
     -->
-    <Command>powershell -Command "
+    <Command>powershell -ExecutionPolicy Bypass -Command "
+      Install-PackageProvider -Name NuGet -Force;
+      Install-Module -Name Microsoft.WinGet.Client -Force -Repository PSGallery;
+      Repair-WinGetPackageManager -AllUsers;
+      $env:APP_PATH = 'C:\app\MyApp.exe'; $env:APP_TITLE = 'My Application';
       winget install --id Python.Python.3.11 --silent --accept-package-agreements;
       $env:PATH += ';' + $env:LOCALAPPDATA + '\Programs\Python\Python311\Scripts';
       cd C:\e2e_test;

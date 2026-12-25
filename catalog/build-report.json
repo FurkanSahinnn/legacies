@@ -612,9 +612,12 @@
     "ecc/skills/story-lifecycle/SKILL.md",
     "ecc/skills/mcp-dependency-review/SKILL.md",
     "ecc/skills/x-api/SKILL.md",
+    "ecc/skills/click-path-audit/SKILL.md",
     "ecc/skills/module-regression/SKILL.md",
     "ecc/skills/test-collaboration/SKILL.md",
     "ecc/agents/e2e-runner.md",
+    "ecc/skills/browser-qa/SKILL.md",
+    "ecc/skills/windows-desktop-e2e/SKILL.md",
     "ecc/skills/codehealth-mcp/SKILL.md",
     "ecc/skills/github-ops/SKILL.md"
   ],

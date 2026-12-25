@@ -787,6 +787,22 @@
     {
       "find": "Use PROACTIVELY for generating, maintaining, and running E2E tests.",
       "replace": "Use when E2E tests need to be written, updated or run."
+    },
+    {
+      "find": "Semantic selectors, AI-optimized, auto-waiting, built on Playwright.",
+      "replace": "A native CLI that drives Chrome over the DevTools Protocol, one command at a time, with element refs from page snapshots."
+    },
+    {
+      "find": "agent-browser wait visible @e5     # Wait for element",
+      "replace": "agent-browser wait @e5             # Wait for element"
+    },
+    {
+      "find": "- **Auto-wait built in**: `page.locator().click()` auto-waits; raw `page.click()` doesn't",
+      "replace": "- **Prefer locators**: `page.locator().click()` and `page.click()` both auto-wait, but a locator is strict about multiple matches and can be reused and asserted on"
+    },
+    {
+      "find": "network timing (wait for response), animation timing (wait for `networkidle`).",
+      "replace": "network timing (start waiting for the response before the action that triggers it), animation timing (locator actions wait until the element is stable; do not wait for `networkidle`)."
     }
   ],
   "ecc/agents/a11y-architect.md": [
@@ -1051,6 +1067,80 @@
     {
       "find": "# Bad: In-place operations breaking autograd\nx = F.relu(x, inplace=True)  # Can break gradient computation\nx += residual                  # In-place add breaks autograd graph",
       "replace": "# Risky: In-place operations raise an error in backward() when autograd saved the old value\nx = F.relu(x, inplace=True)\nx += residual"
+    }
+  ],
+  "ecc/skills/windows-desktop-e2e/SKILL.md": [
+    {
+      "find": "| WinForms | 4/5 | Good | `AccessibleName` = AutomationId |",
+      "replace": "| WinForms | 4/5 | Good | `Control.Name` = AutomationId; `AccessibleName` = UIA Name |"
+    },
+    {
+      "find": "// Set in designer or code\nusernameInput.AccessibleName = \"usernameInput\";\npasswordInput.AccessibleName = \"passwordInput\";\nbtnLogin.AccessibleName = \"btnLogin\";\nlblError.AccessibleName = \"lblError\";\n",
+      "replace": "// Control.Name becomes the AutomationId. The designer sets it; set it yourself for controls created in code\nusernameInput.Name = \"usernameInput\";\npasswordInput.Name = \"passwordInput\";\nbtnLogin.Name = \"btnLogin\";\nlblError.Name = \"lblError\";\n// AccessibleName is the UIA Name that screen readers announce: keep it human-readable\nusernameInput.AccessibleName = \"User name\";\n"
+    },
+    {
+      "find": "            import sys, pywinauto.keyboard as kb\n",
+      "replace": "            import re, sys, pywinauto.keyboard as kb\n"
+    },
+    {
+      "find": "            kb.send_keys(text, with_spaces=True)\n\n",
+      "replace": "            # + ^ % ~ ( ) { } are special in send_keys; braces make them literal\n            kb.send_keys(re.sub(r\"([+^%~(){}])\", r\"{\\1}\", text), with_spaces=True)\n\n"
+    },
+    {
+      "find": "MAIN_WINDOW_TITLE = os.environ.get(\"APP_TITLE\", \"\")",
+      "replace": "APP_ARGS          = os.environ.get(\"APP_ARGS\", \"\")\nAPP_TITLE         = os.environ.get(\"APP_TITLE\", \"\")\nMAIN_WINDOW_TITLE = APP_TITLE"
+    },
+    {
+      "find": "AutomationId  >  Name (text)  >  ClassName + index  >  XPath\n  (stable)         (readable)       (fragile)           (last resort)\n",
+      "replace": "AutomationId  >  Name (text)  >  ClassName + index\n  (stable)         (readable)       (fragile, last resort)\n"
+    },
+    {
+      "find": "(DO NOT use on tests that type credentials/PII)",
+      "replace": "(not on tests that type credentials/PII: the log keeps them in plain text)"
+    },
+    {
+      "find": "| CI display not ready | Set `DISPLAY` or use virtual desktop in CI |",
+      "replace": "| No interactive desktop in CI | UIA needs a logged-in, unlocked desktop session: run the agent interactively, not as a service |"
+    },
+    {
+      "find": "Attach the process to a Job Object so it is **automatically terminated** when\nthe test fixture's job handle is GC'd. Also prevents the app from spawning\nchild processes that escape fixture cleanup.\n",
+      "replace": "Attach the process to a Job Object so it is **automatically terminated** when\nthe last handle to the job is closed: in the fixture teardown, or when the test\nprocess dies. Child processes the app starts join the same job.\n"
+    },
+    {
+      "find": "def restrict_process(pid: int):\n    \"\"\"\n    Attach the process to a Job Object that prevents it from:\n    - spawning processes outside the job (LIMIT_KILL_ON_JOB_CLOSE)\n    Does NOT block network — use Windows Firewall rules for that.\n    \"\"\"\n    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000\n    # Minimal rights: SET_QUOTA (0x0100) | TERMINATE (0x0001)\n    PROCESS_SET_QUOTA_AND_TERMINATE    = 0x0101\n\n    kernel32 = ctypes.windll.kernel32\n    job   = kernel32.CreateJobObjectW(None, None)\n    hproc = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE, False, pid)\n\n    # Correct struct layout — LimitFlags is at offset +16, not +44\n    class JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):\n        _fields_ = [\n            (\"PerProcessUserTimeLimit\", wt.LARGE_INTEGER),\n            (\"PerJobUserTimeLimit\",     wt.LARGE_INTEGER),\n            (\"LimitFlags\",             wt.DWORD),\n            (\"MinimumWorkingSetSize\",   ctypes.c_size_t),\n            (\"MaximumWorkingSetSize\",   ctypes.c_size_t),\n            (\"ActiveProcessLimit\",      wt.DWORD),\n            (\"Affinity\",               ctypes.c_size_t),\n            (\"PriorityClass\",          wt.DWORD),\n            (\"SchedulingClass\",        wt.DWORD),\n        ]\n\n    info = JOBOBJECT_BASIC_LIMIT_INFORMATION()\n    info.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE\n    ok = kernel32.SetInformationJobObject(job, 2, ctypes.byref(info), ctypes.sizeof(info))\n    if not ok:\n        raise ctypes.WinError()\n    kernel32.AssignProcessToJobObject(job, hproc)\n    kernel32.CloseHandle(hproc)\n    return job  # keep alive — job closes (kills proc) when GC'd\n\n# After proc = subprocess.Popen(...):  job = restrict_process(proc.pid)",
+      "replace": "class BasicLimits(ctypes.Structure):\n    _fields_ = [\n        (\"PerProcessUserTimeLimit\", wt.LARGE_INTEGER),\n        (\"PerJobUserTimeLimit\",     wt.LARGE_INTEGER),\n        (\"LimitFlags\",              wt.DWORD),\n        (\"MinimumWorkingSetSize\",   ctypes.c_size_t),\n        (\"MaximumWorkingSetSize\",   ctypes.c_size_t),\n        (\"ActiveProcessLimit\",      wt.DWORD),\n        (\"Affinity\",                ctypes.c_size_t),\n        (\"PriorityClass\",           wt.DWORD),\n        (\"SchedulingClass\",         wt.DWORD),\n    ]\n\nclass ExtendedLimits(ctypes.Structure):\n    _fields_ = [\n        (\"BasicLimitInformation\", BasicLimits),\n        (\"IoInfo\",                ctypes.c_ulonglong * 6),  # IO_COUNTERS\n        (\"ProcessMemoryLimit\",    ctypes.c_size_t),\n        (\"JobMemoryLimit\",        ctypes.c_size_t),\n        (\"PeakProcessMemoryUsed\", ctypes.c_size_t),\n        (\"PeakJobMemoryUsed\",     ctypes.c_size_t),\n    ]\n\nkernel32 = ctypes.WinDLL(\"kernel32\", use_last_error=True)\nkernel32.CreateJobObjectW.restype = wt.HANDLE\nkernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wt.LPCWSTR]\nkernel32.OpenProcess.restype = wt.HANDLE\nkernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]\nkernel32.SetInformationJobObject.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD]\nkernel32.AssignProcessToJobObject.argtypes = [wt.HANDLE, wt.HANDLE]\nkernel32.CloseHandle.argtypes = [wt.HANDLE]\n\ndef restrict_process(pid: int):\n    \"\"\"\n    Attach the process to a Job Object that is killed when its handle closes.\n    Does NOT block network: use Windows Firewall rules for that.\n    \"\"\"\n    # KILL_ON_JOB_CLOSE works only through the extended structure (class 9), not the basic one (class 2)\n    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000\n    JobObjectExtendedLimitInformation  = 9\n    # Minimal rights: SET_QUOTA (0x0100) | TERMINATE (0x0001)\n    PROCESS_SET_QUOTA_AND_TERMINATE    = 0x0101\n\n    job = kernel32.CreateJobObjectW(None, None)\n    if not job:\n        raise ctypes.WinError(ctypes.get_last_error())\n    info = ExtendedLimits()\n    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE\n    if not kernel32.SetInformationJobObject(\n        job, JobObjectExtendedLimitInformation, ctypes.byref(info), ctypes.sizeof(info)\n    ):\n        raise ctypes.WinError(ctypes.get_last_error())\n\n    hproc = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE, False, pid)\n    if not hproc:\n        raise ctypes.WinError(ctypes.get_last_error())\n    assigned = kernel32.AssignProcessToJobObject(job, hproc)\n    error = ctypes.get_last_error()\n    kernel32.CloseHandle(hproc)\n    if not assigned:\n        raise ctypes.WinError(error)\n    return job  # a plain handle: Python never closes it for you\n\n# After proc = subprocess.Popen(...):  job = restrict_process(proc.pid)\n# In the fixture teardown:             kernel32.CloseHandle(job)  # kills what is left in the job"
+    },
+    {
+      "find": "      Windows Sandbox starts with no Python. Install it silently first,\n      then install deps and run tests.",
+      "replace": "      Windows Sandbox starts with no WinGet and no Python. Install both\n      first, then install deps and run tests."
+    },
+    {
+      "find": "    <Command>powershell -Command \"\n      winget install",
+      "replace": "    <Command>powershell -ExecutionPolicy Bypass -Command \"\n      Install-PackageProvider -Name NuGet -Force;\n      Install-Module -Name Microsoft.WinGet.Client -Force -Repository PSGallery;\n      Repair-WinGetPackageManager -AllUsers;\n      $env:APP_PATH = 'C:\\app\\MyApp.exe'; $env:APP_TITLE = 'My Application';\n      winget install"
+    }
+  ],
+  "ecc/skills/browser-qa/SKILL.md": [
+    {
+      "find": "`mChild__claude-in-chrome__*`",
+      "replace": "`mcp__claude-in-chrome__*`"
+    },
+    {
+      "find": "- Playwright via `mcp__browserbase__*`",
+      "replace": "- Playwright MCP via `mcp__playwright__*`"
+    }
+  ],
+  "ecc/skills/click-path-audit/SKILL.md": [
+    {
+      "find": "Agent 1 MUST complete first. Its output is input for all other agents.",
+      "replace": "Agent 1 runs first and alone: its output is input for all other agents."
+    },
+    {
+      "find": "use systematic-debugging\n",
+      "replace": "use the `debugging` skill\n"
+    },
+    {
+      "find": "- Run AFTER `/superpowers:systematic-debugging` (which finds the other 54 bug types)\n- Run BEFORE `/superpowers:verification-before-completion` (which verifies fixes work)\n- Feeds into `/superpowers:test-driven-development` — every bug found here should get a test\n",
+      "replace": "- Run after the `debugging` skill, which finds the other kinds of bug\n- Run before `verification-loop`, which verifies that fixes work\n- Feeds into `tdd-workflow`: every bug found here should get a test\n"
     }
   ]
 }
