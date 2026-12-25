@@ -66,9 +66,11 @@ def get_decimals(chain_id: int, token_address: str) -> int:
 ### Handle odd tokens defensively
 
 ```python
+from web3.exceptions import BadFunctionCallOutput, ContractLogicError
+
 try:
     decimals = contract.functions.decimals().call()
-except Exception:
+except (BadFunctionCallOutput, ContractLogicError):  # not network errors: 18 would then be a silent guess
     logging.warning(
         "decimals() reverted on %s (chain %s), defaulting to 18",
         token_address,

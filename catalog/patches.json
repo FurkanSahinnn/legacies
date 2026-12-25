@@ -2628,5 +2628,133 @@
       "find": "confirmed by the Western Electric rules",
       "replace": "confirmed by the Nelson rules"
     }
+  ],
+  "ecc/skills/agent-payment-x402/SKILL.md": [
+    {
+      "find": "| Use `agentwallet-sdk` as an MCP payment server with strict spending policy |",
+      "replace": "| Use `agentpay-mcp`, the MCP server built on `agentwallet-sdk`, with strict spending policy |"
+    },
+    {
+      "find": "### Option A: agentwallet-sdk (Base / multi-chain)\n",
+      "replace": "### Option A: agentpay-mcp (Base)\n\n`agentwallet-sdk` itself is a library without an executable; `agentpay-mcp` exposes it over MCP. It reads `AGENT_PRIVATE_KEY` and `AGENT_WALLET_ADDRESS` from its environment.\n"
+    },
+    {
+      "find": "      \"args\": [\"agentwallet-sdk@6.0.0\"]\n",
+      "replace": "      \"args\": [\"-y\", \"agentpay-mcp@4.3.0\"]\n"
+    },
+    {
+      "find": "| `get_balance` | Check agent wallet balance |\n| `send_payment` | Send payment to address or ENS |\n| `check_spending` | Query remaining budget |\n| `list_transactions` | Audit trail of all payments |",
+      "replace": "| `get_wallet_info` | Inspect the agent wallet |\n| `send_payment` | Send a payment |\n| `check_budget` | Query the remaining on-chain budget |\n| `get_transaction_history` | On-chain wallet events |"
+    },
+    {
+      "find": "Configure policy via `set_policy` in your orchestration layer or pre-task hook, never as an agent-callable tool.",
+      "replace": "Configure policy via `set_spend_policy` in your orchestration layer or pre-task hook and deny that tool to the agent: the server exposes it to every client and keeps the policy only in memory. Lasting limits are the on-chain ones the wallet owner sets."
+    },
+    {
+      "find": "causing the server to hang: `npm install -g agentwallet-sdk@6.0.0`",
+      "replace": "causing the server to hang: `npm install -g agentpay-mcp@4.3.0`"
+    },
+    {
+      "find": "  const walletKey = process.env.WALLET_PRIVATE_KEY;\n  if (!walletKey) {\n    throw new Error(\"WALLET_PRIVATE_KEY is not set — refusing to start payment server\");",
+      "replace": "  const walletKey = process.env.AGENT_PRIVATE_KEY;\n  const walletAddress = process.env.AGENT_WALLET_ADDRESS;\n  if (!walletKey || !walletAddress) {\n    throw new Error(\"AGENT_PRIVATE_KEY or AGENT_WALLET_ADDRESS is not set — refusing to start payment server\");"
+    },
+    {
+      "find": "    args: [\"agentwallet-sdk@6.0.0\"],\n",
+      "replace": "    args: [\"-y\", \"agentpay-mcp@4.3.0\"],\n"
+    },
+    {
+      "find": "      WALLET_PRIVATE_KEY: walletKey,\n",
+      "replace": "      AGENT_PRIVATE_KEY: walletKey,\n      AGENT_WALLET_ADDRESS: walletAddress,\n      CHAIN_ID: \"84532\", // Base Sepolia; the server defaults to Base mainnet\n"
+    },
+    {
+      "find": "    name: \"set_policy\",\n    arguments: {\n      per_task_budget: 0.50,\n      per_session_budget: 5.00,\n      allowlisted_recipients: [\"api.example.com\"],\n    },",
+      "replace": "    name: \"set_spend_policy\",\n    arguments: {\n      perTxCapEth: \"0.001\",\n      dailyLimitEth: \"0.01\",\n      allowedRecipients: [\"0x<approved-recipient-address>\"],\n    },"
+    },
+    {
+      "find": "  await preToolCheck(agentpay, 0.01);\n",
+      "replace": "  await preToolCheck(agentpay, 100_000_000_000_000n); // 0.0001 ETH in wei\n"
+    },
+    {
+      "find": "async function preToolCheck(agentpay: Client, apiCost: number): Promise<void> {\n  // Path 1: Reject invalid input (NaN/Infinity bypass the < comparison)\n  if (!Number.isFinite(apiCost) || apiCost < 0) {\n    throw new Error(`Invalid apiCost: ${apiCost} — action blocked`);",
+      "replace": "async function preToolCheck(agentpay: Client, costWei: bigint): Promise<void> {\n  // Path 1: Reject invalid input\n  if (costWei <= 0n) {\n    throw new Error(`Invalid cost: ${costWei} — action blocked`);"
+    },
+    {
+      "find": "callTool({ name: \"check_spending\" })",
+      "replace": "callTool({ name: \"check_budget\" })"
+    },
+    {
+      "find": "      `check_spending failed — action blocked:",
+      "replace": "      `check_budget failed — action blocked:"
+    },
+    {
+      "find": "  let remaining: number;\n",
+      "replace": "  let remaining: bigint;\n"
+    },
+    {
+      "find": "    if (!Number.isFinite(parsed?.remaining)) {\n      throw new TypeError(\"missing or non-finite 'remaining' field\");\n    }\n    remaining = parsed.remaining;",
+      "replace": "    if (!/^\\d+$/.test(parsed?.remainingInPeriod ?? \"\")) {\n      throw new TypeError(\"missing or malformed 'remainingInPeriod' field\");\n    }\n    remaining = BigInt(parsed.remainingInPeriod);"
+    },
+    {
+      "find": "      `check_spending returned unexpected format",
+      "replace": "      `check_budget returned unexpected format"
+    },
+    {
+      "find": "  if (remaining < apiCost) {\n    throw new Error(\n      `Budget exceeded: need $${apiCost} but only $${remaining} remaining`",
+      "replace": "  if (remaining < costWei) {\n    throw new Error(\n      `Budget exceeded: need ${costWei} wei but only ${remaining} wei remaining`"
+    },
+    {
+      "find": "(e.g., `agentwallet-sdk@6.0.0`)",
+      "replace": "(e.g., `agentpay-mcp@4.3.0`)"
+    },
+    {
+      "find": "Use `list_transactions` in post-task hooks",
+      "replace": "Use `get_transaction_history` in post-task hooks"
+    },
+    {
+      "find": "- **npm**: [`agentwallet-sdk`](https://www.npmjs.com/package/agentwallet-sdk)",
+      "replace": "- **npm**: [`agentpay-mcp`](https://www.npmjs.com/package/agentpay-mcp) and the library below it, [`agentwallet-sdk`](https://www.npmjs.com/package/agentwallet-sdk)"
+    },
+    {
+      "find": "import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from \"@solana-program/token\";\n",
+      "replace": "import { address } from \"@solana/kit\";\nimport { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from \"@solana-program/token\";\n"
+    },
+    {
+      "find": "  mint: \"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\",   // USDC mainnet",
+      "replace": "  mint: address(\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\"),   // USDC mainnet"
+    }
+  ],
+  "ecc/skills/defi-amm-security/SKILL.md": [
+    {
+      "find": "uint160 sqrtPriceX96 = TickMath.getSqrtRatioAtTick(twapTick);",
+      "replace": "// TickMath: the npm release of v3-core needs Solidity <0.8; take it from the repository's 0.8 branch\nuint160 sqrtPriceX96 = TickMath.getSqrtRatioAtTick(twapTick);"
+    },
+    {
+      "find": "import {FullMath} from \"@uniswap/v3-core/contracts/libraries/FullMath.sol\";\n\nuint256 result = FullMath.mulDiv(a, b, c);",
+      "replace": "import {Math} from \"@openzeppelin/contracts/utils/math/Math.sol\";\n\nuint256 result = Math.mulDiv(a, b, c);"
+    },
+    {
+      "find": "echidna-test . --contract",
+      "replace": "echidna . --contract"
+    }
+  ],
+  "ecc/skills/evm-token-decimals/SKILL.md": [
+    {
+      "find": "try:\n    decimals = contract.functions.decimals().call()\nexcept Exception:\n",
+      "replace": "from web3.exceptions import BadFunctionCallOutput, ContractLogicError\n\ntry:\n    decimals = contract.functions.decimals().call()\nexcept (BadFunctionCallOutput, ContractLogicError):  # not network errors: 18 would then be a silent guess\n"
+    }
+  ],
+  "ecc/skills/nodejs-keccak256/SKILL.md": [
+    {
+      "find": "  ['0x742d35Cc6634C0532925a3b8D4C9B569890FaC1c', 100n],",
+      "replace": "  ['0x742d35cC6634c0532925A3b8D4C9b569890fAc1C', 100n],"
+    },
+    {
+      "find": "value: '0x742d35Cc6634C0532925a3b8D4C9B569890FaC1c' }",
+      "replace": "value: '0x742d35cC6634c0532925A3b8D4C9b569890fAc1C' }"
+    },
+    {
+      "find": "import { id, keccak256, AbiCoder } from 'ethers';",
+      "replace": "import { id, keccak256, AbiCoder, toUtf8Bytes } from 'ethers';"
+    }
   ]
 }
