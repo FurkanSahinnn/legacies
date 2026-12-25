@@ -34,8 +34,12 @@ export function unscopedBytes(rules) {
   return rules.filter((r) => !r.scoped).reduce((n, r) => n + r.bytes, 0);
 }
 
+// The files a manifest names are deleted later, and a cloned project may bring its own manifest: only a plain
+// legacies-* file name counts, never a path.
+const ourNames = (names) => (Array.isArray(names) ? names.filter((n) => typeof n === 'string' && /^legacies-[^\\/]+$/.test(n)) : []);
+
 export function installedRules(dir) {
-  return (readJson(path.join(dir, MANIFEST), { files: [] }) || { files: [] }).files || [];
+  return ourNames(readJson(path.join(dir, MANIFEST), null)?.files);
 }
 
 export function installRules(pluginRoot, dir, { projectRoot = null } = {}) {
@@ -53,7 +57,7 @@ export function installRules(pluginRoot, dir, { projectRoot = null } = {}) {
 
 export function uninstallRules(dir, { projectRoot = null } = {}) {
   const names = installedRules(dir);
-  for (const name of names) if (name.startsWith('legacies-')) fs.rmSync(path.join(dir, name), { force: true });
+  for (const name of names) fs.rmSync(path.join(dir, name), { force: true });
   fs.rmSync(path.join(dir, MANIFEST), { force: true });
   if (projectRoot && isGitRepo(projectRoot)) removeExcludePattern(projectRoot, RULES_EXCLUDE);
   return names.length;
@@ -64,7 +68,7 @@ export function uninstallRules(dir, { projectRoot = null } = {}) {
 export function syncPackRules(pluginRoot, root, packIds, { exclude = true } = {}) {
   const dir = projectRulesDir(root);
   const manifest = path.join(dir, PACK_RULES_MANIFEST);
-  const previous = Object.values(readJson(manifest, { packs: {} })?.packs || {}).flat();
+  const previous = packRuleFiles(root);
   const packs = {};
   for (const id of packIds) {
     const src = path.join(pluginRoot, 'packs', id, 'rules');
@@ -85,5 +89,5 @@ export function syncPackRules(pluginRoot, root, packIds, { exclude = true } = {}
 }
 
 export function packRuleFiles(root) {
-  return Object.values(readJson(path.join(projectRulesDir(root), PACK_RULES_MANIFEST), { packs: {} })?.packs || {}).flat();
+  return ourNames(Object.values(readJson(path.join(projectRulesDir(root), PACK_RULES_MANIFEST), { packs: {} })?.packs || {}).flat());
 }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION } from '../scripts/lib/graphify.mjs';
+import { installRules, projectRulesDir, syncPackRules, uninstallRules } from '../scripts/lib/rules.mjs';
 import { commit, gitRepo, run, tempDir, write } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -743,5 +744,24 @@ test('install.sh and uninstall.sh find their folder when CDPATH is exported', { 
     const r = spawnSync('sh', [path.join(path.basename(ROOT), script), '--help'], { cwd: parent, env: { ...s.env, CDPATH: '.' }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /legacies kurulum programı/);
+  }
+});
+
+test('a rules manifest that came with a cloned project deletes nothing outside the rules folder', () => {
+  const project = gitRepo();
+  const mine = write(project, 'mine.txt', 'keep');
+  const own = write(project, '.claude/rules/own.md', 'keep');
+  const names = ['../../mine.txt', 'legacies-x/../../../mine.txt', 'own.md'];
+  const dir = projectRulesDir(project);
+  const plant = () => {
+    write(dir, '.legacies-rules.json', JSON.stringify({ files: names }));
+    write(dir, '.legacies-pack-rules.json', JSON.stringify({ packs: { x: names } }));
+    // Makes `legacies-x/..` a path that exists on every system.
+    fs.mkdirSync(path.join(dir, 'legacies-x'), { recursive: true });
+  };
+  for (const act of [() => installRules(ROOT, dir), () => uninstallRules(dir), () => syncPackRules(ROOT, project, [])]) {
+    plant();
+    act();
+    assert.ok(fs.existsSync(mine) && fs.existsSync(own), String(act));
   }
 });
