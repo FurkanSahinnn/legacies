@@ -394,12 +394,15 @@ function multiagentStep({ target, change }, projectRoot) {
   };
 }
 
+// Whether legacies runs from a copy Claude Code made itself, of a marketplace it already knows.
+export const inPluginCache = (pluginRoot) => ['cache', 'marketplaces'].some((dir) => pluginRoot.startsWith(path.join(claudeConfigDir(), 'plugins', dir) + path.sep));
+
 // Install steps in order. `change: false` steps are shown but do nothing.
 export function planInstall({ pluginRoot, env, report, options }) {
   const scriptPath = path.join(pluginRoot, 'scripts', 'legacies.mjs');
   const { scope, projectRoot } = options;
   const cwd = projectRoot || os.homedir();
-  const inCache = pluginRoot.startsWith(path.join(claudeConfigDir(), 'plugins'));
+  const inCache = inPluginCache(pluginRoot);
   const market = report.marketplace;
   const marketPath = market && (market.path || market.installLocation);
   const registeredHere = Boolean(market) && samePath(marketPath, pluginRoot);

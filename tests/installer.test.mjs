@@ -692,3 +692,15 @@ test('a failed uv download is reported as failed', { skip: process.platform === 
   assert.doesNotMatch(r.stdout, /[✔+] \d+\/\d+ uv \(/);
   assert.match(r.stdout, /Could not resolve host: astral\.sh/);
 });
+
+// Only Claude Code's own copies (plugins/cache, plugins/marketplaces) are registered already.
+test('a checkout next to or inside the Claude Code plugin folder is registered like any other', () => {
+  for (const place of ['plugins-src', 'plugins/legacies']) {
+    const s = sandbox();
+    const copy = path.join(s.config, place);
+    for (const rel of ['.claude-plugin', 'scripts', 'rules', 'skills', 'catalog', 'packs/react']) fs.cpSync(path.join(ROOT, rel), path.join(copy, rel), { recursive: true });
+    const r = spawnSync(process.execPath, [path.join(copy, 'scripts', 'setup.mjs'), 'install', '--yes', '--scope', 'local', '--no-codex', '--no-graphify', '--no-anim'], { cwd: gitRepo(), env: s.env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(s.state().marketplaces.map((m) => m.path), [copy], place);
+  }
+});
