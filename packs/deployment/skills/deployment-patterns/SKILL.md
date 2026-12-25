@@ -87,7 +87,7 @@ v2: 100% of traffic
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --production=false
+RUN npm ci
 
 # Stage 2: Build
 FROM node:22-alpine AS builder
@@ -95,7 +95,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
-RUN npm prune --production
+RUN npm prune --omit=dev
 
 # Stage 3: Production image
 FROM node:22-alpine AS runner
@@ -120,14 +120,14 @@ CMD ["node", "dist/server.js"]
 ### Multi-Stage Dockerfile (Go)
 
 ```dockerfile
-FROM golang:1.22-alpine AS builder
+FROM golang:1.27-alpine AS builder
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /server ./cmd/server
 
-FROM alpine:3.19 AS runner
+FROM alpine:3.25 AS runner
 RUN apk --no-cache add ca-certificates
 RUN adduser -D -u 1001 appuser
 USER appuser
@@ -221,6 +221,9 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write   # push to ghcr.io
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -374,10 +377,12 @@ kubectl rollout undo deployment/app
 # Vercel: promote previous deployment
 vercel rollback
 
-# Railway: redeploy previous commit
-railway up --commit <previous-sha>
+# Railway: deploy an earlier commit of the connected repository
+railway redeploy --commit <previous-sha>
 
-# Database: rollback migration (if reversible)
+# Database: undo a schema change with a new forward migration.
+# prisma migrate resolve --rolled-back only marks a failed migration in the history
+# table so that it can be applied again; it changes nothing in the schema
 npx prisma migrate resolve --rolled-back <migration-name>
 ```
 

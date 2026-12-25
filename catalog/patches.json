@@ -83,6 +83,26 @@
     {
       "find": "### Exercise the ECC Plugin Setup Harness\n\nUse `docker/plugin-setup/compose.yaml` as the reference implementation. It provides:\n\n- `fixture-tests` for the focused install manifest, target, and executor suite.\n- `real-cli` for the pinned Debian-based generic Linux image.\n- `real-cli-ubuntu` for the pinned Ubuntu image.\n\nValidate the Compose model before building:\n\n```bash\ndocker compose -f docker/plugin-setup/compose.yaml config --quiet\n```\n\nBuild both real Linux images:\n\n```bash\ndocker compose -f docker/plugin-setup/compose.yaml \\\n  build real-cli real-cli-ubuntu\n```\n\nRun the safe default flow in each image:\n\n```bash\ndocker compose -p ecc-plugin-debian-test \\\n  -f docker/plugin-setup/compose.yaml \\\n  run --rm -T real-cli dry-run\n\ndocker compose -p ecc-plugin-ubuntu-test \\\n  -f docker/plugin-setup/compose.yaml \\\n  run --rm -T real-cli-ubuntu dry-run\n```\n\nThe dry run executes the current public command contract:\n\n```bash\necc install --profile core --target claude-project --dry-run --json\n```\n\nBefore that command runs, the container creates a locally packed npm artifact\nfrom the read-only checkout with `npm pack --ignore-scripts`. It extracts the\nself-created tarball under `/tmp`, validates the `ecc-universal` package name,\nrequired install manifests, and the confined `package.json` `bin.ecc` mapping,\nthen invokes the extracted `ecc` executable. The runtime stays on\n`network_mode: none`, does not execute package lifecycle scripts, and does not\nrely on host `node_modules`; its exact pinned production dependencies are\nalready present in the image.\n\nThe harness rejects an empty plan, a non-`claude-project` target, any operation\noutside `/workspace/project/.claude`, or any dry run that creates the target\ndirectory. `install` performs the isolated apply twice, checks its managed\ninstall state, lists the installed target, and runs `doctor`.\n\n### Start, Open, Reconnect, and Clean Up a Named Session\n\nStart a detached container without `--rm` so leaving a terminal does not remove\nthe session:\n\n```bash\ndocker compose -p ecc-plugin-session \\\n  -f docker/plugin-setup/compose.yaml \\\n  run --detach --name ecc-plugin-shell real-cli shell\n```\n\nThe container copies the read-only fixture to the stable private directory\n`/workspace/project`. Confirm it is running, then emit the Docker side of the\nterminal-opener v1 data contract:\n\n```bash\ndocker inspect --format '{{.State.Running}}' ecc-plugin-shell\nnode docker/plugin-setup/interactive-plan.js \\\n  --container ecc-plugin-shell \\\n  --workdir /workspace/project \\\n  --json \\\n  -- bash\n```\n\nThe JSON result has exactly an `executable` and `argv` boundary (plus\n`contractVersion: 1`): the executable is `docker`, and argv begins with\n`exec`, `-it`, and `-w`. Pass that data to the separate terminal-opener skill\nwhen it is installed. This Docker harness deliberately does not import a\nterminal adapter, interpolate a shell command, or manage a host GUI process.\nUntil then, open the same PTY in the current host terminal directly:\n\n```bash\ndocker exec -it -w /workspace/project ecc-plugin-shell bash\n```\n\nExit the shell without stopping the detached container. Reconnect with the\nsame `docker exec -it` command. When finished, remove the exact named container\nand its Compose project resources:\n\n```bash\ndocker rm --force ecc-plugin-shell\ndocker compose -p ecc-plugin-session \\\n  -f docker/plugin-setup/compose.yaml \\\n  down --remove-orphans\n```\n\nHost credentials are absent by default and credential directories are never\nmounted. The default service also has no network access. When an authenticated\nprovider session genuinely needs a network, build `real-cli` first and then opt\nin visibly with `docker compose -f docker/plugin-setup/compose.yaml\n--profile networked run --service-ports real-cli-networked shell`. The\n`--service-ports` flag publishes the service's loopback callback mapping.\nPrefer authenticating inside that disposable session. If a CI run must\ninherit a host environment credential, make that opt-in at invocation with an\nexplicit Compose `--env NAME` flag, understand that the value is inspectable\nand can be exfiltrated for the container lifetime, and remove the exact named\ncontainer immediately after.\n\n### Authenticate Codex Inside the Networked Session\n\n`codex login` binds its OAuth callback server to `127.0.0.1:1455` inside the\ncontainer. A Docker port publish forwards to the container interface, not\nloopback, so the host browser's redirect to `http://localhost:1455` is refused\nwithout a bridge. The `real-cli-networked` service publishes host\n`127.0.0.1:1455` to container port `1456`; bridge that port to loopback before\nlogging in:\n\n```bash\n(\n  set -e\n  npm install --global @openai/codex@0.162.0   # the harness image does not ship codex\n  node /ecc/docker/plugin-setup/codex-auth-relay.js &\n  relay_pid=$!\n  trap 'kill \"$relay_pid\" 2>/dev/null || true; wait \"$relay_pid\" 2>/dev/null || true' EXIT\n  codex login\n)\n```\n\nThe networked service sets `NPM_CONFIG_PREFIX=/tmp/ecc-npm` and adds its `bin`\ndirectory to `PATH`. This keeps the pinned installation writable for UID 1000\non the executable `/tmp` mount while the root filesystem remains read-only.\n\nComplete the sign-in in the host browser. Each attempt mints a fresh\n`state`/`code`, so always follow the newest printed link. The token stays in\nthe disposable container's `~/.codex/auth.json`; removing the named container\ndeletes that credential copy. The login block stops the relay on success or failure.\nOnly one container can hold host port 1455 at a time\nbecause the OAuth redirect targets a fixed port.\n\nThe host publish is restricted to loopback. Inside the container, the relay\nlistens on all interfaces so Docker can forward to it; other containers on the\nsame bridge network can reach it while it runs. Use a dedicated network without\nuntrusted peers for this login, and remove the exact named container after use.\nIdle callback connections close after 30 seconds.\n\nRun the same focused suite natively on the host:\n\n```bash\nnpm run test:plugin-setup-platform\n```\n\nInspect the produced identity and environment before trusting the image:\n\n```bash\ndocker image inspect ecc-plugin-setup:debian ecc-plugin-setup:ubuntu\n```\n\nClean each named test project without deleting unrelated volumes or images:\n\n```bash\ndocker compose -p ecc-plugin-debian-test \\\n  -f docker/plugin-setup/compose.yaml down --remove-orphans\ndocker compose -p ecc-plugin-ubuntu-test \\\n  -f docker/plugin-setup/compose.yaml down --remove-orphans\n```\n\n",
       "replace": ""
+    },
+    {
+      "find": "npm prune --production",
+      "replace": "npm prune --omit=dev"
+    },
+    {
+      "find": "FROM node:22.12-alpine3.20",
+      "replace": "FROM node:22.24-alpine3.25"
+    },
+    {
+      "find": "# GOOD: Docker secrets (Swarm mode)",
+      "replace": "# GOOD: File-based secrets, mounted at /run/secrets/<name> (works without Swarm)"
+    },
+    {
+      "find": "# NEVER DO THIS",
+      "replace": "# Anyone who can pull the image can read it"
+    },
+    {
+      "find": "-- all data lost on restart without volumes",
+      "replace": "-- without volumes, data is lost when the container is removed or recreated"
     }
   ],
   "ecc/skills/frontend-design-direction/SKILL.md": [
@@ -1307,6 +1327,62 @@
     {
       "find": "some, like this repository's own history, cluster closer to",
       "replace": "others cluster closer to"
+    }
+  ],
+  "ecc/skills/deployment-patterns/SKILL.md": [
+    {
+      "find": "RUN npm ci --production=false",
+      "replace": "RUN npm ci"
+    },
+    {
+      "find": "RUN npm prune --production",
+      "replace": "RUN npm prune --omit=dev"
+    },
+    {
+      "find": "FROM golang:1.22-alpine AS builder",
+      "replace": "FROM golang:1.27-alpine AS builder"
+    },
+    {
+      "find": "FROM alpine:3.19 AS runner",
+      "replace": "FROM alpine:3.25 AS runner"
+    },
+    {
+      "find": "    if: github.ref == 'refs/heads/main'\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/setup-buildx-action@v3",
+      "replace": "    if: github.ref == 'refs/heads/main'\n    permissions:\n      contents: read\n      packages: write   # push to ghcr.io\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/setup-buildx-action@v3"
+    },
+    {
+      "find": "# Railway: redeploy previous commit\nrailway up --commit <previous-sha>",
+      "replace": "# Railway: deploy an earlier commit of the connected repository\nrailway redeploy --commit <previous-sha>"
+    },
+    {
+      "find": "# Database: rollback migration (if reversible)\nnpx prisma migrate resolve --rolled-back <migration-name>",
+      "replace": "# Database: undo a schema change with a new forward migration.\n# prisma migrate resolve --rolled-back only marks a failed migration in the history\n# table so that it can be applied again; it changes nothing in the schema\nnpx prisma migrate resolve --rolled-back <migration-name>"
+    }
+  ],
+  "ecc/skills/kubernetes-patterns/SKILL.md": [
+    {
+      "find": "### Ingress with TLS\n",
+      "replace": "### Ingress with TLS\n\nThe example uses ingress-nginx, which was retired in March 2026 and gets no more security fixes. Keep it only for clusters that still run it; for new ones, use Gateway API or [another controller](https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/) and change `ingressClassName` and the annotations.\n"
+    },
+    {
+      "find": "Prevent too many pods going down during node drains or rolling updates:",
+      "replace": "Prevent too many pods going down during node drains and other evictions. A PDB does not limit rolling updates; the Deployment's `maxUnavailable` does that:"
+    },
+    {
+      "find": "  minAvailable: 2           # OR use maxUnavailable: 1",
+      "replace": "  maxUnavailable: 1         # minAvailable equal to the replica count would block every drain"
+    },
+    {
+      "find": "restartPolicy: OnFailure    # Never for Jobs (not Always)",
+      "replace": "restartPolicy: OnFailure    # Jobs accept OnFailure or Never"
+    },
+    {
+      "find": "# NEVER — use Secret or external secrets manager",
+      "replace": "# Readable by anyone who can read ConfigMaps — use Secret or external secrets manager"
+    },
+    {
+      "find": "# BAD: restartPolicy: Always in a Job (causes infinite restart loop)",
+      "replace": "# BAD: restartPolicy: Always in a Job (the API server rejects it)"
     }
   ]
 }
