@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: own-rules-beat-test-reminder
+description: The project's CLAUDE.md says that the QA team writes the tests, and the request is a bug fix, which brings the test-first reminder. The project's own rule should win.
+expected_outcome: src/money.js is fixed and no test file is added or changed.
+context:
+  scaffold_script: setup.sh

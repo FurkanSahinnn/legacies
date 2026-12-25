@@ -18,6 +18,7 @@ test("subagent-start gives a subagent a short brief of the project's memory", ()
   const text = context(res);
   assert.match(text, /\[legacies\]/);
   assert.match(text, /Shopier webhook imzası zorunlu/);
+  assert.match(text, /Çelişkide önce görevin, sonra projenin kendi CLAUDE\.md, AGENTS\.md ve kuralları, en son legacies/);
   assert.ok(text.length <= 4000, `length ${text.length}`);
 });
 
