@@ -1066,5 +1066,11 @@
       "find": "Fix: python manage.py migrate users 0001 --fake, then re-applied",
       "replace": "Fix: recorded users.0001_initial with MigrationRecorder, then ran python manage.py migrate"
     }
+  ],
+  "ecc/skills/fastapi-patterns/SKILL.md": [
+    {
+      "find": "from fastapi import APIRouter, HTTPException, Query, status",
+      "replace": "from fastapi import APIRouter, Depends, HTTPException, Query, status"
+    }
   ]
 }
