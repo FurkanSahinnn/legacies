@@ -10,7 +10,7 @@ description: Search the project's legacies memory before exploring code, to find
    - Turkish and English both work.
    - Put real code identifiers in the query when you know them.
 2. Open the top results. Follow their `paths` to the code and confirm the claim against the current code.
-3. Search results don't show which notes are out of date. The ⚠ in the session-start index and in the per-message suggestions does, and so does `legacies stale`: the note's code changed after the note was verified. For such a note:
+3. If a note is flagged ⚠ (its code changed after it was verified, or that commit is gone):
    - check it against the code,
    - fix it if needed,
    - then run `legacies verify <file>`.

@@ -124,10 +124,11 @@ function stamp(root) {
   return head ? `${dateStamp()}@${head}` : dateStamp();
 }
 
-// Claude Code exposes the session id to shell commands; other tools get one card per day.
+// Claude Code and Codex expose the session id to shell commands; other tools get one card per day. That id
+// has to fit in the 8 characters a card's name keeps.
 function sessionIdFor(args) {
   if (typeof args.session === 'string') return args.session;
-  return process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || `manual-${dateStamp().replace(/-/g, '')}`;
+  return process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || process.env.CODEX_THREAD_ID || `m${dateStamp().replace(/-/g, '').slice(2)}`;
 }
 
 function resolveMemoryFile(paths, target) {
@@ -241,12 +242,25 @@ function cmdSearch(args) {
     return;
   }
   const labelled = sources.length > 1 || Boolean(sources[0].paths.workspace) || typeof args.project === 'string';
+  const stale = new Set();
+  for (const { paths } of sources.filter((s) => isGitRepo(s.paths.root))) {
+    const notes = results.filter((r) => r.base === paths.base && r.paths.length);
+    for (const rel of findStale(paths.root, notes).keys()) stale.add(path.join(paths.base, rel));
+  }
   results.forEach((r, i) => {
     const code = r.paths.length ? `  (kod: ${r.paths.join(', ')})` : '';
     const where = labelled ? toPosix(path.join(r.base, r.rel)) : `${sources[0].paths.shown}/${r.rel}`;
-    out(`${i + 1}. [${labelled ? `${r.label} · ` : ''}${r.kind}] ${r.title} — ${where}${code}`);
+    out(`${i + 1}. [${labelled ? `${r.label} · ` : ''}${r.kind}] ${r.title} — ${where}${code}${stale.has(path.join(r.base, r.rel)) ? ' ⚠ doğrulanmalı' : ''}`);
     if (r.snippet) out(`   ${r.snippet}`);
   });
+}
+
+// The index keeps its ⚠ marks whichever command writes it.
+function refreshIndex(paths) {
+  const notes = loadNotes(paths);
+  const stale = isGitRepo(paths.root) ? findStale(paths.root, notes) : new Map();
+  writeIndex(paths, notes, stale);
+  return { notes, stale };
 }
 
 async function cmdAdd(args) {
@@ -270,7 +284,7 @@ async function cmdAdd(args) {
     status: 'active',
   };
   writeAtomic(file, stringifyFrontmatter(data, body ? `${body}\n` : ''));
-  writeIndex(paths);
+  refreshIndex(paths);
   out(`Not yazıldı: ${rel}`);
 }
 
@@ -291,9 +305,7 @@ async function cmdHandoff(args) {
 
 function cmdIndex(args) {
   const paths = requireMemory(args);
-  const notes = loadNotes(paths);
-  const stale = isGitRepo(paths.root) ? findStale(paths.root, notes) : new Map();
-  writeIndex(paths, notes, stale);
+  const { notes, stale } = refreshIndex(paths);
   out(`Dizin güncellendi: ${notes.length} not${stale.size ? `, ${stale.size} tanesi doğrulanmalı` : ''}.`);
 }
 
@@ -326,7 +338,7 @@ function cmdVerify(args) {
   const { data, body } = parseFrontmatter(readText(file, ''));
   data.verified = stamp(paths.root);
   writeAtomic(file, stringifyFrontmatter(data, body));
-  if (file.startsWith(paths.memory)) writeIndex(paths);
+  if (file.startsWith(paths.memory)) refreshIndex(paths);
   out(`Doğrulandı: ${shownPath(paths, file)} → ${data.verified}`);
 }
 
