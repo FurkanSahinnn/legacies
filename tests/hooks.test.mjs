@@ -66,6 +66,15 @@ test('session-start tells Claude to ground behavior answers in code and applies 
   assert.match(plain, /noktalı virgül/);
 });
 
+test("session-start puts the project's own instruction files before legacies, for every harness", () => {
+  const root = gitRepo();
+  initMemory(root);
+  for (const harness of ['claude', 'codex', 'opencode']) {
+    const res = cli(root, ['hook', 'session-start', '--harness', harness], { input: JSON.stringify({ cwd: root, session_id: 's-1', source: 'startup' }) });
+    assert.match(context({ json: JSON.parse(res.stdout) }), /Çelişkide önce kullanıcının isteği, sonra kullanıcının ve projenin kendi CLAUDE\.md, AGENTS\.md ve kuralları, en son legacies/, harness);
+  }
+});
+
 test('session-start tells Claude to translate a question in another language with legacies vocab', () => {
   const root = gitRepo();
   initMemory(root);

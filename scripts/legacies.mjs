@@ -18,6 +18,7 @@ import {
 import { buildContext, TEMPLATE_MARKER } from './lib/context.mjs';
 import { memorySources, searchSources, workspaceBrief } from './lib/crossproject.mjs';
 import { claudeCommand, PLUGIN_ID, spawnCommand } from './lib/installer.mjs';
+import { instructionLines } from './lib/instructions.mjs';
 import { KIND_LABEL, KINDS as MIGRATION_KINDS, migrationLines, nextItems, readPlan, refreshMigration, setStatus, startMigration, STATUSES } from './lib/migrate.mjs';
 import { parseFrontmatter, stringifyFrontmatter, toList } from './lib/frontmatter.mjs';
 import { expandTerms, glossaryIndex } from './lib/glossary.mjs';
@@ -139,7 +140,7 @@ function resolveMemoryFile(paths, target) {
 function projectTemplate(root) {
   return `# ${path.basename(root)}
 
-> ${TEMPLATE_MARKER}. En fazla ~150 satır; ayrıntılar memory/ notlarına gider.
+> ${TEMPLATE_MARKER}. En fazla ~150 satır; ayrıntılar memory/ notlarına gider. CLAUDE.md ya da AGENTS.md'de yazanı kopyalama; dosyayı ve başlığını göster.
 
 ## Amaç
 
@@ -763,6 +764,7 @@ function cmdDoctor(args) {
     out(`Eklenti (bu proje): ${pluginLine(root)}`);
     out(`OpenCode adaptörü: ${hasProjectOpenCode(root) ? `var (${PROJECT_OPENCODE_LOADER})` : 'yok'}`);
     out(`Git: ${isGitRepo(root) ? 'evet' : 'hayır'}`);
+    for (const line of instructionLines(root)) out(line);
     if (hasMemory(root)) {
       const paths = memoryPaths(root);
       const notes = loadNotes(paths);

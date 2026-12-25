@@ -322,18 +322,22 @@ function movedContext(paths, sid, events, harness) {
   return `[legacies] Oturum ${start} klasöründe başladı, şimdi bu projede: ${paths.root}.\n${text}`;
 }
 
+// Both reminders below end with this: a project may have said the opposite, for example that another team
+// writes the tests.
+const OWN_RULES_FIRST = 'Kullanıcının isteği ya da kullanıcının veya projenin kendi kuralları (CLAUDE.md, AGENTS.md) başka diyorsa ona uy.';
+
 // Asked to fix something, models change the code first and add a test after (3 runs of 3 in a project with
 // a test suite), and no wording of the tdd-workflow description changed that. A "what broke?" question is
 // not matched: it asks for a diagnosis.
 const FIX_REQUEST = /\b(?:fix|fixes|fixing|bugfix|duzelt\w*)\b/;
 const TEST_FIRST =
-  "[legacies] Kodun davranışındaki bir hatayı düzeltiyorsan önce Skill aracıyla tdd-workflow'u aç (sebep belli değilse debugging'i). Koda dokunmadan önce hatayı yeniden üreten bir test yaz ve başarısız olduğunu gör, sonra düzelt; dosya yazamıyorsan cevapta da testi düzeltmeden önce ver. Yazım, metin ya da ayar düzeltmesinde gerekmez.";
+  `[legacies] Kodun davranışındaki bir hatayı düzeltiyorsan önce Skill aracıyla tdd-workflow'u aç (sebep belli değilse debugging'i). Koda dokunmadan önce hatayı yeniden üreten bir test yaz ve başarısız olduğunu gör, sonra düzelt; dosya yazamıyorsan cevapta da testi düzeltmeden önce ver. Yazım, metin ya da ayar düzeltmesinde gerekmez. ${OWN_RULES_FIRST}`;
 
 // A shorter version of a function often reads better and answers differently for some input. Told to say
 // so, the model checks for it. Claude Code's own /simplify skips this hook, as every slash command does.
 const SIMPLIFY_REQUEST = /\b(?:simplif(?:y|ies|ying)|refa[ck]tor\w*|sadelestir\w*|basitlestir\w*)\b/;
 const KEEP_BEHAVIOR =
-  '[legacies] Kodu davranışını değiştirmeden sadeleştireceksen önce neden böyle yazıldığına bak (git blame, varsa legacies notları). Küçük adımlarla ilerle ve her adımda mevcut testleri değiştirmeden çalıştır; test yoksa önce bugünkü davranışı sabitleyen bir test yaz. Cevapta, artık farklı sonuç veren her girdiyi açıkça yaz; testleri çalıştıramadıysan kullanıcıya kodu değiştirmeden önce çalıştırmasını söyle.';
+  `[legacies] Kodu davranışını değiştirmeden sadeleştireceksen önce neden böyle yazıldığına bak (git blame, varsa legacies notları). Küçük adımlarla ilerle ve her adımda mevcut testleri değiştirmeden çalıştır; test yoksa önce bugünkü davranışı sabitleyen bir test yaz. Cevapta, artık farklı sonuç veren her girdiyi açıkça yaz; testleri çalıştıramadıysan kullanıcıya kodu değiştirmeden önce çalıştırmasını söyle. ${OWN_RULES_FIRST}`;
 
 const REMINDERS = [
   [FIX_REQUEST, TEST_FIRST],

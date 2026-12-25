@@ -5,7 +5,7 @@ description: Examine this project once and record it in its local legacies memor
 
 # Onboard: learn the project once, write it down
 
-After this, a fresh session should understand the project from `.legacies/` alone, without re-reading the codebase.
+After this, a fresh session should understand the project from `.legacies/` and the project's own CLAUDE.md or AGENTS.md, without re-reading the codebase.
 
 ## Steps
 
@@ -26,8 +26,16 @@ After this, a fresh session should understand the project from `.legacies/` alon
    - Kurallar ve konvansiyonlar
    - Tuzaklar
 
+   Record only what CLAUDE.md and AGENTS.md leave out. They load every session just as the card does, and a copy goes stale. For the rest, point to the file and the heading, and say to open it when it is not in context, because Codex does not load CLAUDE.md. Replace copies in an older card the same way:
+
+   ```markdown
+   ## Komutlar
+   Test, build ve lint: CLAUDE.md → "Commands" (bağlamında yoksa dosyayı aç).
+   Orada olmayan: `npm run db:reset` yerel veritabanını siler ve yeniden kurar.
+   ```
+
    Then run `legacies verify PROJECT.md`.
-5. Record 3–10 durable facts with `legacies add`: decisions with their reason, gotchas, and conventions. Every note gets `--paths` pointing at the code it describes.
+5. Record 3–10 durable facts with `legacies add`: decisions with their reason, gotchas, and conventions that CLAUDE.md and AGENTS.md don't state. Every note gets `--paths` pointing at the code it describes.
 6. Write `.legacies/STATE.md` with the current focus and open work. If unknown, ask the user in one question or leave the sections empty.
 7. Code graph. Run `legacies graph build --background`, so the graph is ready without waiting for the next session.
    - It parses the code locally with graphify (no LLM calls) and writes it under `.legacies/graph/`.
@@ -39,7 +47,7 @@ After this, a fresh session should understand the project from `.legacies/` alon
 - Write only what you verified in the code. Mark guesses as `doğrulanmadı`.
 - Point to paths and symbols instead of pasting code.
 - Never store secrets, tokens or `.env` values in memory.
-- Do not edit tracked files such as CLAUDE.md, AGENTS.md or .gitignore. If CLAUDE.md is bloated, suggest moving parts into notes and ask first.
+- Do not edit tracked files such as CLAUDE.md, AGENTS.md or .gitignore. If CLAUDE.md or AGENTS.md is missing, bloated or outdated, suggest that the user run `/legacies:instructions` (`$legacies:instructions` in Codex). Don't move its rules into notes: notes stay on this computer, so the team would lose them.
 
 ## Example note
 

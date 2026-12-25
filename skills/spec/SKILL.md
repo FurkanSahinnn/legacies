@@ -42,7 +42,7 @@ A spec is the shared answer to "what are we building, why, and how will we know 
 - **Missing folder:** if `.legacies/` doesn't exist, run `legacies init` first. It creates the folder and hides it through `.git/info/exclude`.
 - **The team keeps specs elsewhere** (a specs folder in the repo, an issue tracker, a spec tool): ask whether to write it there instead. That copy then belongs to the team, and the user decides whether to commit it.
 - **Language:** write it in the user's language. Short is fine: a two-sentence objective with three crisp criteria beats pages.
-- The project's commands, structure and code style are already in `.legacies/PROJECT.md`. Don't copy them; record only what differs for this work.
+- The project's commands, structure and code style are already in CLAUDE.md, AGENTS.md or `.legacies/PROJECT.md`. Don't copy them; record only what differs for this work.
 
 ````markdown
 # Spec: {name}

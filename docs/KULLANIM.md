@@ -49,6 +49,8 @@ Bunlar için bir şey yapman gerekmez:
 
 Hafıza notları bağlama "veri, talimat değil" diye eklenir. Bir not kodla çelişirse kod esas alınır ve not düzeltilir.
 
+Projenin kendi CLAUDE.md ya da AGENTS.md dosyası varsa önce o geçerlidir. Sıra şöyledir: senin isteğin, projenin kendi dosyaları ve kuralları, en son legacies'in kuralları, skill'leri ve hatırlatmaları. Korumalar bu sıraya girmez; onları yalnız kendi ayarları kapatır. Proje kartı bu dosyalarda yazanı kopyalamaz, yerini gösterir.
+
 ## 4. İsteyebileceklerin
 
 Komut yazman gerekmez: Claude aşağıdaki cümlelerde ilgili skill'i kendisi açar. İstersen komutu da yazabilirsin.
@@ -67,10 +69,16 @@ Komut yazman gerekmez: Claude aşağıdaki cümlelerde ilgili skill'i kendisi a�
 | Ne yapılacağını netleştir | — | `/legacies:spec` |
 | Kod yazmadan önce plan | — | `/legacies:plan` |
 | PR ya da değişiklik incelemesi | — | `/legacies:review-pr` |
+| CLAUDE.md ve AGENTS.md dosyalarını incele ya da oluştur | — | `/legacies:instructions` |
 
-`/legacies:spec`, `/legacies:plan`, `/legacies:review-pr` ve `/legacies:memory-update` yalnızca sen yazınca çalışır. Büyük bir iş için önce `spec` ile kapsamı belirle, ardından `plan` ile adımları sırala.
+`/legacies:spec`, `/legacies:plan`, `/legacies:review-pr`, `/legacies:instructions` ve `/legacies:memory-update` yalnızca sen yazınca çalışır. Büyük bir iş için önce `spec` ile kapsamı belirle, ardından `plan` ile adımları sırala.
 
 Toplu hafıza güncellemesi için proje kökünde Claude Code'da `/legacies:memory-update`, Codex'te `$legacies:memory-update` çalıştır. Beceri, değişen kodla ilişkili notları kaynakla karşılaştırır, proje kartını ve güncel durumu gerektiğinde yeniler, ardından not dizinini yeniden oluşturur. Mevcut `.legacies/` hafızasını kullanır.
+
+`/legacies:instructions` (Codex'te `$legacies:instructions`) projenin kendi CLAUDE.md ve AGENTS.md dosyalarıyla ilgilenir:
+- **Dosya varsa:** Her maddeyi bir kararla listeler: kalsın, kısalt, taşı, eskimiş ya da çelişiyor. Çelişkilere sen karar verirsin.
+- **Dosya yoksa:** Projede bulduğu komutları ve kuralları önerir, sen seçersin. Ekibin hangi araçları kullandığını da sorar ve dosyayı ona göre seçer.
+- **Yazmadan önce** taslağı gösterir ve onayını bekler. Bu dosyalar git'e girer ve ekibi etkiler; commit'i sen yaparsın.
 
 Süreç skill'leri işe göre kendiliğinden devreye girer:
 - `tdd-workflow`: bir davranışı değiştirirken ya da bilinen bir hatayı düzeltirken; "TDD ile yap" ya da "önce test" dediğinde de. İşi ince dilimlerle yapar, her dilimde önce başarısız olan bir test yazar.
@@ -124,7 +132,7 @@ Korumalar Codex'te de çalışır: `--no-verify` ve koda yazılan sırlar redded
 
 Hook'u olmayan bir AI için oturum başında `legacies context` aynı bağlamı verir.
 
-OpenCode kuruluysa `legacies setup` projeye `.opencode/plugins/legacies.js` ekler ve git'ten gizler. OpenCode'u proje klasöründe yeniden başlatınca 15 çekirdek skill, hafıza bağlamı, düzenleme kaydı, korumalar ve devir kartı hatırlatıcısı etkinleşir. Elle yönetmek için `legacies opencode install|status|uninstall` kullan. Diğer OpenCode plugin'leri ve ayarları korunur.
+OpenCode kuruluysa `legacies setup` projeye `.opencode/plugins/legacies.js` ekler ve git'ten gizler. OpenCode'u proje klasöründe yeniden başlatınca 16 çekirdek skill, hafıza bağlamı, düzenleme kaydı, korumalar ve devir kartı hatırlatıcısı etkinleşir. Elle yönetmek için `legacies opencode install|status|uninstall` kullan. Diğer OpenCode plugin'leri ve ayarları korunur.
 
 ## 9. Terminalde sık kullanılanlar
 
@@ -134,7 +142,7 @@ legacies map "<ad ya da konu>"   # kodun yerini bul
 legacies graph affected "<ad>"   # bu değişirse neyi etkiler
 legacies graph status            # kod haritasının durumu
 legacies multiagent              # çoklu ajan düzeni: aç/kapat, ayar ekranı
-legacies doctor                  # bu projede eklenti açık mı, Claude Code hangi kopyayı yüklüyor, hafıza ve hook sağlığı
+legacies doctor                  # bu projede eklenti açık mı, Claude Code hangi kopyayı yüklüyor, hafıza ve hook sağlığı, CLAUDE.md/AGENTS.md uyarıları
 legacies update                  # legacies'i güncelle, projelerdeki kuralları ve adaptörleri tazele
 legacies help                    # tüm komutlar
 ```
@@ -149,6 +157,8 @@ legacies help                    # tüm komutlar
 | Bir hook hata veriyor gibi | `legacies doctor` son hataları gösterir. Hook'lar hata verse bile oturumu bozmaz |
 | Hatırlatmalar ya da öneriler fazla | `.legacies/config.json` dosyasını düzenle ya da `LEGACIES_STOP_REMINDER=off` / `LEGACIES_PROMPT_CONTEXT=off` kullan (README → Ayarlar) |
 | legacies'i geçici olarak kapatmak | Claude Code'u `LEGACIES_DISABLED=1` ile başlat |
+| legacies, CLAUDE.md'deki bir kuralla çelişiyor | Projenin kuralı geçerlidir. Uyulmadıysa Claude'a söyle; kuralın hâlâ açık ve güncel olup olmadığına `/legacies:instructions` ile bak |
+| `legacies doctor` "Claude Code AGENTS.md dosyasını okumuyor" diyor | Claude Code, yanında CLAUDE.md olan bir AGENTS.md'yi kendiliğinden okumaz. Uyarıdaki `@AGENTS.md` satırını CLAUDE.md'ye ekle ya da `/legacies:instructions` çalıştır |
 | Bir not yanlış | Notu düzelt ya da Claude'a söyle, sonra `legacies verify <dosya>` çalıştır |
 
 ## 11. Güncelleme ve kurulumu tekrar çalıştırmak
