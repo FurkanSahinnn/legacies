@@ -92,10 +92,10 @@ function similarity(a, b) { }
 function email(e) { }
 ```
 
-### Immutability Pattern (CRITICAL)
+### Immutability Pattern
 
 ```typescript
-// PASS: ALWAYS use spread operator
+// PASS: Copy with the spread operator, so that code holding the old value does not change
 const updatedUser = {
   ...user,
   name: 'New Name'
@@ -103,7 +103,7 @@ const updatedUser = {
 
 const updatedArray = [...items, newItem]
 
-// FAIL: NEVER mutate directly
+// FAIL: Direct mutation
 user.name = 'New Name'  // BAD
 items.push(newItem)     // BAD
 ```

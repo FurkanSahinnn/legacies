@@ -92,7 +92,7 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build && npm prune --production
+RUN npm run build && npm prune --omit=dev
 
 # Stage: production (minimal image)
 FROM node:22-alpine AS production
@@ -220,7 +220,7 @@ services:
 
 ```dockerfile
 # 1. Use specific tags (never :latest)
-FROM node:22.12-alpine3.20
+FROM node:22.24-alpine3.25
 
 # 2. Run as non-root
 RUN addgroup -g 1001 -S app && adduser -S app -u 1001
@@ -259,7 +259,7 @@ services:
     environment:
       - API_KEY                  # Inherits from host environment
 
-# GOOD: Docker secrets (Swarm mode)
+# GOOD: File-based secrets, mounted at /run/secrets/<name> (works without Swarm)
 secrets:
   db_password:
     file: ./secrets/db_password.txt
@@ -270,7 +270,7 @@ services:
       - db_password
 
 # BAD: Hardcoded in image
-# ENV API_KEY=sk-proj-xxxxx      # NEVER DO THIS
+# ENV API_KEY=sk-proj-xxxxx      # Anyone who can pull the image can read it
 ```
 
 ## Hardened CLI Installer Harnesses
@@ -374,7 +374,7 @@ docker network inspect <project>_default
 # Use Kubernetes, ECS, or Docker Swarm for production multi-container workloads
 
 # BAD: Storing data in containers without volumes
-# Containers are ephemeral -- all data lost on restart without volumes
+# Containers are ephemeral -- without volumes, data is lost when the container is removed or recreated
 
 # BAD: Running as root
 # Always create and use a non-root user

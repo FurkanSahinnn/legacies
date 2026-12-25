@@ -65,7 +65,7 @@ import { AnimationCallbackEvent } from '@angular/core';
 
 onLeave(event: AnimationCallbackEvent) {
   // Custom animation logic here
-  // CRITICAL: You MUST call animationComplete() when done so Angular removes the element!
+  // Call animationComplete() when done: Angular removes the element only then
   event.animationComplete();
 }
 ```

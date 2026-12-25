@@ -253,7 +253,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
   /*
    * SECURITY: This filter uses request.getRemoteAddr() to identify clients for rate limiting.
    *
-   * If your application is behind a reverse proxy (nginx, AWS ALB, etc.), you MUST configure
+   * If your application is behind a reverse proxy (nginx, AWS ALB, etc.), you must configure
    * Spring to handle forwarded headers properly for accurate client IP detection:
    *
    * 1. Set server.forward-headers-strategy=NATIVE (for cloud platforms) or FRAMEWORK in

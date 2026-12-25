@@ -2,7 +2,7 @@
 
 Tailwind CSS is a utility-first CSS framework that integrates seamlessly with Angular.
 
-**CRITICAL AGENT GUIDANCE: ALWAYS focus on Tailwind CSS v4 practices. DO NOT revert to old Tailwind v3 patterns (like creating `tailwind.config.js` with `@tailwind` directives) as this will break the application build. Modern Angular projects use Tailwind v4.**
+Use Tailwind CSS v4 practices: modern Angular projects use v4. Old v3 patterns, such as a `tailwind.config.js` with `@tailwind` directives, break the application build.
 
 ## Automated Setup (Recommended)
 
@@ -42,7 +42,7 @@ Create a `.postcssrc.json` file in the project root:
 }
 ```
 
-_(Do NOT create a `tailwind.config.js` file! Configuration in v4 is handled through CSS variables)._
+_(Do not create a `tailwind.config.js` file. Configuration in v4 is handled through CSS variables)._
 
 ### 3. Import Tailwind CSS
 

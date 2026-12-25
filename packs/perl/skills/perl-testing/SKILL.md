@@ -344,7 +344,7 @@ subtest 'mock external API' => sub {
 };
 
 # Bad: Monkey-patching without restoration
-# *MyApp::API::fetch_user = sub { ... };  # NEVER — leaks across tests
+# *MyApp::API::fetch_user = sub { ... };  # Leaks across tests
 ```
 
 For lightweight mock objects, use `Test::MockObject` to create injectable test doubles with `->mock()` and verify calls with `->called_ok()`.

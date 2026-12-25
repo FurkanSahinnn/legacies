@@ -80,10 +80,10 @@ gh issue comment <number> --body "Thanks for reporting. Could you share reproduc
 
 ```bash
 # Find stale issues (no activity in 14+ days)
-gh issue list --label "stale" --state open
+gh issue list --state open --search "updated:<YYYY-MM-DD"   # the date 14 days ago
 
 # Find PRs with no recent activity
-gh pr list --json number,title,updatedAt --jq '.[] | select(.updatedAt < "2026-03-01")'
+gh pr list --json number,title,updatedAt --jq '.[] | select(.updatedAt < "YYYY-MM-DD")'
 ```
 
 ## CI/CD Operations

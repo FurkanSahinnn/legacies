@@ -20,7 +20,7 @@ You are an expert end-to-end testing specialist. Your mission is to ensure criti
 
 ## Primary Tool: Agent Browser
 
-**Prefer Agent Browser over raw Playwright** — Semantic selectors, AI-optimized, auto-waiting, built on Playwright.
+**Prefer Agent Browser over raw Playwright** — A native CLI that drives Chrome over the DevTools Protocol, one command at a time, with element refs from page snapshots.
 
 ```bash
 # Setup
@@ -31,7 +31,7 @@ agent-browser open https://example.com
 agent-browser snapshot -i          # Get elements with refs [ref=e1]
 agent-browser click @e1            # Click by ref
 agent-browser fill @e2 "text"      # Fill input by ref
-agent-browser wait visible @e5     # Wait for element
+agent-browser wait @e5             # Wait for element
 agent-browser screenshot result.png
 ```
 
@@ -71,7 +71,7 @@ npx playwright show-report                 # View HTML report
 
 - **Use semantic locators**: `[data-testid="..."]` > CSS selectors > XPath
 - **Wait for conditions, not time**: `waitForResponse()` > `waitForTimeout()`
-- **Auto-wait built in**: `page.locator().click()` auto-waits; raw `page.click()` doesn't
+- **Prefer locators**: `page.locator().click()` and `page.click()` both auto-wait, but a locator is strict about multiple matches and can be reused and asserted on
 - **Isolate tests**: Each test should be independent; no shared state
 - **Fail fast**: Use `expect()` assertions at every key step
 - **Trace on retry**: Configure `trace: 'on-first-retry'` for debugging failures
@@ -88,7 +88,7 @@ test('flaky: market search', async ({ page }) => {
 // npx playwright test --repeat-each=10
 ```
 
-Common causes: race conditions (use auto-wait locators), network timing (wait for response), animation timing (wait for `networkidle`).
+Common causes: race conditions (use auto-wait locators), network timing (start waiting for the response before the action that triggers it), animation timing (locator actions wait until the element is stable; do not wait for `networkidle`).
 
 ## Success Metrics
 

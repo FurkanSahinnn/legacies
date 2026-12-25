@@ -59,7 +59,7 @@ Deterministic checks using code:
 grep -q "export function handleAuth" src/auth.ts && echo "PASS" || echo "FAIL"
 
 # Check if tests pass
-npm test -- --testPathPattern="auth" && echo "PASS" || echo "FAIL"
+npm test -- auth && echo "PASS" || echo "FAIL"
 
 # Check if build succeeds
 npm run build && echo "PASS" || echo "FAIL"
@@ -132,7 +132,7 @@ Write code to pass the defined evals.
 [Run each capability eval, record PASS/FAIL]
 
 # Run regression evals
-npm test -- --testPathPattern="existing"
+npm test -- existing
 
 # Generate report
 ```
@@ -163,23 +163,9 @@ Status: READY FOR REVIEW
 
 ## Integration Patterns
 
-### Pre-Implementation
-```
-/eval define feature-name
-```
-Creates eval definition file at `.claude/evals/feature-name.md`
-
-### During Implementation
-```
-/eval check feature-name
-```
-Runs current evals and reports status
-
-### Post-Implementation
-```
-/eval report feature-name
-```
-Generates full eval report
+- **Pre-implementation**: write the eval definition to `.claude/evals/feature-name.md`
+- **During implementation**: run the current evals and report their status
+- **Post-implementation**: write the full eval report
 
 ## Eval Storage
 
@@ -224,7 +210,7 @@ Regression Evals:
 [Write code]
 
 ### Phase 3: Evaluate
-Run: /eval check add-authentication
+Run every eval defined above and record PASS/FAIL
 
 ### Phase 4: Report
 EVAL REPORT: add-authentication
@@ -233,40 +219,6 @@ Capability: 5/5 passed (pass@3: 100%)
 Regression: 3/3 passed (pass^3: 100%)
 Status: SHIP IT
 ```
-
-## Local Framework Utilities
-
-The mechanical utilities ship in `scripts/lib/eval-harness/`:
-
-```sh
-node scripts/eval-harness.js example
-```
-
-- Capsule: hash-linked journal with five lineages and local integrity checks.
-- Inspection: source digests, validated variant paths, and syntactic warnings.
-- Replay: declared tools and content-addressed fixtures. Missing fixtures fail
-  closed; SE3 and above are refused in replay. Record mode invokes the registered
-  implementation, so only register trusted functions.
-- Receipt: offline verification of capsule and artifact bytes, with named checks.
-- Retrospective preparation: `node scripts/eval-harness.js capsule group <dir> [<dir> ...]`
-  groups 1 to 100 explicitly selected, verified local capsule snapshots from one
-  task family by declared harness version. Repeated snapshots count once;
-  conflicting identities or invalid capsules reject the whole report. This is
-  read-only record counting, with no new rollouts, scores or promotion. Use small,
-  quiescent capsules. Payloads, directory arguments and raw run/capsule IDs are
-  omitted, but task-family/version labels are verbatim and digest references are
-  linkable; review them before sharing. Operational validation remains pending.
-
-Candidate execution is disabled on every OS because no verified OS containment
-backend is implemented. `gate run`, `runGate`, `runVariant`, direct child launch,
-and the retired effect preload refuse with `gate.isolation_required`. No trust
-flag or caller-supplied executor can bypass the refusal. The example records
-that refusal and inspects source without executing or scoring it.
-
-Do not present static warnings, a capsule receipt, or successful utility tests
-as candidate containment or promotion evidence. A future gate requires an
-independently reviewed OS boundary, protected checker and audit channels, and
-fatal baseline rejection. See `docs/architecture/eval-harness-frameworks.md`.
 
 ## Product Evals (v1.8)
 

@@ -239,6 +239,8 @@ spec:
 
 ### Ingress with TLS
 
+The example uses ingress-nginx, which was retired in March 2026 and gets no more security fixes. Keep it only for clusters that still run it; for new ones, use Gateway API or [another controller](https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/) and change `ingressClassName` and the annotations.
+
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -493,7 +495,7 @@ spec:
 
 ## PodDisruptionBudget (PDB)
 
-Prevent too many pods going down during node drains or rolling updates:
+Prevent too many pods going down during node drains and other evictions. A PDB does not limit rolling updates; the Deployment's `maxUnavailable` does that:
 
 ```yaml
 apiVersion: policy/v1
@@ -502,7 +504,7 @@ metadata:
   name: my-app-pdb
   namespace: my-namespace
 spec:
-  minAvailable: 2           # OR use maxUnavailable: 1
+  maxUnavailable: 1         # minAvailable equal to the replica count would block every drain
   selector:
     matchLabels:
       app: my-app
@@ -549,7 +551,7 @@ spec:
   ttlSecondsAfterFinished: 3600   # Auto-delete after 1h
   template:
     spec:
-      restartPolicy: OnFailure    # Never for Jobs (not Always)
+      restartPolicy: OnFailure    # Jobs accept OnFailure or Never
       containers:
         - name: migrate
           image: ghcr.io/org/my-app:1.0.0
@@ -694,7 +696,7 @@ resources:
 apiVersion: v1
 kind: ConfigMap
 data:
-  DB_PASSWORD: "mysecretpassword"   # NEVER — use Secret or external secrets manager
+  DB_PASSWORD: "mysecretpassword"   # Readable by anyone who can read ConfigMaps — use Secret or external secrets manager
 
 # ---
 
@@ -713,7 +715,7 @@ spec:
 
 # ---
 
-# BAD: restartPolicy: Always in a Job (causes infinite restart loop)
+# BAD: restartPolicy: Always in a Job (the API server rejects it)
 spec:
   restartPolicy: Always   # Use OnFailure or Never for Jobs
 ```
