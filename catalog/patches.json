@@ -3087,6 +3087,26 @@
     {
       "find": "confirmed by the Western Electric rules",
       "replace": "confirmed by the Nelson rules"
+    },
+    {
+      "find": "In aerospace, requires customer approval per AS9100 §8.7.1. In automotive, customer notification is typically required.",
+      "replace": "In aerospace, use-as-is and repair require approval by the design authority, plus the customer's when the part departs from contract requirements (AS9100 §8.7.1). In automotive, both require customer authorization before further processing (IATF 16949 §8.7.1.1)."
+    },
+    {
+      "find": "Customer approval required for use-as-is dispositions.",
+      "replace": "Use-as-is and repair need design-authority approval, plus the customer's when the part departs from the contract. Its successor IA9100:2026 was published in December 2026; check which edition the contract and the certificate cite."
+    },
+    {
+      "find": "Critical defects: AQL = 0 with appropriate sample size.",
+      "replace": "Critical defects: a zero-acceptance (c=0) plan or 100% inspection; the tables have no AQL of 0."
+    },
+    {
+      "find": "| 10 consecutive lots rejected under tightened | Suspend supplier; escalate to procurement |",
+      "replace": "| 5 lots in total rejected under tightened | Stop accepting lots until the supplier has corrected the cause; escalate to procurement |"
+    },
+    {
+      "find": "Every dollar invested here returns $10-$100 in failure cost avoidance.",
+      "replace": "The often quoted return of $10-$100 per dollar is a rule of thumb; use your own failure costs in a business case."
     }
   ],
   "ecc/skills/agent-payment-x402/SKILL.md": [
@@ -3877,6 +3897,210 @@
     {
       "find": "  -F \"form.pdf=@form.pdf\" \\\n  -F 'instructions={\"parts\":[{\"file\":\"form.pdf\"}],\"actions\":[{\"type\":\"fillForm\",\"formFields\":{\"name\":\"Jane Smith\",\"email\":\"jane@example.com\",\"date\":\"2026-02-06\"}}]}' \\",
       "replace": "  -F \"form.pdf=@form.pdf\" \\\n  -F \"values.json=@values.json\" \\\n  -F 'instructions={\"parts\":[{\"file\":\"form.pdf\"}],\"actions\":[{\"type\":\"applyInstantJson\",\"file\":\"values.json\"}]}' \\"
+    }
+  ],
+  "ecc/skills/carrier-relationship-management/SKILL.md": [
+    {
+      "find": "(DAT, Greenscreens, Chainalytics)",
+      "replace": "(DAT, Greenscreens)"
+    },
+    {
+      "find": "$1M for hazmat, $5M for household goods. Require",
+      "replace": "$1M for oil and most hazmat, $5M for the most dangerous hazmat, such as explosives or hazardous substances in bulk. Household goods carriers need the general $750K plus cargo insurance. Require"
+    },
+    {
+      "find": "use their CSA (Compliance, Safety, Accountability) scores instead. Focus on Unsafe Driving, Hours-of-Service, and Vehicle Maintenance BASICs. A carrier in the top 25% percentile (worst) on Unsafe Driving is a liability risk.",
+      "replace": "use their CSA (Compliance, Safety, Accountability) data instead: inspections, violations, out-of-service rates, and crashes. Focus on Unsafe Driving, Hours-of-Service, and Vehicle Maintenance BASICs. Percentiles of property carriers have not been public since the FAST Act of 2015, so ask the carrier for its own SMS page; one in the worst 25% on Unsafe Driving is a liability risk."
+    },
+    {
+      "find": "Do not accept the load if it hasn't departed.",
+      "replace": "Do not release the freight if it hasn't departed."
+    },
+    {
+      "find": "We're increasing your allocation from 60% to 75% on that lane.",
+      "replace": "We're increasing your allocation from 25% to 35% on that lane."
+    }
+  ],
+  "ecc/skills/energy-procurement/SKILL.md": [
+    {
+      "find": "(Urjanet, EnergyCAP)",
+      "replace": "(Arcadia, EnergyCAP)"
+    },
+    {
+      "find": "wholesale prices hit $9,000/MWh — an index customer on a 5 MW peak load faced a single-week energy bill exceeding $1.5M.",
+      "replace": "wholesale prices sat at the $9,000/MWh cap for days — each day there cost an index customer running at 5 MW about $1.1M. The cap has been $5,000/MWh since 2022, which still means about $0.6M per day."
+    },
+    {
+      "find": "buy 3 MW blocks around-the-clock and 2 MW blocks on-peak only.",
+      "replace": "buy 3 MW blocks around-the-clock and leave the 2 MW on index, or cover part of it with on-peak blocks."
+    },
+    {
+      "find": "For example, for a 2027 contract year: buy 25% in Q1 2025, 25% in Q3 2025, 25% in Q1 2026, and the remaining 25% in Q3 2026.",
+      "replace": "For example, buy 25% of a contract year's volume 24 months before it starts, and 25% each at 18, 12, and 6 months before."
+    },
+    {
+      "find": "pays a standby fee plus an energy payment during events.",
+      "replace": "pays for being available; a deployment itself brings no extra payment."
+    },
+    {
+      "find": "depending on location, system size, and ITC eligibility.",
+      "replace": "depending on location, system size, and ITC eligibility. The US credit is ending for solar: a project that did not begin construction by July 4, 2026 must be in service by the end of 2027, so ask which rule a quoted price relies on and who bears the risk of missing the date."
+    },
+    {
+      "find": "A facility with a 0.85 load factor (base load is 85% of peak)",
+      "replace": "A facility with a 0.85 load factor (average load is 85% of peak)"
+    },
+    {
+      "find": " Approximately 35% of US commercial electricity load is in fully regulated markets.",
+      "replace": ""
+    },
+    {
+      "find": "your market-based emissions decrease. Most",
+      "replace": "your market-based emissions decrease. The Scope 2 guidance is under revision (hourly matching and deliverability were proposed in 2025), so check its status before a long commitment that rests on annual matching. Most"
+    },
+    {
+      "find": "directly — Section C8 (Energy).",
+      "replace": "directly — Module 7 since the 2024 questionnaire, formerly section C8."
+    },
+    {
+      "find": "Buy put options on wholesale electricity to cap your index pricing exposure — a $50/MWh put costs $2–$5/MWh premium but prevents the catastrophic tail risk of $200+/MWh wholesale spikes.",
+      "replace": "Buy call options on wholesale electricity to cap your index pricing exposure: above the strike the option pays you the difference, which removes the tail risk of a price spike in exchange for a premium. (A put pays when prices fall; it protects a seller.)"
+    },
+    {
+      "find": "A 5 MW facility on index pricing incurred $1.5M+ in a single week.",
+      "replace": "A facility running at 5 MW on index pricing paid about $1.1M for each day at the cap."
+    },
+    {
+      "find": "a $150K annual increase on a 12 MW facility",
+      "replace": "a $750K annual increase on a facility with a 12 MW peak and a 60% load factor"
+    },
+    {
+      "find": "\"ICE forward curves for 2027 are showing",
+      "replace": "\"ICE forward curves for next year are showing"
+    }
+  ],
+  "ecc/skills/inventory-demand-planning/SKILL.md": [
+    {
+      "find": "target fill rate\n",
+      "replace": "target cycle service level\n"
+    },
+    {
+      "find": "validate on out-of-time, not out-of-sample.",
+      "replace": "validate on later periods, not on a random holdout."
+    },
+    {
+      "find": "**Service Level Targets:** 95% service level (Z=1.65) is standard for A-items. 99% (Z=2.33) for critical/A+ items where stockout cost dwarfs holding cost. 90% (Z=1.28) is acceptable for C-items. Moving from 95% to 99% nearly doubles safety stock —",
+      "replace": "**Service Level Targets:** 95% service level (Z=1.65) is the common default. 99% (Z=2.33) for critical/A+ items where stockout cost dwarfs holding cost. 90% (Z=1.28) is acceptable for C-items. The table under Decision Frameworks sets the target per segment. Z gives the probability of no stockout in a cycle, which is not the fill rate (share of units served). Moving from 95% to 99% raises safety stock by about 40%, and to 99.9% nearly doubles it —"
+    },
+    {
+      "find": "this captures both demand variability and lead time variability.",
+      "replace": "this captures both demand variability and lead time variability. With periodic review, use LT_avg + RP in place of LT_avg in the first term."
+    },
+    {
+      "find": "Begin markdowns when sell-through pace drops below 60% of plan at the season midpoint.",
+      "replace": "Begin markdowns when sell-through is below 80% of plan at the season midpoint; the table under Markdown Timing Decision sets the depth."
+    }
+  ],
+  "ecc/skills/production-scheduling/SKILL.md": [
+    {
+      "find": "description: Codified expertise for production scheduling, job sequencing, line balancing, changeover optimization, and bottleneck resolution in discrete and batch manufacturing. Informed by production schedulers with 15+ years experience. Includes TOC/drum-buffer-rope, SMED, OEE analysis, disruption response frameworks, and ERP/MES interaction patterns. Use when",
+      "replace": "description: \"Production scheduling for discrete and batch manufacturing: job sequencing, line balancing, changeover optimization (SMED), bottlenecks (TOC, drum-buffer-rope), OEE, and disruption response. Use when"
+    },
+    {
+      "find": "or balancing manufacturing lines.\n",
+      "replace": "or balancing manufacturing lines.\"\n"
+    },
+    {
+      "find": "(Preactor, PlanetTogether, or Opcenter APS)",
+      "replace": "(Siemens Opcenter APS, formerly Preactor, or PlanetTogether)"
+    },
+    {
+      "find": "or re-sequencing to prioritise highest-margin jobs.",
+      "replace": "or re-sequencing to prioritise the jobs with the highest margin per hour of constraint time."
+    },
+    {
+      "find": "If same tier, higher margin job wins.",
+      "replace": "If same tier, the job with the higher margin per hour of constraint time wins."
+    },
+    {
+      "find": "4. **Improve with 2-opt swaps:** Swap pairs of adjacent jobs; keep the swap if total changeover time decreases without violating due dates.",
+      "replace": "4. **Improve with 2-opt:** Reverse a segment of the sequence; keep the change if total changeover time decreases without violating due dates. Setup times usually differ by direction (A→B is not B→A), so recompute the whole reversed segment, and also try moving single jobs, which keeps the direction of the others."
+    }
+  ],
+  "ecc/skills/returns-reverse-logistics/SKILL.md": [
+    {
+      "find": "description: Codified expertise for returns authorization, receipt and inspection, disposition decisions, refund processing, fraud detection, and warranty claims management. Informed by returns operations managers with 15+ years experience. Includes grading frameworks, disposition economics, fraud pattern recognition, and vendor recovery processes. Use when",
+      "replace": "description: \"Returns and reverse logistics: authorization, inspection and grading, disposition economics, refunds, return fraud, vendor recovery, and warranty claims. Use when"
+    },
+    {
+      "find": "return fraud detection, or warranty claims.\n",
+      "replace": "return fraud detection, or warranty claims.\"\n"
+    },
+    {
+      "find": "The policy engine must account for overlapping and sometimes conflicting rules:\n",
+      "replace": "The policy engine must account for overlapping and sometimes conflicting rules. The figures below are US practice, and mandatory law comes first. In the EU, for example, a consumer who bought online may withdraw within 14 days of delivery without giving a reason and gets the price and the standard delivery cost back; the trader may deduct only for value lost through handling beyond what was needed to inspect the goods, not a restocking fee:\n"
+    },
+    {
+      "find": "Sells through secondary channels (outlet, marketplace, liquidation) at 30-50% of retail. Refurbishment possible if cost < 20% of recovered value.",
+      "replace": "Sells through secondary channels at 30-50% of retail (outlet, marketplace) or 5-20% (liquidation). Refurbish if it passes the cost test under Disposition Decision Trees."
+    },
+    {
+      "find": "Tax-deductible at fair market value (FMV). More valuable than liquidation when FMV > liquidation recovery AND the company has sufficient tax liability to utilise the deduction.",
+      "replace": "The US deduction for inventory is generally limited to its cost basis, not fair market value (FMV). C corporations can deduct more, up to twice the basis, for goods given to charities that use them for the ill, the needy, or infants; since 2026 corporate gifts count only above 1% of taxable income. Better than liquidation when the tax saved (deduction × tax rate) plus avoided handling cost exceeds the liquidation recovery. Confirm with the tax team."
+    },
+    {
+      "find": "- **Destroy:** Required for recalled products, counterfeit items found in the return stream,",
+      "replace": "- **Destroy:** For recalled products only as the recall programme directs, and for counterfeit items once loss prevention has released them as evidence. Required for"
+    },
+    {
+      "find": "Return fraud costs US retailers $24B+ annually.",
+      "replace": "Return and claims fraud costs US retailers tens of billions of dollars a year: industry surveys for 2025 put it at 9% to 14% of returns."
+    },
+    {
+      "find": "| Refurb if ROI > 40%, else liquidate |",
+      "replace": "| Refurb if cost < 40% of refurbished price, else liquidate |"
+    },
+    {
+      "find": "| Refurb if cost < 25% value |",
+      "replace": "| Refurb if cost < 40% of refurbished price |"
+    },
+    {
+      "find": "The manufacturer is responsible for the warranty period.",
+      "replace": "The manufacturer is responsible for the warranty period. In the EU the seller, not the manufacturer, is liable for defects for at least two years."
+    },
+    {
+      "find": "The modification may or may not void the warranty for the claimed defect.",
+      "replace": "In general, deny the claim only if the modification caused the claimed defect, and document how."
+    }
+  ],
+  "ecc/skills/logistics-exception-management/SKILL.md": [
+    {
+      "find": "file claim within the 9-month Carmack window.",
+      "replace": "file the claim within the parcel carrier's own deadline (UPS: 60 days from scheduled delivery)."
+    },
+    {
+      "find": "Must file concealed damage claim within 5 days of delivery (industry standard, not law).",
+      "replace": "Report it to the carrier within 5 days of delivery (industry standard, not law); the claim itself follows the normal filing deadline."
+    },
+    {
+      "find": "Always get the actual carrier's MC number.",
+      "replace": "Always get the actual carrier's MC and USDOT numbers."
+    },
+    {
+      "find": "($500 per package under COGSA unless declared).",
+      "replace": "($500 per package under COGSA unless declared). Under COGSA give written notice at delivery, or within 3 days if the damage is not apparent, and sue within 1 year of delivery."
+    },
+    {
+      "find": "Weight-based liability limits unless value declared.",
+      "replace": "Weight-based liability limit unless value declared (26 SDR/kg since 28 December 2024), and 2 years to sue."
+    },
+    {
+      "find": "- **Filing deadline:** 9 months from delivery date for US domestic (49 USC § 14706). Miss this and the claim is time-barred regardless of merit.",
+      "replace": "- **Filing deadline:** Set by the bill of lading or tariff. 49 USC § 14706(e) forbids less than 9 months, and most carriers use exactly that. Miss it and the claim is normally barred regardless of merit. For freight that never arrived, check which date starts the clock."
+    },
+    {
+      "find": "you have 2 years from the decline date to file suit.",
+      "replace": "you normally have 2 years from the written denial to file suit (the statutory minimum).\n- **Limits to check first:** A released value or per-pound limit in the bill of lading or tariff can cap the recovery far below the invoice value, and a transportation contract can waive Carmack altogether."
     }
   ]
 }
