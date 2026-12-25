@@ -242,9 +242,10 @@ function skillNames(root) {
   }
 }
 
-// One of the two lists setup plans from. Output that is not a list of entries carrying `key` is an error:
-// read as an empty list it would look like nothing is installed, and the plan would register the
-// marketplace and install the plugin again over whatever is already there.
+// One of the two lists setup and uninstall plan from. Output that is not a list of entries carrying `key`
+// is an error: read as an empty list it would look like nothing is installed. Setup would then register the
+// marketplace and install the plugin again over whatever is there, and uninstall would delete the records
+// and leave the plugin behind.
 async function claudeList(args, key, opts) {
   const shown = `claude ${args.join(' ')}`;
   let res;
@@ -566,8 +567,8 @@ export async function detectInstalled({ pluginRoot }) {
   let listed = [];
   let markets = [];
   if (claudeCommand()) {
-    listed = parseJsonOutput((await claude(['plugin', 'list', '--json'], { cwd: os.homedir() })).stdout, []);
-    markets = parseJsonOutput((await claude(['plugin', 'marketplace', 'list', '--json'], { cwd: os.homedir() })).stdout, []);
+    listed = await claudeList(['plugin', 'list', '--json'], 'id', { cwd: os.homedir() });
+    markets = await claudeList(['plugin', 'marketplace', 'list', '--json'], 'name', { cwd: os.homedir() });
   }
   const roots = new Set([...registeredProjects(), ...((manifest.scopes || []).map((s) => s.projectRoot).filter(Boolean))]);
   // The core and the packs: every plugin of this marketplace.

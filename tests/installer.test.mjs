@@ -580,3 +580,17 @@ test("uninstall uninstalls the packs in their projects, so no pack stays in a pr
   const pack = calls.indexOf('plugin uninstall legacies-react@legacies --scope local -y');
   assert.ok(pack !== -1 && pack < calls.indexOf('plugin marketplace remove legacies'), calls.join('\n'));
 });
+
+// Read as empty, the list would leave the plugin in place while its records are deleted.
+test('uninstall stops before any change when Claude Code prints a plugin list it cannot read', () => {
+  const s = sandbox();
+  const project = gitRepo();
+  installLocal(s, project);
+  const statefile = s.env.FAKE_CLAUDE_STATE;
+  fs.writeFileSync(statefile, JSON.stringify({ ...s.state(), listOutput: { plugins: 'legacies@legacies  local  enabled\n' } }));
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 1, u.stdout + u.stderr);
+  assert.ok(flat(u.stdout).includes('claude plugin list --json çıktısı tanıdığım biçimde değil'), u.stdout);
+  assert.ok(fs.existsSync(path.join(s.config, 'legacies-install.json')));
+  assert.ok(fs.existsSync(path.join(project, CORE_RULE)));
+});
