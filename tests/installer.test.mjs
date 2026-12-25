@@ -526,6 +526,29 @@ test('packs list marks only the packs that are on, not the ones it suggests', ()
   assert.match(s.cli(['packs', 'list'], project).stdout, /\[x\] react ·/);
 });
 
+test('packs remove takes the scope it is asked for when a pack is installed at both', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  const rule = path.join(project, '.claude', 'rules', 'legacies-react-react.md');
+  const scopes = () => s.state().plugins.filter((p) => p.id === 'legacies-react@legacies').map((p) => p.scope);
+  const installBoth = () => {
+    s.cli(['packs', 'on', 'react', '--scope', 'project', '--no-anim'], project);
+    spawnSync(process.execPath, [FAKE, 'plugin', 'install', 'legacies-react@legacies', '--scope', 'local'], { cwd: project, env: s.env });
+  };
+  installBoth();
+  assert.deepEqual(scopes(), ['project', 'local']);
+  const mine = s.cli(['packs', 'remove', 'react', '--yes', '--no-anim'], project);
+  assert.equal(mine.status, 0, mine.stdout + mine.stderr);
+  assert.deepEqual(scopes(), ['project']);
+  assert.ok(fs.existsSync(rule), 'the pack is still on for the team, so its rules stay');
+
+  spawnSync(process.execPath, [FAKE, 'plugin', 'install', 'legacies-react@legacies', '--scope', 'local'], { cwd: project, env: s.env });
+  const team = s.cli(['packs', 'remove', 'react', '--scope', 'project', '--yes', '--no-anim'], project);
+  assert.equal(team.status, 0, team.stdout + team.stderr);
+  assert.deepEqual(scopes(), ['local']);
+  assert.ok(fs.existsSync(rule));
+});
+
 test('packs refuses user scope, because packs are per project', () => {
   const s = sandbox();
   const r = s.cli(['packs', 'add', 'react', '--scope', 'user'], reactProject());

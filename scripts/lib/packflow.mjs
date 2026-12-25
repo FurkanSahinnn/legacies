@@ -33,7 +33,11 @@ export async function inspectProject(pluginRoot, root) {
 function finalPacks(plugins, changes) {
   const on = new Set([...plugins.entries()].filter(([, p]) => p.on).map(([id]) => id));
   for (const c of changes.add) on.add(c.id);
-  for (const c of changes.remove) on.delete(c.id);
+  for (const c of changes.remove) {
+    if (!c.elsewhere) on.delete(c.id);
+    // Without this user's own entry, the one in the team's .claude/settings.json counts again.
+    else if (c.scope === 'local') on.add(c.id);
+  }
   return [...on].map(packIdOf).filter(Boolean);
 }
 
@@ -54,7 +58,11 @@ async function applyChanges({ pluginRoot, root, scope, info, changes }) {
 
 function showPlan(changes) {
   for (const c of changes.add) ui.item('add', c.id, c.action === 'install' ? `kurulacak (${c.scope})` : 'açılacak');
-  for (const c of changes.remove) ui.item('remove', c.id, c.action === 'uninstall' ? 'silinecek; kuralları da projeden çekilir' : 'kapatılacak; kurulu kalır, yeniden açmak anında');
+  const removal = (c) => {
+    if (c.action !== 'uninstall') return 'kapatılacak; kurulu kalır, yeniden açmak anında';
+    return c.elsewhere ? `${c.scope} kaydı silinecek; ${c.elsewhere} kaydı kalır` : 'silinecek; kuralları da projeden çekilir';
+  };
+  for (const c of changes.remove) ui.item('remove', c.id, removal(c));
 }
 
 const showDryRun = () => ui.box('Deneme modu', ['--dry-run: plan gösterildi, hiçbir şey değiştirilmedi.']);
@@ -132,12 +140,12 @@ export async function removePacks({ pluginRoot, root, names, scope = 'local', ye
     ui.item('ok', 'Hiçbiri bu projede kurulu değil.');
     return;
   }
-  const elsewhere = installed.filter((id) => info.plugins.get(id).scope !== scope);
+  const elsewhere = installed.filter((id) => !info.plugins.get(id).scopes.includes(scope));
   if (elsewhere.length) {
     const how = scope === 'local' ? 'ekip için açılmış (.claude/settings.json): yalnız senin için kapatmak için legacies packs off, ekipten silmek için --scope project' : 'yalnız bu bilgisayarda kurulu: --scope local ile sil';
     throw new Error(`${elsewhere.join(', ')} ${how}`);
   }
-  const changes = { add: [], remove: installed.map((id) => ({ id, action: 'uninstall', scope })) };
+  const changes = { add: [], remove: installed.map((id) => ({ id, action: 'uninstall', scope, elsewhere: info.plugins.get(id).scopes.find((s) => s !== scope) })) };
   showPlan(changes);
   if (dryRun) {
     showDryRun();
