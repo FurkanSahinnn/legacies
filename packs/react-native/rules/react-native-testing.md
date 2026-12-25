@@ -27,11 +27,12 @@ paths:
 ```tsx
 import { render, screen, fireEvent } from '@testing-library/react-native'
 
-test('calls onSelect with the user id when pressed', () => {
+// render, renderHook and fireEvent are async since @testing-library/react-native 14
+test('calls onSelect with the user id when pressed', async () => {
   const onSelect = jest.fn()
-  render(<UserCard user={{ id: '1', email: 'a@b.com' }} onSelect={onSelect} />)
+  await render(<UserCard user={{ id: '1', email: 'a@b.com' }} onSelect={onSelect} />)
 
-  fireEvent.press(screen.getByText('a@b.com'))
+  await fireEvent.press(screen.getByText('a@b.com'))
 
   expect(onSelect).toHaveBeenCalledWith('1')
 })

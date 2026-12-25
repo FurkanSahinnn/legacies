@@ -167,6 +167,14 @@
     {
       "find": "(Zod is already the validation default in ECC's `typescript/` rules.)",
       "replace": "(Zod is already the validation default in the TypeScript rules.)"
+    },
+    {
+      "find": "import { useLocalSearchParams, router } from 'expo-router'",
+      "replace": "import { Redirect, useLocalSearchParams } from 'expo-router'"
+    },
+    {
+      "find": "  if (!parsed.success) {\n    router.replace('/not-found')\n    return null\n  }",
+      "replace": "  // Navigate with <Redirect>: calling router.replace during render is a side effect.\n  if (!parsed.success) return <Redirect href=\"/not-found\" />"
     }
   ],
   "ecc/rules/react-native/security.md": [
@@ -183,6 +191,18 @@
     {
       "find": "- `frontend-patterns` — React/Next.js (web) patterns;",
       "replace": "- `react-patterns` (react pack) — React/Next.js (web) patterns;"
+    },
+    {
+      "find": "import { useLocalSearchParams, router } from 'expo-router'",
+      "replace": "import { Redirect, useLocalSearchParams } from 'expo-router'"
+    },
+    {
+      "find": "  if (!parsed.success) {\n    router.replace('/not-found')\n    return null\n  }",
+      "replace": "  if (!parsed.success) return <Redirect href=\"/not-found\" />"
+    },
+    {
+      "find": "const token = await SecureStore.getItemAsync('auth_token')",
+      "replace": "const storedToken = await SecureStore.getItemAsync('auth_token')"
     }
   ],
   "ecc/skills/coding-standards/SKILL.md": [
@@ -629,6 +649,14 @@
     {
       "find": "Use the `tdd-guide` agent proactively for new features",
       "replace": "Use the `tdd-workflow` skill proactively for new features"
+    },
+    {
+      "find": "test('calls onSelect with the user id when pressed', () => {\n  const onSelect = jest.fn()\n  render(<UserCard",
+      "replace": "// render, renderHook and fireEvent are async since @testing-library/react-native 14\ntest('calls onSelect with the user id when pressed', async () => {\n  const onSelect = jest.fn()\n  await render(<UserCard"
+    },
+    {
+      "find": "  fireEvent.press(",
+      "replace": "  await fireEvent.press("
     }
   ],
   "ecc/skills/contract-first/SKILL.md": [
@@ -1075,6 +1103,12 @@
     {
       "find": "Use **security-reviewer** skill for",
       "replace": "Use the **security-reviewer** agent for"
+    }
+  ],
+  "ecc/rules/react-native/performance.md": [
+    {
+      "find": "- Use `InteractionManager.runAfterInteractions` for work that can wait until animations finish.",
+      "replace": "- Use `requestIdleCallback` for work that can wait, and split long tasks. `InteractionManager` has been removed from React Native core."
     }
   ]
 }
