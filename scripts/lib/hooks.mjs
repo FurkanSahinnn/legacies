@@ -336,6 +336,39 @@ const OWN_RULES_FIRST = 'Kullanıcının isteği ya da kullanıcının veya proj
 // a test suite), and no wording of the tdd-workflow description changed that. A "what broke?" question is
 // not matched: it asks for a diagnosis.
 const FIX_REQUEST = /\b(?:fix|fixes|fixing|bugfix|duzelt\w*)\b/;
+
+// Prompts that say "fix" and ask for no change in behavior: a fix that is only named ("the bugfix branch",
+// "tarih düzeltmesi nasıl çalışıyor"), and a mistake in a text. A missed bug costs more than a needless
+// reminder, so a prompt is taken for one of these only when nothing else in it points at a bug or a second task.
+const FIX_CARRIER = String.raw`(?:(?:branch|commit|surum)\w*|(?:version|release|tag|pr)s?\b|dal(?:i\w*)?\b)`;
+const NAMED_FIX = new RegExp(
+  [
+    String.raw`\bbugfix/[\w./-]+`,
+    String.raw`\b(?:(?:an?|the|this|that|any|which|what|my|our|your|bug)[\s-]+fix|bugfix)(?:es)?[\s-]+${FIX_CARRIER}`,
+    String.raw`\bduzeltme(?:ler|leri|si)?\s+${FIX_CARRIER}`,
+    String.raw`\bduzeltme(?:ler|si)\w*\s+(?:nasil\s+(?:calis|isl)|ne\s+(?:yapiyor|ise\s+yar|zaman)|nedir|nerede|hangi)\w*`,
+  ].join('|'),
+  'g',
+);
+// "typo" must end its phrase: "typo tolerance" is a feature.
+const TEXT_MISTAKE = /\b(?:typo\w*(?=\s*(?:$|[^\w\s]|(?:in|on|at|of|from|please|duzelt\w*)\b))|misspell\w*|(?:spelling|grammar|punctuation)\s+(?:mistake|error)s?|(?:yazim|imla|noktalama)\s+(?:hata|yanlis)\w*)/g;
+// "fix it", with what to fix named in the sentence before.
+const BARE_FIX = /^\s*(?:(?:please|can|could|would|you|just|lutfen|bunu|sunu|onu|bunlari|hemen)\s+)*(?:fix(?:\s+(?:it|this|that|them))?|duzelt\w*)(?:\s+(?:please|lutfen|mis\w+))*\s*$/;
+const SECOND_TASK = /&|\b(?:and|ve)\b(?!\s+(?:commit|push))|\b(?:then|also|too|plus|but|ayrica|sonra|hem|ama)\b|(?<!['’])\b(?:da|de)\b/;
+const BUG_SIGN = /\b(?:bug|error|crash|fail|brok|break|wrong|incorrect|exception|throw|return|undefined|null|hata|boz|yanlis|cok[tu]|donuyor|patli)|n['’]t\b|\bnot\b|m[iu]yor/;
+const CODE_SIGN = /\b(?:code|function|method|variable|class|import|config|route|endpoint|url|query|selector|kod|fonksiyon|metot|degisken|sorgu|ayar)|\.(?:[cm]?[jt]sx?|json|ya?ml|toml|py|go|rs|java|kt|rb|php|cs|cpp|swift|vue|svelte|dart|sh|sql)\b/;
+
+function asksForFix(folded) {
+  if (!FIX_REQUEST.test(folded)) return false;
+  const text = folded.replace(NAMED_FIX, ' ');
+  if (!FIX_REQUEST.test(text)) return BUG_SIGN.test(text);
+  const rest = text.replace(TEXT_MISTAKE, ' ');
+  if (rest === text || [SECOND_TASK, BUG_SIGN, CODE_SIGN].some((sign) => sign.test(rest))) return true;
+  const parts = text.split(/[.,;!?\n]/).filter((part) => part.trim());
+  const aboutText = (part) => part.search(TEXT_MISTAKE) !== -1;
+  return parts.some((part, i) => FIX_REQUEST.test(part) && !aboutText(part) && !(i === 1 && BARE_FIX.test(part) && aboutText(parts[0])));
+}
+
 const TEST_FIRST =
   `[legacies] Kodun davranışındaki bir hatayı düzeltiyorsan önce Skill aracıyla tdd-workflow'u aç (sebep belli değilse debugging'i). Koda dokunmadan önce hatayı yeniden üreten bir test yaz ve başarısız olduğunu gör, sonra düzelt; dosya yazamıyorsan cevapta da testi düzeltmeden önce ver. Yazım, metin ya da ayar düzeltmesinde gerekmez. ${OWN_RULES_FIRST}`;
 
@@ -345,9 +378,9 @@ const SIMPLIFY_REQUEST = /\b(?:simplif(?:y|ies|ying)|refa[ck]tor\w*|sadelestir\w
 const KEEP_BEHAVIOR =
   `[legacies] Kodu davranışını değiştirmeden sadeleştireceksen önce neden böyle yazıldığına bak (git blame, varsa legacies notları). Küçük adımlarla ilerle ve her adımda mevcut testleri değiştirmeden çalıştır; test yoksa önce bugünkü davranışı sabitleyen bir test yaz. Cevapta, artık farklı sonuç veren her girdiyi açıkça yaz; testleri çalıştıramadıysan kullanıcıya kodu değiştirmeden önce çalıştırmasını söyle. ${OWN_RULES_FIRST}`;
 
-const REMINDERS = [
-  [FIX_REQUEST, TEST_FIRST],
-  [SIMPLIFY_REQUEST, KEEP_BEHAVIOR],
+export const REMINDERS = [
+  [asksForFix, TEST_FIRST],
+  [(folded) => SIMPLIFY_REQUEST.test(folded), KEEP_BEHAVIOR],
 ];
 
 // Deliver code locations and relevant memory within the prompt budget.
@@ -356,7 +389,7 @@ export function onUserPromptSubmit(input) {
   if (!prompt || prompt.startsWith('/') || prompt.startsWith('<') || prompt.startsWith('Another Claude session')) return null;
   if (process.env.LEGACIES_PROMPT_CONTEXT === 'off') return null;
   const folded = foldTurkish(prompt).toLowerCase();
-  const reminder = REMINDERS.filter(([request]) => request.test(folded)).map(([, text]) => text).join('\n');
+  const reminder = REMINDERS.filter(([asks]) => asks(folded)).map(([, text]) => text).join('\n');
   const { root, paths } = locate(input);
   const sid = input.session_id;
   const others = sid ? otherSources(root, sid) : [];
