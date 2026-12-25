@@ -306,7 +306,7 @@ async function install(flags) {
     version: VERSION,
     pluginRoot: PLUGIN_ROOT,
     scopes: scope === 'none' ? kept : [...kept, { scope, projectRoot }],
-    eccDisabledByUs: [...new Set([...(previous.eccDisabledByUs || []), ...(done.includes('ecc') ? [ecc.id] : [])])],
+    eccDisabledByUs: [...(previous.eccDisabledByUs || []), ...(done.includes('ecc') ? [{ id: ecc.id, projectRoot }] : [])],
   });
 
   // The project's stack decides its packs; interactive installs go straight to the checklist,
@@ -378,7 +378,7 @@ async function uninstall(flags) {
   }
   if (!withMemory.length) ui.item('skip', 'Silinecek proje hafızası yok');
   else if (!memories.length) ui.item('keep', `${withMemory.length} projenin hafızası korunacak`);
-  const restoreEcc = found.eccDisabled.length ? (flags.yes ? true : await ui.confirm(`Kurulumda kapatılan ${found.eccDisabled.join(', ')} yeniden açılsın mı?`, { initial: true })) : false;
+  const restoreEcc = found.eccDisabled.length ? (flags.yes ? true : await ui.confirm(`Kurulumda kapatılan ${[...new Set(found.eccDisabled.map((e) => e.id))].join(', ')} yeniden açılsın mı?`, { initial: true })) : false;
 
   const plan = planUninstall({ pluginRoot: PLUGIN_ROOT, found, options: { memories, restoreEcc } });
   ui.section('Kaldırılacaklar', [3, 4]);

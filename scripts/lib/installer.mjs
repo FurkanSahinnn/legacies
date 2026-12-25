@@ -448,7 +448,8 @@ export function planInstall({ pluginRoot, env, report, options }) {
       detail: `${w.fix} (kaldırılmaz; tek komutla geri açılır)`,
       change: true,
       run: async () => {
-        await claude(['plugin', 'disable', w.id], { cwd: os.homedir() });
+        // From the project: Claude Code reaches an ECC installed only there from nowhere else.
+        await claude(['plugin', 'disable', w.id], { cwd });
         return 'kapatıldı';
       },
     });
@@ -598,7 +599,8 @@ export async function detectInstalled({ pluginRoot }) {
     codex: codex.ourHooks || codex.agentsBlock ? codex : null,
     dataDir: exists(pluginDataDir()) ? pluginDataDir() : null,
     graphify: exists(graphifyHome()) ? graphifyHome() : null,
-    eccDisabled: manifest.eccDisabledByUs || [],
+    // { id, projectRoot }, or only the id in a manifest of an earlier version. One uninstalled since is left out.
+    eccDisabled: (manifest.eccDisabledByUs || []).map((e) => (typeof e === 'string' ? { id: e } : e)).filter((e) => listed.some((p) => p.id === e.id)),
   };
 }
 
@@ -667,8 +669,20 @@ export function planUninstall({ pluginRoot, found, options }) {
       },
     });
   }
-  for (const id of options.restoreEcc ? found.eccDisabled : []) {
-    steps.push({ title: `${id} yeniden etkin`, restores: true, run: async () => (await claude(['plugin', 'enable', id], { cwd: os.homedir() }), 'açıldı') });
+  for (const { id, projectRoot } of options.restoreEcc ? found.eccDisabled : []) {
+    steps.push({
+      title: `${id} yeniden etkin`,
+      restores: true,
+      run: async () => {
+        try {
+          await claude(['plugin', 'enable', id], { cwd: projectRoot && exists(projectRoot) ? projectRoot : os.homedir() });
+        } catch (err) {
+          if (/already enabled/i.test(err.message)) return { skipped: 'zaten açık' };
+          throw err;
+        }
+        return 'açıldı';
+      },
+    });
   }
   // legacies' own graphify lives in the plugin data, so it leaves here too; one the user installed stays.
   steps.push({

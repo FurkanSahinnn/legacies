@@ -640,3 +640,30 @@ test('an uninstall with a failed step keeps its records, so running it again fin
   assert.equal(fs.existsSync(hooks), false);
   assert.ok(!fs.existsSync(path.join(s.config, 'legacies-install.json')));
 });
+
+test("--disable-ecc turns off an ECC installed only in this project, and uninstall turns it back on there", () => {
+  const ecc = tempDir('fake-ecc-');
+  write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));
+  const project = gitRepo();
+  const s = sandbox({ plugins: [{ id: 'ecc@ecc', scope: 'local', enabled: false, projectEnabled: true, installPath: ecc, projectPath: project }] });
+  const r = installLocal(s, project, ['--disable-ecc']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const entry = () => s.state().plugins.find((p) => p.id === 'ecc@ecc');
+  assert.equal(entry().projectEnabled, false);
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.equal(entry().projectEnabled, true);
+});
+
+test('uninstall passes over an ECC the user turned back on or uninstalled in the meantime', () => {
+  const ecc = tempDir('fake-ecc-');
+  write(ecc, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: [] } }));
+  for (const change of [(p) => [{ ...p, enabled: true }], () => []]) {
+    const s = sandbox({ plugins: [{ id: 'ecc@ecc', scope: 'user', enabled: true, installPath: ecc }] });
+    assert.equal(installLocal(s, gitRepo(), ['--disable-ecc']).status, 0);
+    const state = s.state();
+    fs.writeFileSync(s.env.FAKE_CLAUDE_STATE, JSON.stringify({ ...state, plugins: state.plugins.flatMap((p) => (p.id === 'ecc@ecc' ? change(p) : [p])) }));
+    const u = s.setup(['uninstall', '--yes']);
+    assert.equal(u.status, 0, u.stdout + u.stderr);
+  }
+});

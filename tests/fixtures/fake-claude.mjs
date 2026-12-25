@@ -79,13 +79,13 @@ else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
   state.plugins = state.plugins.filter((p) => !gone.includes(p));
 } else if (a0 === 'plugin' && (a1 === 'enable' || a1 === 'disable')) {
   // Like the real CLI: a local or project setting shows up as projectEnabled, a user setting as enabled.
-  // Without --scope the CLI finds the scope itself, but only among the installs this folder reaches.
-  const hits = state.plugins.filter((p) => p.id === a2 && (opt('--scope') || inReach(p)));
-  if (!hits.length) refuse(`${a2} is already ${a1}d`);
-  for (const p of hits) {
-    if ((opt('--scope') || p.scope || 'user') === 'user') p.enabled = a1 === 'enable';
-    else p.projectEnabled = a1 === 'enable';
-  }
+  // Without --scope the CLI finds the scope itself, but only among the installs this folder reaches. A plugin
+  // that already is as asked is an error there.
+  const wanted = a1 === 'enable';
+  const field = (p) => ((opt('--scope') || p.scope || 'user') === 'user' ? 'enabled' : 'projectEnabled');
+  const hits = state.plugins.filter((p) => p.id === a2 && (opt('--scope') || inReach(p)) && p[field(p)] !== wanted);
+  if (!hits.length) refuse(`Plugin "${a2}" is already ${a1}d`);
+  for (const p of hits) p[field(p)] = wanted;
 } else {
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
   process.stderr.write(`fake claude: unknown command ${args.join(' ')}`);
