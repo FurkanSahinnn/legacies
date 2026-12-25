@@ -54,14 +54,16 @@ set -e
 claude -p "Read the spec in docs/auth-spec.md. Implement OAuth2 login in src/auth/. Write tests first (TDD). Do NOT create any new documentation files."
 
 # Step 2: De-sloppify (cleanup pass)
-claude -p "Review all files changed by the previous commit. Remove any unnecessary type tests, overly defensive checks, or testing of language features (e.g., testing that TypeScript generics work). Keep real business logic tests. Run the test suite after cleanup."
+claude -p "Review the uncommitted changes in the working tree. Remove any unnecessary type tests, overly defensive checks, or testing of language features (e.g., testing that TypeScript generics work). Keep real business logic tests. Run the test suite after cleanup."
 
 # Step 3: Verify
 claude -p "Run the full build, lint, type check, and test suite. Fix any failures. Do not add new features."
 
 # Step 4: Commit
-claude -p "Create a conventional commit for all staged changes. Use 'feat: add OAuth2 login flow' as the message."
+claude -p "Stage this feature's changes and commit them. Use 'feat: add OAuth2 login flow' as the message."
 ```
+
+Nobody answers permission prompts in a `claude -p` run, so give each step the access it needs: `--permission-mode acceptEdits` for file edits, plus `--allowedTools` for its shell commands, such as `"Bash(npm test *)"` or `"Bash(git commit *)"`.
 
 ### Key Design Principles
 
@@ -95,11 +97,13 @@ rm .claude-context.md
 **With `--allowedTools` restrictions:**
 ```bash
 # Read-only analysis pass
-claude -p --allowedTools "Read,Grep,Glob" "Audit this codebase for security vulnerabilities..."
+claude -p "Audit this codebase for security vulnerabilities..." --allowedTools "Read,Grep,Glob" > security-audit.md
 
-# Write-only implementation pass
-claude -p --allowedTools "Read,Write,Edit,Bash" "Implement the fixes from security-audit.md..."
+# Implementation pass
+claude -p "Implement the fixes from security-audit.md..." --allowedTools "Read,Write,Edit,Bash"
 ```
+
+Put the prompt before `--allowedTools`: the flag takes every argument that follows it, including the prompt.
 
 ---
 
@@ -136,7 +140,7 @@ PROMPT 1 (Orchestrator)              PROMPT 2 (Sub-Agents)
 Create `.claude/commands/infinite.md`:
 
 ```markdown
-Parse the following arguments from $ARGUMENTS:
+Parse the following arguments from \$ARGUMENTS:
 1. spec_file — path to the specification markdown
 2. output_dir — where iterations are saved
 3. count — integer 1-N or "infinite"
@@ -144,7 +148,7 @@ Parse the following arguments from $ARGUMENTS:
 PHASE 1: Read and deeply understand the specification.
 PHASE 2: List output_dir, find highest iteration number. Start at N+1.
 PHASE 3: Plan creative directions — each agent gets a DIFFERENT theme/approach.
-PHASE 4: Deploy sub-agents in parallel (Task tool). Each receives:
+PHASE 4: Deploy sub-agents in parallel (Agent tool). Each receives:
   - Full spec text
   - Current directory snapshot
   - Their assigned iteration number
@@ -154,8 +158,8 @@ PHASE 5 (infinite mode): Loop in waves of 3-5 until context is low.
 
 **Invoke:**
 ```bash
-/project:infinite specs/component-spec.md src/ 5
-/project:infinite specs/component-spec.md src/ infinite
+/infinite specs/component-spec.md src/ 5
+/infinite specs/component-spec.md src/ infinite
 ```
 
 ### Batching Strategy

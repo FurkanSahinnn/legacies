@@ -127,13 +127,13 @@ async function iterativeRetrieve(task, maxCycles = 3) {
 
     // Check if we have sufficient context
     const highRelevance = evaluation.filter(e => e.relevance >= 0.7);
-    if (highRelevance.length >= 3 && !hasCriticalGaps(evaluation)) {
-      return highRelevance;
+    bestContext = mergeContext(bestContext, highRelevance);
+    if (bestContext.length >= 3 && !hasCriticalGaps(evaluation)) {
+      return bestContext;
     }
 
     // Refine and continue
     query = refineQuery(evaluation, query);
-    bestContext = mergeContext(bestContext, highRelevance);
   }
 
   return bestContext;

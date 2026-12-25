@@ -70,25 +70,25 @@ This is the same dynamic as GANs (Generative Adversarial Networks): the Generato
 **Role:** Product manager — expands a brief prompt into a full product specification.
 
 **Key behaviors:**
-- Takes a one-line prompt and produces a 16-feature, multi-sprint specification
+- Takes a one-line prompt and produces a full feature specification (16 features in Anthropic's example)
 - Defines user stories, technical requirements, and visual design direction
 - Is deliberately **ambitious** — conservative planning leads to underwhelming results
 - Produces evaluation criteria that the Evaluator will use later
 
-**Model:** Sonnet by default; raise via `GAN_PLANNER_MODEL=opus` for deeper spec expansion
+**Model:** Sonnet by default; use Opus (`--model opus`) for deeper spec expansion
 
 ### 2. Generator Agent
 
 **Role:** Developer — implements features according to the spec.
 
 **Key behaviors:**
-- Works in structured sprints (or continuous mode with newer models)
-- Negotiates a "sprint contract" with the Evaluator before writing code
+- Works through the spec in one continuous run on current models, or in sprints when a run shows it losing track
+- With sprints: negotiates a "sprint contract" with the Evaluator before writing code
 - Uses full-stack tooling: React, FastAPI/Express, databases, CSS
 - Manages git for version control between iterations
 - Reads Evaluator feedback and incorporates it in next iteration
 
-**Model:** Sonnet by default; raise via `GAN_GENERATOR_MODEL=opus` for maximum coding capability
+**Model:** Sonnet by default; use Opus (`--model opus`) for maximum coding capability
 
 ### 3. Evaluator Agent
 
@@ -105,7 +105,7 @@ This is the same dynamic as GANs (Generative Adversarial Networks): the Generato
 - Returns structured feedback with scores and specific issues
 - Is engineered to be **ruthlessly strict** — never praises mediocre work
 
-**Model:** Sonnet by default; raise via `GAN_EVALUATOR_MODEL=opus` for stronger judgment + tool use
+**Model:** Sonnet by default; use Opus (`--model opus`) for stronger judgment + tool use
 
 ## Evaluation Criteria
 
@@ -151,47 +151,44 @@ The default four criteria, each scored 1-10:
 
 ```bash
 # Step 1: Plan
-claude -p --model sonnet "You are a Product Planner. Read PLANNER_PROMPT.md. Expand this brief into a full product spec: 'Build a Kanban board app'. Write spec to spec.md"
+claude -p "You are a Product Planner. Read PLANNER_PROMPT.md. Expand this brief into a full product spec: 'Build a Kanban board app'. Write spec to spec.md" --model sonnet --allowedTools "Read,Write"
 
 # Step 2: Generate (iteration 1)
-claude -p --model sonnet "You are a Generator. Read spec.md. Implement Sprint 1. Start the dev server on port 3000."
+claude -p "You are a Generator. Read spec.md and implement it. Commit as you go." --model sonnet --allowedTools "Read,Write,Edit,Bash"
+
+# Start the app yourself: a server that a claude -p run leaves behind keeps that run open, or is stopped with it
+npm run dev &
 
 # Step 3: Evaluate (iteration 1)
-claude -p --model sonnet --allowedTools "Read,Bash,mcp__playwright__*" "You are an Evaluator. Read EVALUATOR_PROMPT.md. Test the live app at http://localhost:3000. Score against the rubric. Write feedback to feedback-001.md"
+claude -p "You are an Evaluator. Read EVALUATOR_PROMPT.md. Test the live app at http://localhost:3000. Score against the rubric. Write feedback to feedback-001.md" --model sonnet --allowedTools "Read,Write,Bash,mcp__playwright__*"
 
 # Step 4: Generate (iteration 2 — reads feedback)
-claude -p --model sonnet "You are a Generator. Read spec.md and feedback-001.md. Address all issues. Improve the scores."
+claude -p "You are a Generator. Read spec.md and feedback-001.md. Address all issues. Improve the scores." --model sonnet --allowedTools "Read,Write,Edit,Bash"
 
 # Repeat steps 3-4 until pass threshold met
 ```
 
+Nobody answers permission prompts in a `claude -p` run, so list the tools each step needs. Put the prompt before `--allowedTools`: the flag takes every argument that follows it, including the prompt.
+
 ## Evolution Across Model Capabilities
 
-The harness should simplify as models improve. Following Anthropic's evolution:
+The harness should simplify as models improve. Anthropic's own harness went through three stages:
 
-### Stage 1 — Weaker Models (Sonnet-class)
-- Full sprint decomposition required
-- Context resets between sprints (avoid context anxiety)
-- 2-agent minimum: Initializer + Coding Agent
-- Heavy scaffolding compensates for model limitations
+| Built for | Harness |
+|-----------|---------|
+| Sonnet 4.5 | Initializer agent + coding agent, one feature at a time, context reset between sessions because the model wrapped up early near its context limit |
+| Opus 4.5 | Planner + Generator + Evaluator, ten sprints with a sprint contract before each. Context resets dropped; compaction handles context growth |
+| Opus 4.6 | Planner, one continuous build with no sprints, and a single evaluation pass at the end of each build |
 
-### Stage 2 — Capable Models (Opus 4.5-class)
-- Full 3-agent harness: Planner + Generator + Evaluator
-- Sprint contracts before each implementation phase
-- 10-sprint decomposition for complex apps
-- Context resets still useful but less critical
-
-### Stage 3 — Frontier Models (Opus 4.6-class)
-- Simplified harness: single planning pass, continuous generation
-- Evaluation reduced to single end-pass (model is smarter)
-- No sprint structure needed
-- Automatic compaction handles context growth
+**On current models (Opus 5.6, Sonnet 5.6), start from the last row.** Keep the planner and the separate evaluator. Add sprints, sprint contracts or context resets back only when a run shows the generator losing track of the spec or stopping early.
 
 > **Key principle:** Every harness component encodes an assumption about what the model can't do alone. When models improve, re-test those assumptions. Strip away what's no longer needed.
 
 ## Configuration
 
-### Environment Variables
+### Settings
+
+Claude Code does not read these variables. They are suggested names for the settings of a driver script you write around the commands above.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
