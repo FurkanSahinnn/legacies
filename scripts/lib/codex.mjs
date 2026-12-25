@@ -65,10 +65,10 @@ export function hasOurHooks(data) {
 }
 
 // The protocol block earlier versions wrote into ~/.codex/AGENTS.md; the SessionStart hook now carries it.
-const BLOCK_RE = /<!-- legacies:start -->[\s\S]*?<!-- legacies:end -->\n?/;
+const BLOCK_RE = /(\n*)<!-- legacies:start -->[\s\S]*?<!-- legacies:end -->(\n*)/;
 
 export function removeAgentsBlock(text) {
-  return String(text || '').replace(BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+  return String(text || '').replace(BLOCK_RE, (_, before, after) => '\n'.repeat(Math.min(2, Math.max(before.length, after.length)))).trimEnd() + '\n';
 }
 
 export function backup(file) {
