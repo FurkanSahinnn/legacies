@@ -34,7 +34,7 @@ Three distinct files, do not conflate.
 
 - `nuxt.config.ts` = build-time only (`routeRules`, `modules`, `nitro`, `ssr` flag). Not reactive.
 - `runtimeConfig` (inside nuxt.config) = per-env runtime values, env-overridable via `NUXT_*`. Root keys are server-only, `public` keys are client-visible.
-- `app/app.config.ts` = public build-fixed reactive settings (theme tokens, feature flags). No env override. NEVER secrets.
+- `app/app.config.ts` = public build-fixed reactive settings (theme tokens, feature flags). No env override. Never put secrets here.
 
 ## Head and meta
 

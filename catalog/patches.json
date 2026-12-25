@@ -119,12 +119,20 @@
     {
       "find": "- ECC skills: `nuxt4-patterns`, `vite-patterns`, `frontend-patterns`.",
       "replace": "- Related skills: `nuxt4-patterns`, `vite-patterns`."
+    },
+    {
+      "find": "No env override. NEVER secrets.",
+      "replace": "No env override. Never put secrets here."
     }
   ],
   "ecc/rules/nuxt/patterns.md": [
     {
       "find": "- ECC skills: `nuxt4-patterns`, `vite-patterns`, `frontend-patterns`.",
       "replace": "- Related skills: `nuxt4-patterns`, `vite-patterns`."
+    },
+    {
+      "find": "- NEVER `export const x = ref()`",
+      "replace": "- Never `export const x = ref()`"
     }
   ],
   "ecc/rules/nuxt/security.md": [
@@ -167,6 +175,10 @@
     {
       "find": "> Extends the ECC quality bar to accessibility (a11y).",
       "replace": "> Extends the base quality bar to accessibility (a11y)."
+    },
+    {
+      "find": "Icon-only buttons MUST have an",
+      "replace": "Icon-only buttons must have an"
     }
   ],
   "ecc/rules/react-native/production-readiness.md": [
@@ -185,6 +197,14 @@
     {
       "find": "\n- Use `/security-scan` (AgentShield) on the agent configuration itself.",
       "replace": ""
+    },
+    {
+      "find": "- NEVER ship real secrets",
+      "replace": "- Never ship real secrets"
+    },
+    {
+      "find": "are acceptable ONLY when protected",
+      "replace": "are acceptable only when protected"
     }
   ],
   "ecc/skills/react-native-patterns/SKILL.md": [
@@ -519,6 +539,14 @@
     {
       "find": "- `frontend-patterns` — React component patterns",
       "replace": "- `react-patterns` (react pack) — React component patterns"
+    },
+    {
+      "find": "private keys) MUST live server-side",
+      "replace": "private keys) must live server-side"
+    },
+    {
+      "find": "**Peer dependencies MUST be externalized**",
+      "replace": "**Externalize peer dependencies**"
     }
   ],
   "ecc/skills/dashboard-builder/SKILL.md": [
@@ -551,6 +579,10 @@
     {
       "find": "Use for any change touching .vue, .ts/.js files with Vue imports, or Vue ecosystem code (Pinia, Vue Router, Nuxt). MUST BE USED for Vue projects.",
       "replace": "Use to review changes larger than a few lines in .vue files, .ts/.js files with Vue imports or Vue ecosystem code (Pinia, Vue Router, Nuxt), or when asked for a Vue review."
+    },
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
     }
   ],
   "ecc/skills/vue-patterns/SKILL.md": [
@@ -829,6 +861,10 @@
     {
       "find": "MUST BE USED for all Java code changes.",
       "replace": "Use to review Java changes larger than a few lines, or when asked for a Java review."
+    },
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
     }
   ],
   "ecc/agents/architect.md": [
@@ -1029,12 +1065,20 @@
     {
       "find": "Only report issues with >80% confidence.",
       "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
+    },
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
     }
   ],
   "ecc/agents/flutter-reviewer.md": [
     {
       "find": "Only report issues with >80% confidence.",
       "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
+    },
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
     }
   ],
   "ecc/skills/santa-method/SKILL.md": [
@@ -1307,6 +1351,10 @@
     {
       "find": "a code block for `middleware.ts` (or equivalent) from the docs.",
       "replace": "a code block from the docs for `proxy.ts` (`middleware.ts` before Next.js 16)."
+    },
+    {
+      "find": "- You DO NOT: Make up API details",
+      "replace": "- You do not: Make up API details"
     }
   ],
   "ecc/skills/documentation-lookup/SKILL.md": [
@@ -1433,6 +1481,104 @@
     {
       "find": "\nBackground on the staged markdown flow: [docs/PLAN-PRD-PATTERN.md](../docs/PLAN-PRD-PATTERN.md).\n",
       "replace": ""
+    }
+  ],
+  "ecc/agents/java-build-resolver.md": [
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
+    }
+  ],
+  "ecc/agents/django-build-resolver.md": [
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
+    }
+  ],
+  "ecc/agents/rag-pipeline-reviewer.md": [
+    {
+      "find": "- What you DO NOT do:",
+      "replace": "- What you do not do:"
+    }
+  ],
+  "ecc/skills/dart-flutter-patterns/SKILL.md": [
+    {
+      "find": "// CRITICAL — always check mounted after any await in StatefulWidget",
+      "replace": "// Check mounted after every await in a StatefulWidget: the widget may be gone by then"
+    }
+  ],
+  "ecc/rules/arkts/patterns.md": [
+    {
+      "find": "**MUST use** ArkUI State Management V2.",
+      "replace": "Use ArkUI State Management V2."
+    },
+    {
+      "find": "**MUST use** `Navigation` component",
+      "replace": "Use the `Navigation` component"
+    },
+    {
+      "find": "- **NEVER** frequently change `width`, `height`, `padding`, `margin` during animations - severe performance impact",
+      "replace": "- Do not change `width`, `height`, `padding` or `margin` on every animation frame: it costs a lot of performance"
+    }
+  ],
+  "ecc/rules/arkts/security.md": [
+    {
+      "find": "- **NEVER** hardcode API keys",
+      "replace": "- Never hardcode API keys"
+    }
+  ],
+  "ecc/skills/android-clean-architecture/SKILL.md": [
+    {
+      "find": "**Critical**: `domain` must NEVER depend on",
+      "replace": "`domain` must never depend on"
+    }
+  ],
+  "ecc/skills/prisma-patterns/SKILL.md": [
+    {
+      "find": "# NEVER on shared dev, staging, or production",
+      "replace": "# Local solo dev only, never on shared dev, staging, or production"
+    }
+  ],
+  "ecc/skills/springboot-patterns/SKILL.md": [
+    {
+      "find": "you MUST configure",
+      "replace": "you must configure"
+    }
+  ],
+  "ecc/skills/perl-patterns/SKILL.md": [
+    {
+      "find": "# NEVER do this",
+      "replace": "# A path like \"rm -rf x |\" runs as a command"
+    },
+    {
+      "find": "open FH, $filename;                     # NEVER",
+      "replace": "open FH, $filename;                     # Global handle, mode taken from the name"
+    }
+  ],
+  "ecc/skills/perl-testing/SKILL.md": [
+    {
+      "find": "# NEVER — leaks across tests",
+      "replace": "# Leaks across tests"
+    }
+  ],
+  "ecc/skills/healthcare-cdss-patterns/SKILL.md": [
+    {
+      "find": "Critical alerts must NEVER be",
+      "replace": "Critical alerts must never be"
+    }
+  ],
+  "ecc/skills/healthcare-emr-patterns/SKILL.md": [
+    {
+      "find": "- Drug interactions MUST alert",
+      "replace": "- Drug interactions must alert"
+    },
+    {
+      "find": "- Abnormal lab values MUST be",
+      "replace": "- Abnormal lab values must be"
+    },
+    {
+      "find": "- Critical vitals MUST trigger",
+      "replace": "- Critical vitals must trigger"
     }
   ]
 }

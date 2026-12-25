@@ -65,7 +65,7 @@ async function checkAndRequestPermission(permission: Permissions): Promise<boole
 
 ## Secret Management
 
-- **NEVER** hardcode API keys, tokens, or passwords in `.ets`/`.ts` source files
+- Never hardcode API keys, tokens, or passwords in `.ets`/`.ts` source files
 - Use HarmonyOS Preferences API for non-sensitive configuration
 - Use HarmonyOS Keystore for sensitive credentials
 - Environment-specific configs should be managed via build profiles
