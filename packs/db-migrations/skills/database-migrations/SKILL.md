@@ -48,9 +48,9 @@ ALTER TABLE users ADD COLUMN avatar_url TEXT;
 -- GOOD: Column with default (Postgres 11+ is instant, no rewrite)
 ALTER TABLE users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT true;
 
--- BAD: NOT NULL without default on existing table (requires full rewrite)
+-- BAD: NOT NULL without default on existing table
 ALTER TABLE users ADD COLUMN role TEXT NOT NULL;
--- This locks the table and rewrites every row
+-- Fails unless the table is empty: column "role" contains null values
 ```
 
 ### Adding an Index Without Downtime
@@ -74,13 +74,13 @@ Never rename directly in production. Use the expand-contract pattern:
 -- Step 1: Add new column (migration 001)
 ALTER TABLE users ADD COLUMN display_name TEXT;
 
--- Step 2: Backfill data (migration 002, data migration)
+-- Step 2: Deploy application code that writes both columns
+-- (before the backfill, or rows written in between are missed)
+
+-- Step 3: Backfill data (migration 002, data migration)
 UPDATE users SET display_name = username WHERE display_name IS NULL;
 
--- Step 3: Update application code to read/write both columns
--- Deploy application changes
-
--- Step 4: Stop writing to old column, drop it (migration 003)
+-- Step 4: Deploy code that uses only the new column, then drop the old one (migration 003)
 ALTER TABLE users DROP COLUMN username;
 ```
 
@@ -99,7 +99,7 @@ ALTER TABLE orders DROP COLUMN legacy_status;
 ### Large Data Migrations
 
 ```sql
--- BAD: Updates all rows in one transaction (locks table)
+-- BAD: Updates all rows in one transaction (locks every row until commit)
 UPDATE users SET normalized_email = LOWER(email);
 
 -- GOOD: Batch update with progress
@@ -113,7 +113,7 @@ BEGIN
     SET normalized_email = LOWER(email)
     WHERE id IN (
       SELECT id FROM users
-      WHERE normalized_email IS NULL
+      WHERE normalized_email IS NULL AND email IS NOT NULL  -- a NULL email would loop forever
       LIMIT batch_size
       FOR UPDATE SKIP LOCKED
     );
@@ -130,6 +130,8 @@ END $$;
 ## Prisma (TypeScript/Node.js)
 
 ### Workflow
+
+These are Prisma 7 commands, and Prisma 8 rejects them. A Prisma 7 project keeps them with `npm install -D prisma@7`. In Prisma 8 the steps are `prisma contract emit`, `prisma migration plan` and `prisma db migrate`.
 
 ```bash
 # Create migration from schema changes
@@ -262,7 +264,7 @@ export async function down(db: Kysely<any>): Promise<void> {
 ### Programmatic Migrator
 
 ```typescript
-import { Migrator, FileMigrationProvider } from 'kysely'
+import { Migrator, FileMigrationProvider } from 'kysely/migration' // 'kysely' before 0.29
 import { promises as fs } from 'fs'
 import * as path from 'path'
 // ESM only — CJS can use __dirname directly
@@ -384,11 +386,16 @@ migrate -path migrations -database "$DATABASE_URL" force VERSION
 ```sql
 -- migrations/000003_add_user_avatar.up.sql
 ALTER TABLE users ADD COLUMN avatar_url TEXT;
-CREATE INDEX CONCURRENTLY idx_users_avatar ON users (avatar_url) WHERE avatar_url IS NOT NULL;
 
 -- migrations/000003_add_user_avatar.down.sql
-DROP INDEX IF EXISTS idx_users_avatar;
 ALTER TABLE users DROP COLUMN IF EXISTS avatar_url;
+
+-- migrations/000004_index_user_avatar.up.sql
+-- Alone in its file: several statements in one file run as one transaction
+CREATE INDEX CONCURRENTLY idx_users_avatar ON users (avatar_url) WHERE avatar_url IS NOT NULL;
+
+-- migrations/000004_index_user_avatar.down.sql
+DROP INDEX CONCURRENTLY IF EXISTS idx_users_avatar;
 ```
 
 ## Zero-Downtime Migration Strategy
@@ -426,7 +433,7 @@ Day 7: Migration drops old status column
 |-------------|-------------|-----------------|
 | Manual SQL in production | No audit trail, unrepeatable | Always use migration files |
 | Editing deployed migrations | Causes drift between environments | Create new migration instead |
-| NOT NULL without default | Locks table, rewrites all rows | Add nullable, backfill, then add constraint |
+| NOT NULL without default | Fails on a table that has rows | Add nullable, backfill, then add constraint |
 | Inline index on large table | Blocks writes during build | CREATE INDEX CONCURRENTLY |
 | Schema + data in one migration | Hard to rollback, long transactions | Separate migrations |
 | Dropping column before removing code | Application errors on missing column | Remove code first, drop column next deploy |
