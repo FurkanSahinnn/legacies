@@ -141,10 +141,11 @@ export function BottomSheet({ onClose }: { onClose: () => void }) {
     <motion.div
       drag="y"
       dragConstraints={{ top: 0 }}
+      dragSnapToOrigin   // springs back when the drag doesn't dismiss
       style={{ y, opacity }}
       onDragEnd={(_, info) => {
         // Rule 3: combine offset + velocity
-        if (info.offset.y > 120 || info.velocity.y > 500) onClose()
+        if (info.offset.y > 120 || (info.offset.y > 20 && info.velocity.y > 500)) onClose()
       }}
     />
   )
@@ -178,14 +179,15 @@ export function SortableList() {
 import { motion } from "motion/react"
 
 const OFFSET_THRESHOLD  = 50
+const FLICK_OFFSET       = 10   // a flick still has to travel
 const VELOCITY_THRESHOLD = 300
 
 <motion.div
   drag="x"
   dragConstraints={{ left: 0, right: 0 }}
   onDragEnd={(_, info) => {
-    const swipedRight = info.offset.x > OFFSET_THRESHOLD  || info.velocity.x > VELOCITY_THRESHOLD
-    const swipedLeft  = info.offset.x < -OFFSET_THRESHOLD || info.velocity.x < -VELOCITY_THRESHOLD
+    const swipedRight = info.offset.x > OFFSET_THRESHOLD  || (info.offset.x > FLICK_OFFSET  && info.velocity.x > VELOCITY_THRESHOLD)
+    const swipedLeft  = info.offset.x < -OFFSET_THRESHOLD || (info.offset.x < -FLICK_OFFSET && info.velocity.x < -VELOCITY_THRESHOLD)
     if (swipedRight) onSwipeRight()
     if (swipedLeft)  onSwipeLeft()
   }}
@@ -198,7 +200,7 @@ const VELOCITY_THRESHOLD = 300
 import { useRef } from "react"
 
 export function useLongPress(callback: () => void, ms = 600) {
-  const timerRef = useRef<ReturnType<typeof setTimeout>>()
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   return {
     onPointerDown:  () => { timerRef.current = setTimeout(callback, ms) },
     onPointerUp:    () => clearTimeout(timerRef.current),
@@ -539,9 +541,10 @@ export function DismissibleSheet({
             className="fixed bottom-0 inset-x-0 rounded-t-2xl bg-white p-6"
             drag="y"
             dragConstraints={{ top: 0 }}
+            dragSnapToOrigin
             style={{ y, opacity }}
             onDragEnd={(_, info) => {
-              if (info.offset.y > 120 || info.velocity.y > 500) onClose()
+              if (info.offset.y > 120 || (info.offset.y > 20 && info.velocity.y > 500)) onClose()
             }}
             initial={safe.initial}
             animate={safe.animate}

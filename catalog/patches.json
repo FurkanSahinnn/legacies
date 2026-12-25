@@ -1458,5 +1458,65 @@
       "find": "| Set `updatedAt: new Date()` manually in `updateMany` | `@updatedAt` skips bulk writes |",
       "replace": "| Set `updatedAt` yourself in raw SQL | `@updatedAt` is applied by Prisma Client, not the database |"
     }
+  ],
+  "ecc/skills/motion-foundations/SKILL.md": [
+    {
+      "find": "2. **`initial` must match server output.** If the server renders `opacity: 1`, the `initial` prop must also be `opacity: 1`. No exceptions.",
+      "replace": "2. **`initial` must be the same on server and client.** Motion writes `initial` into the server HTML, so a fixed value such as `opacity: 0` hydrates cleanly. A value that depends on `window`, `matchMedia` or the device does not."
+    },
+    {
+      "find": "    pop:    1.04,\n  },\n}\n",
+      "replace": "    pop:    1.04,\n  },\n} as const // keeps easings as tuples, which Motion's types require\n"
+    },
+    {
+      "find": "restDelta: 0.001 },\n}\n",
+      "replace": "restDelta: 0.001 },\n} as const // keeps type: \"spring\" a literal\n"
+    },
+    {
+      "find": "// lib/motion-config.ts\nexport",
+      "replace": "// lib/motion-config.ts\nimport { motionTokens } from \"./motion-tokens\"\n\nexport"
+    },
+    {
+      "find": "**Rule: `initial` must always match what the server renders.**",
+      "replace": "**Rule: `initial` must not depend on client-only values.**"
+    },
+    {
+      "find": "// WRONG — server renders opacity:1 but initial says 0 → hydration mismatch\n<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} />\n\n// CORRECT — use AnimatePresence or defer to client mount\n\"use client\"\nconst [mounted, setMounted] = useState(false)\nuseEffect(() => setMounted(true), [])\n\n<motion.div\n  initial={{ opacity: mounted ? 0 : 1 }}\n  animate={{ opacity: 1 }}\n/>",
+      "replace": "// WRONG — the server and the browser compute different values → hydration mismatch\n<motion.div initial={{ y: typeof window === \"undefined\" ? 0 : 16 }} animate={{ y: 0 }} />\n\n// CORRECT — Motion server-renders opacity: 0, then animates after hydration\n<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} />\n\n// Content that must be readable before JS runs: skip the entrance\n<motion.div initial={false} animate={{ opacity: 1 }} />"
+    },
+    {
+      "find": "  // SSR guard — initial must match server output (opacity: 1)\n",
+      "replace": "  // SSR guard — shouldAnimate() reads window, so decide only after mount\n"
+    },
+    {
+      "find": "| `initial={{ opacity: 0 }}` on SSR component | Rule 2 | Add mount guard |",
+      "replace": "| `initial` computed from `window` or `matchMedia` | Rule 2 | Use a fixed value, or decide after mount |"
+    }
+  ],
+  "ecc/skills/motion-advanced/SKILL.md": [
+    {
+      "find": "useRef<ReturnType<typeof setTimeout>>()",
+      "replace": "useRef<ReturnType<typeof setTimeout>>(undefined)"
+    },
+    {
+      "find": "      dragConstraints={{ top: 0 }}\n      style={{ y, opacity }}\n      onDragEnd={(_, info) => {\n        // Rule 3: combine offset + velocity\n        if (info.offset.y > 120 || info.velocity.y > 500) onClose()",
+      "replace": "      dragConstraints={{ top: 0 }}\n      dragSnapToOrigin   // springs back when the drag doesn't dismiss\n      style={{ y, opacity }}\n      onDragEnd={(_, info) => {\n        // Rule 3: combine offset + velocity\n        if (info.offset.y > 120 || (info.offset.y > 20 && info.velocity.y > 500)) onClose()"
+    },
+    {
+      "find": "const OFFSET_THRESHOLD  = 50\n",
+      "replace": "const OFFSET_THRESHOLD  = 50\nconst FLICK_OFFSET       = 10   // a flick still has to travel\n"
+    },
+    {
+      "find": "info.offset.x > OFFSET_THRESHOLD  || info.velocity.x > VELOCITY_THRESHOLD",
+      "replace": "info.offset.x > OFFSET_THRESHOLD  || (info.offset.x > FLICK_OFFSET  && info.velocity.x > VELOCITY_THRESHOLD)"
+    },
+    {
+      "find": "info.offset.x < -OFFSET_THRESHOLD || info.velocity.x < -VELOCITY_THRESHOLD",
+      "replace": "info.offset.x < -OFFSET_THRESHOLD || (info.offset.x < -FLICK_OFFSET && info.velocity.x < -VELOCITY_THRESHOLD)"
+    },
+    {
+      "find": "            dragConstraints={{ top: 0 }}\n            style={{ y, opacity }}\n            onDragEnd={(_, info) => {\n              if (info.offset.y > 120 || info.velocity.y > 500) onClose()",
+      "replace": "            dragConstraints={{ top: 0 }}\n            dragSnapToOrigin\n            style={{ y, opacity }}\n            onDragEnd={(_, info) => {\n              if (info.offset.y > 120 || (info.offset.y > 20 && info.velocity.y > 500)) onClose()"
+    }
   ]
 }
