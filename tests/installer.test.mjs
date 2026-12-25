@@ -727,3 +727,11 @@ test('setup and uninstall refuse an argument they do not know instead of ignorin
   assert.equal(s.state().calls.length, before);
   assert.ok(fs.existsSync(path.join(project, CORE_RULE)));
 });
+
+test('setup --packs exits with an error when a pack could not be installed', () => {
+  const s = sandbox();
+  s.env.FAKE_CLAUDE_FAIL = 'plugin install legacies-react@legacies';
+  const r = installLocal(s, reactProject(), ['--packs']);
+  assert.match(r.stdout, /Bazı adımlar başarısız oldu/);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+});

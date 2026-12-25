@@ -364,7 +364,8 @@ async function install(flags) {
       for (const cmd of pathCommands) ui.command(cmd);
     }
   }
-  process.exitCode = failed ? 1 : 0;
+  // The pack selection has set its own exit code when a pack failed.
+  if (failed) process.exitCode = 1;
 }
 
 async function uninstall(flags) {
