@@ -39,9 +39,9 @@ function finalPacks(plugins, changes) {
   const on = new Set([...plugins.entries()].filter(([, p]) => p.on).map(([id]) => id));
   for (const c of changes.add) on.add(c.id);
   for (const c of changes.remove) {
-    if (!c.elsewhere) on.delete(c.id);
-    // Without this user's own entry, the one in the team's .claude/settings.json counts again.
-    else if (c.scope === 'local') on.add(c.id);
+    // Without this user's own entry, the one in the project's .claude/settings.json counts again.
+    if (c.shared) on.add(c.id);
+    else on.delete(c.id);
   }
   return [...on].map(packIdOf).filter(Boolean);
 }
@@ -62,10 +62,10 @@ async function applyChanges({ pluginRoot, root, info, changes }) {
 }
 
 function showPlan(changes) {
-  for (const c of changes.add) ui.item('add', c.id, c.action === 'install' ? `kurulacak (${c.scope})` : 'açılacak');
+  for (const c of changes.add) ui.item('add', c.id, c.action === 'install' ? 'kurulacak (bu projede, yalnız senin için)' : 'açılacak');
   const removal = (c) => {
     if (c.action !== 'uninstall') return 'kapatılacak; kurulu kalır, yeniden açmak anında';
-    return c.elsewhere ? `${c.scope} kaydı silinecek; ${c.elsewhere} kaydı kalır` : 'silinecek; kuralları da projeden çekilir';
+    return c.shared ? 'yalnız sana ait kayıt silinecek; projenin .claude/settings.json kaydı kalır' : 'silinecek; kuralları da projeden çekilir';
   };
   for (const c of changes.remove) ui.item('remove', c.id, removal(c));
 }
@@ -84,7 +84,7 @@ function finish(failed) {
   ]);
 }
 
-export async function choosePacks({ pluginRoot, root, scope = 'local', yes = false, dryRun = false }) {
+export async function choosePacks({ pluginRoot, root, yes = false, dryRun = false }) {
   ui.section('Teknoloji tespiti');
   const scan = await ui.task('Proje ve kurulu plugin\'ler inceleniyor', () => inspectProject(pluginRoot, root), { minMs: 500 });
   if (!scan.ok) {
@@ -98,7 +98,7 @@ export async function choosePacks({ pluginRoot, root, scope = 'local', yes = fal
   ui.section('Seçim');
   const values = info.groups.flatMap((g) => g.options.map((o) => o.value));
   const picked = yes ? info.groups.flatMap((g) => g.options.filter((o) => o.checked).map((o) => o.value)) : await ui.checklist('Bu projede hangileri açık olsun?', info.groups);
-  const changes = planPackChanges({ selected: new Set(picked), options: values, plugins: info.plugins, scope });
+  const changes = planPackChanges({ selected: new Set(picked), options: values, plugins: info.plugins });
   ui.section('Yapılacaklar');
   if (!changes.add.length && !changes.remove.length) {
     ui.item('ok', 'Değişiklik yok; seçim zaten bu projede açık olanlarla aynı.');
@@ -117,11 +117,11 @@ export async function choosePacks({ pluginRoot, root, scope = 'local', yes = fal
   finish(await applyChanges({ pluginRoot, root, info, changes }));
 }
 
-export async function changePacks({ pluginRoot, root, names, enable, scope = 'local', dryRun = false }) {
+export async function changePacks({ pluginRoot, root, names, enable, dryRun = false }) {
   const info = await inspectProject(pluginRoot, root);
   const { ids, unknown } = resolvePluginIds(names, { catalog: info.catalog, personal: info.personal });
   if (unknown.length) throw new Error(`Katalogda yok: ${unknown.join(', ')} (legacies packs list ile bak)`);
-  const changes = planPackChanges({ selected: new Set(enable ? ids : []), options: ids, plugins: info.plugins, scope, share: true });
+  const changes = planPackChanges({ selected: new Set(enable ? ids : []), options: ids, plugins: info.plugins });
   if (!changes.add.length && !changes.remove.length) {
     ui.item('ok', enable ? 'Hepsi zaten açık.' : 'Hiçbiri açık değil.');
     return;
@@ -134,9 +134,9 @@ export async function changePacks({ pluginRoot, root, names, enable, scope = 'lo
   finish(await applyChanges({ pluginRoot, root, info, changes }));
 }
 
-// Deleting a pack for good: it is uninstalled at its own scope and its rules leave the project. Turning
+// Deleting a pack for good: it is uninstalled and its rules leave the project. Turning
 // it off (`legacies packs off`) is the everyday way, so this one asks first.
-export async function removePacks({ pluginRoot, root, names, scope = 'local', yes = false, dryRun = false }) {
+export async function removePacks({ pluginRoot, root, names, yes = false, dryRun = false }) {
   const info = await inspectProject(pluginRoot, root);
   const { ids, unknown } = resolvePluginIds(names, { catalog: info.catalog, personal: info.personal });
   if (unknown.length) throw new Error(`Katalogda yok: ${unknown.join(', ')} (legacies packs list ile bak)`);
@@ -145,12 +145,12 @@ export async function removePacks({ pluginRoot, root, names, scope = 'local', ye
     ui.item('ok', 'Hiçbiri bu projede kurulu değil.');
     return;
   }
-  const elsewhere = installed.filter((id) => !info.plugins.get(id).scopes.includes(scope));
-  if (elsewhere.length) {
-    const how = scope === 'local' ? 'ekip için açılmış (.claude/settings.json): yalnız senin için kapatmak için legacies packs off, ekipten silmek için --scope project' : 'yalnız bu bilgisayarda kurulu: --scope local ile sil';
-    throw new Error(`${elsewhere.join(', ')} ${how}`);
+  const has = (id, scope) => info.plugins.get(id).scopes.includes(scope);
+  const shared = installed.filter((id) => !has(id, 'local'));
+  if (shared.length) {
+    throw new Error(`${shared.join(', ')} projenin ortak .claude/settings.json dosyasında açık; legacies o dosyaya dokunmaz. Yalnız senin için kapatmak: legacies packs off. Herkes için silmek: ${shared.map((id) => `claude plugin uninstall ${id} --scope project`).join(' ; ')}`);
   }
-  const changes = { add: [], remove: installed.map((id) => ({ id, action: 'uninstall', scope, elsewhere: info.plugins.get(id).scopes.find((s) => s !== scope) })) };
+  const changes = { add: [], remove: installed.map((id) => ({ id, action: 'uninstall', shared: has(id, 'project') })) };
   showPlan(changes);
   if (dryRun) {
     showDryRun();

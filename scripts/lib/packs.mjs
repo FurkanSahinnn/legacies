@@ -3,11 +3,10 @@
 import path from 'node:path';
 import { claude, MARKETPLACE } from './installer.mjs';
 import { PERSONAL_MARKETPLACE } from './personal.mjs';
-import { leftRules, syncPackRules } from './rules.mjs';
+import { syncPackRules } from './rules.mjs';
 import { readJson, samePath } from './util.mjs';
 
 export const OFFICIAL = 'claude-plugins-official';
-export const PACK_SCOPES = ['local', 'project'];
 const KIND_LABEL = { skill: 'skill', agent: 'ajan', rule: 'kural', command: 'komut' };
 const LSP = /^LSP \(([^;)\s]+)/;
 
@@ -31,15 +30,15 @@ export function loadCatalog(pluginRoot) {
 
 // This folder's plugins from `claude plugin list --json`. Local scope wins over project scope, as in
 // Claude Code; `scopes` lists every scope the plugin is installed at here. `enabled` is what holds in this
-// folder; `projectEnabled` only repeats .claude/settings.json, also when this user turned the plugin off, so it
-// says whether the team has the plugin on (`team`).
+// folder; `projectEnabled` only repeats .claude/settings.json, also when this user turned the plugin off.
+// legacies itself installs only at local scope; an entry at project scope is the project's own.
 export function projectPlugins(listed, root) {
   const here = new Map();
   for (const p of listed) {
     if (p.scope === 'user' || !samePath(p.projectPath, root)) continue;
     const previous = here.get(p.id);
     const effective = previous && p.scope !== 'local' ? previous : { scope: p.scope, on: Boolean(p.enabled) };
-    here.set(p.id, { scope: effective.scope, on: effective.on, team: Boolean(previous?.team || (p.projectEnabled ?? (p.scope === 'project' && p.enabled))), scopes: [...(previous?.scopes || []), p.scope] });
+    here.set(p.id, { scope: effective.scope, on: effective.on, scopes: [...(previous?.scopes || []), p.scope] });
   }
   return here;
 }
@@ -99,32 +98,17 @@ export function buildGroups({ catalog, detection, plugins, personal = [], hasBin
   ].filter((g) => g.options.length);
 }
 
-// Project scope is about the team's .claude/settings.json: `claude plugin enable --scope project` refuses a
-// plugin installed only locally, so that one is installed there. An "off" of this user still wins here
-// afterwards, and only the local scope takes it back.
-function turnOn(id, current, scope) {
-  if (!current) return [{ id, action: 'install', scope }];
-  if (scope !== 'project') return [{ id, action: 'enable', scope }];
-  const offHere = !current.on && (current.team || current.scope === 'local');
-  return [
-    ...(current.team ? [] : [{ id, action: current.scopes.includes('project') ? 'enable' : 'install', scope }]),
-    ...(offHere ? [{ id, action: 'enable', scope: 'local' }] : []),
-  ];
-}
-
-// What to run so that exactly `selected` (out of `options`) is on in this project. With `share`, project scope
-// also covers the ones on here that the team does not have; the checklist leaves those as they are, because
-// their box was checked already.
-export function planPackChanges({ selected, options, plugins, scope, share = false }) {
+// What to run so that exactly `selected` (out of `options`) is on in this project. Every change is this user's
+// own, at local scope: that also turns off, only here, a plugin the project's .claude/settings.json has on.
+export function planPackChanges({ selected, options, plugins }) {
   const add = [];
   const remove = [];
   for (const id of options) {
     const current = plugins.get(id);
-    if (selected.has(id) && (!current?.on || (share && scope === 'project' && !current.team))) add.push(...turnOn(id, current, scope));
-    if (selected.has(id) || !current?.on) continue;
+    if (selected.has(id) && !current?.on) add.push({ id, action: current ? 'enable' : 'install' });
     // Turning a plugin off keeps it installed, so turning it on again is instant and nobody hesitates to
-    // switch one off. One the team enabled in .claude/settings.json is turned off only for this user.
-    remove.push({ id, action: 'disable', scope: current.scope === 'local' || scope === 'project' ? current.scope : 'local' });
+    // switch one off.
+    if (!selected.has(id) && current?.on) remove.push({ id, action: 'disable' });
   }
   return { add, remove };
 }
@@ -155,23 +139,20 @@ export function changeSteps({ pluginRoot, root, changes, packsAfter, marketplace
     steps.push({ title: 'legacies paket listesi', run: async () => (await claude(['plugin', 'marketplace', 'update', MARKETPLACE], { cwd: root }), 'güncel') });
   }
   for (const change of changes.add) {
-    const args = change.action === 'install' ? ['plugin', 'install', change.id, '--scope', change.scope] : ['plugin', 'enable', change.id, '--scope', change.scope];
+    const args = ['plugin', change.action, change.id, '--scope', 'local'];
     steps.push({ change, title: `${change.id} açılıyor`, run: async () => (await claude(args, { cwd: root }), change.action === 'install' ? 'kuruldu' : 'açıldı') });
   }
   // Off keeps a plugin installed; only `legacies packs remove` uninstalls one.
   for (const change of changes.remove) {
     const uninstall = change.action === 'uninstall';
-    const args = uninstall ? ['plugin', 'uninstall', change.id, '--scope', change.scope, '-y'] : ['plugin', 'disable', change.id, '--scope', change.scope];
+    const args = ['plugin', change.action, change.id, '--scope', 'local', ...(uninstall ? ['-y'] : [])];
     steps.push({ change, title: `${change.id} ${uninstall ? 'siliniyor' : 'kapatılıyor'}`, run: async () => (await claude(args, { cwd: root }), uninstall ? 'silindi' : 'kapatıldı; kurulu kalır') });
   }
   steps.push({
     title: 'Paket kuralları (.claude/rules)',
     run: async () => {
-      const r = syncPackRules(pluginRoot, root, packsAfter(), { teamWide: changes.remove.filter((c) => c.scope === 'project').map((c) => c.id) });
-      // Files left by an earlier command were reported then.
-      const now = new Set(changes.remove.map((c) => packIdOf(c.id)));
-      const left = leftRules(Object.fromEntries(Object.entries(r.left || {}).filter(([id]) => now.has(id))));
-      return [`${r.count} kural`, r.removed && `${r.removed} kaldırıldı`, left].filter(Boolean).join(', ');
+      const r = syncPackRules(pluginRoot, root, packsAfter());
+      return [`${r.count} kural`, r.removed > 0 && `${r.removed} kaldırıldı`, changes.remove.length > 0 && r.left > 0 && `git'te takip edilen ${r.left} kural dosyası yerinde bırakıldı`].filter(Boolean).join(', ');
     },
   });
   return steps;

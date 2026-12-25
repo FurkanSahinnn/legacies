@@ -10,7 +10,7 @@ import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } fro
 import { claudeCommand, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
 import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
-import { bundledRules, installedRuleName, installedRules, installRules, PACK_RULES_MANIFEST, packRules, projectRulesDir, shownRulesCurrent, syncPackRules, teamPacks, trackedRules } from './rules.mjs';
+import { bundledRules, installedRuleName, installedRules, installRules, packRules, projectRulesDir, syncPackRules, trackedRules } from './rules.mjs';
 import { registeredProjects } from './runtime.mjs';
 import * as ui from './tui.mjs';
 import { claudeConfigDir, exists, oneLine, readJson, readText, samePath } from './util.mjs';
@@ -126,7 +126,7 @@ export function updateTarget(pluginRoot) {
         `Claude Code legacies'i ${loaded.url || loaded.source} kaynağından yüklüyor; o kopyayı kendisi yönetir.`,
         `Güncellemek için önce: ${REMOTE_UPDATE[0]}`,
         'Sonra legacies kullandığın her projenin klasöründe:',
-        `- ${REMOTE_UPDATE[1]} (ekiple paylaşılan kurulumda --scope project; açık paketler için de: legacies-<paket>@legacies)`,
+        `- ${REMOTE_UPDATE[1]} (açık paketler için de: legacies-<paket>@legacies)`,
         '- legacies setup',
       ],
     };
@@ -227,21 +227,19 @@ function rulesParts(pluginRoot, root) {
     const names = [...core, ...bundledRules(pluginRoot).map((r) => installedRuleName(r.rel)), RULES_MANIFEST];
     parts.push(guarded({ id: 'rules', label: 'kodlama kuralları', fix: 'legacies setup', current: coreRulesCurrent(pluginRoot, dir, core) }, tracked, names, () => `${installRules(pluginRoot, dir, { projectRoot: root }).count} kural`));
   }
-  // Pack by pack: the committed rules of a team pack must not keep those of a local pack from being refreshed.
-  const team = teamPacks(root);
-  const nameSets = packIds.map((id) => [id, [...packs[id], ...packRuleNames(pluginRoot, id), ...(team.has(id) ? [PACK_RULES_MANIFEST] : [])]]);
+  // Pack by pack: committed rules of one pack must not keep those of another from being refreshed.
+  const nameSets = packIds.map((id) => [id, [...packs[id], ...packRuleNames(pluginRoot, id)]]);
   const label = (ids) => ({ id: 'pack-rules', label: `paket kuralları (${ids.join(', ')})`, fix: null });
   const committed = nameSets.filter(([, names]) => !tracked || names.some((n) => tracked.has(n)));
   if (committed.length) parts.push(guarded(label(committed.map(([id]) => id)), tracked, committed.flatMap(([, names]) => names)));
   const untouched = committed.map(([id]) => id);
   const own = packIds.filter((id) => !untouched.includes(id));
   if (own.length) {
-    // exclude: false adds no line that hides rules: a team that commits its pack rules keeps doing so.
     const refresh = () => {
-      const r = syncPackRules(pluginRoot, root, own, { exclude: false, untouched });
+      const r = syncPackRules(pluginRoot, root, own, { untouched });
       return `${r.count} kural${r.removed ? `, ${r.removed} kaldırıldı` : ''}`;
     };
-    const current = packRulesCurrent(pluginRoot, dir, Object.fromEntries(own.map((id) => [id, packs[id]]))) && shownRulesCurrent(root);
+    const current = packRulesCurrent(pluginRoot, dir, Object.fromEntries(own.map((id) => [id, packs[id]])));
     parts.push({ ...label(own), current, run: refresh });
   }
   return parts;

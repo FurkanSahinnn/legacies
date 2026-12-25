@@ -59,17 +59,13 @@ test('the rules, the Codex hooks and the OpenCode adapter of a package stay out 
   assert.equal(excludeText(top), before);
 });
 
-test('the rules of a team pack of a package are visible to git', () => {
+test('the pack rules of a package stay out of git and leave no exclude line behind', () => {
   const { top, pkg } = packageWithMemory('apps/[id]');
-  write(pkg, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'legacies-go@legacies': true } }));
-  commit(top, 'go for the team');
   installRules(ROOT, projectRulesDir(pkg), { projectRoot: pkg });
   syncPackRules(ROOT, pkg, ['go', 'react']);
-  const seen = status(top);
-  assert.match(seen, /legacies-golang-/);
-  assert.match(seen, /\.legacies-pack-rules\.json/);
-  assert.doesNotMatch(seen, /react|common|local\.json/);
+  assert.equal(status(top), '');
   uninstallRules(projectRulesDir(pkg), { projectRoot: pkg });
+  assert.equal(status(top), '', 'the pack rules still need the line');
   syncPackRules(ROOT, pkg, []);
   assert.doesNotMatch(excludeText(top), /rules/);
 });

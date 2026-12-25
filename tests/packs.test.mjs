@@ -31,16 +31,16 @@ test('projectPlugins keeps this project\'s plugins and lets local scope win over
   ];
   const plugins = projectPlugins(listed, ROOT);
   assert.deepEqual([...plugins.keys()], ['legacies-go@legacies']);
-  assert.deepEqual(plugins.get('legacies-go@legacies'), { scope: 'local', on: false, team: true, scopes: ['project', 'local'] });
+  assert.deepEqual(plugins.get('legacies-go@legacies'), { scope: 'local', on: false, scopes: ['project', 'local'] });
 });
 
 // What Claude Code 2.1.358 lists after `claude plugin disable --scope local`: projectEnabled is what the
-// team's .claude/settings.json says, enabled is what holds here.
-test('projectPlugins reads a team pack this user turned off as off', () => {
+// project's .claude/settings.json says, enabled is what holds here.
+test('projectPlugins reads a shared pack this user turned off as off', () => {
   const plugins = projectPlugins([{ id: 'legacies-go@legacies', scope: 'project', projectPath: ROOT, enabled: false, projectEnabled: true }], ROOT);
   assert.equal(plugins.get('legacies-go@legacies').on, false);
-  const again = planPackChanges({ selected: new Set(['legacies-go@legacies']), options: ['legacies-go@legacies'], plugins, scope: 'local' });
-  assert.deepEqual(again.add, [{ id: 'legacies-go@legacies', action: 'enable', scope: 'local' }], 'packs on can turn it back on');
+  const again = planPackChanges({ selected: new Set(['legacies-go@legacies']), options: ['legacies-go@legacies'], plugins });
+  assert.deepEqual(again.add, [{ id: 'legacies-go@legacies', action: 'enable' }], 'packs on can turn it back on');
 });
 
 test('buildGroups pre-checks strong detections, offers weak ones unchecked and keeps enabled plugins checked', () => {
@@ -75,38 +75,21 @@ test('buildGroups pre-checks a detected official plugin only when it is safe to 
   assert.equal(option(withGopls, 'commit-commands@claude-plugins-official').checked, true);
 });
 
-test('planPackChanges installs new selections and turns deselected plugins off at their scope without uninstalling them', () => {
+test('planPackChanges installs new selections and turns deselected plugins off without uninstalling them', () => {
   const plugins = new Map([
     ['legacies-rust@legacies', { scope: 'local', on: true, scopes: ['local'] }],
     ['legacies-react@legacies', { scope: 'local', on: false, scopes: ['local'] }],
   ]);
   const options = ['legacies-go@legacies', 'legacies-rust@legacies', 'legacies-react@legacies'];
-  const changes = planPackChanges({ selected: new Set(['legacies-go@legacies', 'legacies-react@legacies']), options, plugins, scope: 'local' });
-  assert.deepEqual(changes.add, [{ id: 'legacies-go@legacies', action: 'install', scope: 'local' }, { id: 'legacies-react@legacies', action: 'enable', scope: 'local' }]);
-  assert.deepEqual(changes.remove, [{ id: 'legacies-rust@legacies', action: 'disable', scope: 'local' }]);
+  const changes = planPackChanges({ selected: new Set(['legacies-go@legacies', 'legacies-react@legacies']), options, plugins });
+  assert.deepEqual(changes.add, [{ id: 'legacies-go@legacies', action: 'install' }, { id: 'legacies-react@legacies', action: 'enable' }]);
+  assert.deepEqual(changes.remove, [{ id: 'legacies-rust@legacies', action: 'disable' }]);
 });
 
-test('projectPlugins takes a project plugin that is on as on for the team when the list does not say it apart', () => {
-  const plugins = projectPlugins([{ id: 'legacies-go@legacies', scope: 'project', projectPath: ROOT, enabled: true }], ROOT);
-  assert.equal(plugins.get('legacies-go@legacies').team, true);
-});
-
-test('planPackChanges at project scope reaches the team\'s settings and lifts an "off" of this user', () => {
-  const id = 'legacies-go@legacies';
-  const plan = (current, share = true) => planPackChanges({ selected: new Set([id]), options: [id], plugins: new Map([[id, current]]), scope: 'project', share }).add.map((c) => `${c.action} ${c.scope}`);
-  assert.deepEqual(plan({ scope: 'local', on: false, team: false, scopes: ['local'] }), ['install project', 'enable local']);
-  assert.deepEqual(plan({ scope: 'local', on: true, team: false, scopes: ['local'] }), ['install project']);
-  assert.deepEqual(plan({ scope: 'project', on: false, team: true, scopes: ['project'] }), ['enable local'], 'on for the team, turned off here');
-  assert.deepEqual(plan({ scope: 'project', on: false, team: false, scopes: ['project'] }), ['enable project']);
-  assert.deepEqual(plan({ scope: 'project', on: true, team: false, scopes: ['project'] }), ['enable project'], 'off for the team, turned on here');
-  assert.deepEqual(plan({ scope: 'project', on: true, team: true, scopes: ['project'] }), []);
-  assert.deepEqual(plan({ scope: 'local', on: true, team: false, scopes: ['local'] }, false), [], 'the checklist does not share what was already on');
-});
-
-test('planPackChanges turns a team-enabled plugin off only for this user', () => {
+test('planPackChanges turns a plugin of the shared settings off', () => {
   const plugins = new Map([['legacies-go@legacies', { scope: 'project', on: true, scopes: ['project'] }]]);
-  const changes = planPackChanges({ selected: new Set(), options: ['legacies-go@legacies'], plugins, scope: 'local' });
-  assert.deepEqual(changes.remove, [{ id: 'legacies-go@legacies', action: 'disable', scope: 'local' }]);
+  const changes = planPackChanges({ selected: new Set(), options: ['legacies-go@legacies'], plugins });
+  assert.deepEqual(changes.remove, [{ id: 'legacies-go@legacies', action: 'disable' }]);
 });
 
 test('resolvePluginIds maps pack ids, official names and full plugin ids', () => {
@@ -120,12 +103,12 @@ test('syncPackRules copies the rules of enabled packs and removes the rules of p
   write(pluginRoot, 'packs/go/rules/golang-coding-style.md', '# Go style\n');
   write(pluginRoot, 'packs/rust/rules/rust-coding-style.md', '# Rust style\n');
   const project = tempDir();
-  syncPackRules(pluginRoot, project, ['go', 'rust'], { exclude: false });
-  const result = syncPackRules(pluginRoot, project, ['go'], { exclude: false });
+  syncPackRules(pluginRoot, project, ['go', 'rust']);
+  const result = syncPackRules(pluginRoot, project, ['go']);
   const rules = path.join(project, '.claude', 'rules');
   assert.equal(fs.readFileSync(path.join(rules, 'legacies-golang-coding-style.md'), 'utf8'), '# Go style\n');
   assert.equal(fs.existsSync(path.join(rules, 'legacies-rust-coding-style.md')), false);
-  assert.deepEqual(result, { count: 1, removed: 1 });
+  assert.deepEqual(result, { count: 1, removed: 1, left: 0 });
 });
 
 test('importToPersonal wraps a single skill folder into a plugin of the personal marketplace', () => {

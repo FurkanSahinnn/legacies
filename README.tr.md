@@ -59,7 +59,7 @@ Kurulum programı animasyonlu ve etkileşimli bir terminal arayüzüyle şu sır
    - Etkin plugin'lerin hangi hook'ları kullandığına bakar. Oturum başında bağlam ekleyen ikinci bir hafıza sistemi (örneğin ECC) varsa çakışmayı ve önerilen komutu gösterir.
    - Aynı adlı skill'leri, `settings.json`'daki kendi hook'larını ve bozuk JSON'u kontrol eder.
 3. **Seçenekler:**
-   - **Kapsam:** yalnız bu proje (önerilen) ya da ekiple paylaşılan proje; [global kurulum yok](#kapsam-proje-bazlı). Plugin klasöründe çalışınca varsayılan "hiçbir projeye kurma"dır: yalnız hazırlık yapılır. Ok tuşlarıyla seçilir.
+   - **Kapsam:** yalnız bu proje, yalnız senin için, bu bilgisayarda; [global kurulum yok](#kapsam-proje-bazlı). Plugin klasöründe çalışınca varsayılan "hiçbir projeye kurma"dır: yalnız hazırlık yapılır.
    - **Ek bileşenler:** kurallar, her terminalde `legacies` komutu, bu projenin Codex ve OpenCode adaptörleri, [çoklu ajan düzeni](#çoklu-ajan-düzeni) (açılırsa denge sorulur). Enter ile açılıp kapatılır; bitince listenin en altındaki **[ Onaylıyorum ]** satırında Enter'a basılır. Hiçbir şey hemen değişmez: önce plan gösterilir ve onay sorulur. Kod haritası motoru graphify seçenek değildir, her kurulumda gelir (`--no-graphify` ile atlanır).
    - **Eski global kurulum:** Önceki bir sürümün global kurulumu bulunursa kaldırılması önerilir.
 4. **Plan:** Yapılacakların ve **dokunulmayacakların** tam listesi. Onay vermeden hiçbir şey değişmez.
@@ -114,7 +114,7 @@ Marketplace klonlanmış bir klasör yerine GitHub adresiyle eklendiyse Claude C
 
 ```sh
 claude plugin marketplace update legacies                      # yalnızca listeyi yeniler
-claude plugin update legacies@legacies --scope local           # plugin'i günceller; ekiple paylaşılan kurulumda --scope project
+claude plugin update legacies@legacies --scope local           # plugin'i günceller
 legacies setup                                                 # projenin kurallarını ve adaptörlerini tazeler
 ```
 
@@ -178,8 +178,8 @@ legacies catalog add <klasör|git-url>   # kendi skill'lerin (tek skill, skill k
 - **Tespit:** Şu dosyalar okunur: `package.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`/Gradle, `*.csproj`, `composer.json`, `Gemfile`, `pubspec.yaml` ve docker-compose dosyaları. İşaret dosyaları (`next.config.*`, `angular.json`…) monorepo alt klasörlerinde de bulunur. Her öneri kanıtıyla gelir (`package.json: next`). Yalnızca birkaç dosya uzantısına dayanan zayıf eşleşmeler işaretsiz önerilir. İsimden tahmin yapılmaz: bir MySQL projesine Supabase paketi önerilmez.
 - **Seçim ekranı:** Tespit edilenler üstte ve işaretli gelir; bu projede kapattıkların işaretsiz kalır. Diğer paketler, kendi eklediklerin ve resmi plugin'ler gruplar halinde altta durur. `a` tuşu imlecin bulunduğu grubun tamamını seçer ya da temizler.
 - **Resmi plugin'ler:** Yalnızca sürpriz yaratmayanlar önceden işaretlenir. Hook ya da MCP sunucusu getirenler ve içeriği yerelde doğrulanamayanlar notuyla birlikte işaretsiz gelir. Dil sunucusu plugin'leri, sunucusu PATH'teyse işaretlenir.
-- **Kapsam:** Varsayılan `local`: yalnız bu projede, yalnız bu bilgisayarda (`.claude/settings.local.json`). Ekiple paylaşmak için `--scope project`.
-- **Kurallar:** Plugin'ler kural taşıyamadığı için paketlerin kuralları projenin `.claude/rules/` klasörüne `legacies-*.md` adlarıyla kopyalanır. `local` kapsamda bu dosyalar git'ten gizlenir. Ekiple paylaşılan paketin kurallarını git görür; commit'leyebilirsin. Paket kapanınca kuralları da silinir. Bir paketi yalnız kendin için kapatırsan git'te takip edilen kuralları yerinde kalır; projeden `--scope project` ile kaldırılır.
+- **Kapsam:** Paketler yalnız senin için, yalnız bu projede açılır (`.claude/settings.local.json`). legacies projenin ortak `.claude/settings.json` dosyasına hiç yazmaz.
+- **Kurallar:** Plugin'ler kural taşıyamadığı için paketlerin kuralları projenin `.claude/rules/` klasörüne `legacies-*.md` adlarıyla kopyalanır. Bu dosyalar git'ten gizlenir. Paket kapanınca kuralları da silinir. Projenin commit'lediği bir kural dosyası ne değiştirilir ne silinir.
 - **Kendi skill'lerin:** `legacies catalog add` onları bu bilgisayardaki kişisel kataloğa koyar (`~/.claude/legacies-catalog`, marketplace adı `legacies-personal`). Git kaynakları eklendikleri commit'e sabitlenir. Ardından paketler gibi proje başına açılırlar. `legacies uninstall` kişisel kataloğa dokunmaz.
 - **Claude Code içinde:** `/legacies:packs` önerileri gösterir, seçimi sana sorar ve uygular. `/plugin` ekranı da paketleri listeler. Değişikliği açık oturuma yüklemek için `/reload-plugins`.
 
@@ -263,12 +263,13 @@ npm run bench:hooks                                             # hook gecikmele
 
 legacies yalnızca kurulduğu projelerde çalışır; global kurulum yoktur. Her proje çekirdeği ve kendi teknolojilerine uyan paketleri alır; legacies'i kullanmayan projeler bağlam harcamaz. Hafıza da proje başınadır: her projenin kendi `.legacies/` klasörü olur.
 
-Kapsamı kurulum programı sorar. Elle yapmak istersen önce marketplace'i bir kez ekle: `claude plugin marketplace add <plugin klasörü>`. Sonra proje klasöründe:
+Kurulumu `legacies setup` yapar. Elle yapmak istersen önce marketplace'i bir kez ekle: `claude plugin marketplace add <plugin klasörü>`. Sonra proje klasöründe:
 
-| Nasıl | Komut | Nerede etkin | Repo değişir mi? |
-|---|---|---|---|
-| **Yalnız bu bilgisayarda** (önerilen) | `claude plugin install legacies@legacies --scope local` | O projede, yalnız bu bilgisayarda | Hayır; `.claude/settings.local.json` git'e girmez |
-| **Ekiple paylaşılan** | `claude plugin install legacies@legacies --scope project` | O projeyi açan herkes | Evet; `.claude/settings.json` commit'lenir |
+```bash
+claude plugin install legacies@legacies --scope local
+```
+
+Kurulum yalnız senin için, yalnız bu bilgisayardadır. Repo değişmez: `.claude/settings.local.json` git'e girmez, legacies kendi dosyalarını da git'ten gizler.
 
 **Notlar:**
 - **Claude Code'u projenin kök klasöründe aç.** Claude Code proje ayarlarını açıldığı klasörden okur. Alt ya da üst bir klasörde açılan oturum, o projenin kurulumunu görmez.
@@ -283,7 +284,7 @@ Kapsamı kurulum programı sorar. Elle yapmak istersen önce marketplace'i bir k
   - Codex'in global adaptörü.
 
   Kaldırma proje kurulumundan sonra yapılır ve hafızalara dokunmaz. Bırakmak için `--keep-global` ver. legacies'i kullandığın diğer projelerde de bir kez `legacies setup` çalıştır.
-- **Ekiple paylaşım:** `--scope project` başka bilgisayarlarda çalışsın diye marketplace'in herkesin erişebileceği bir yerde olması gerekir, örneğin `claude plugin marketplace add https://github.com/FurkanSahinnn/legacies.git`. Şu anki yerel klasör yolu yalnızca bu bilgisayarda geçerlidir.
+- **Eski ortak kurulum:** Önceki sürümler legacies'i projenin `.claude/settings.json` dosyası üzerinden ekiple de paylaşabiliyordu. legacies artık bunu yapmaz ve o dosyaya dokunmaz; `legacies uninstall` da dokunmaz. Böyle bir kaydı herkes için kaldırmak istersen: `claude plugin uninstall <plugin> --scope project` ya da satırlarını dosyadan sil.
 - **Değişiklikleri yüklemek:** Ardından Claude Code'u yeniden başlat ya da `/reload-plugins` çalıştır. Plugin klasörden doğrudan yüklendiği için kod değişiklikleri sürüm artırmadan devreye girer. Hangi klasörden yüklendiğini `legacies doctor` gösterir; başka bir clone'daki değişiklikler devreye girmez.
 
 ## Bir projede kullanmak

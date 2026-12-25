@@ -50,8 +50,8 @@ Kullanım:
 Kurulum seçenekleri (etkileşimsiz kullanım için):
   --yes                 soruları varsayılanlarla geç
   --dry-run             yalnız analiz ve planı göster, hiçbir şeyi değiştirme
-  --scope local|project|none   bu proje (yalnız bu bilgisayar; önerilen), bu proje (ekiple),
-                        hiçbir proje (yalnız hazırlık). Global kurulum yok: legacies proje başına kurulur
+  --scope local|none    bu proje (yalnız senin için, yalnız bu bilgisayarda) ya da hiçbir proje
+                        (yalnız hazırlık). Global kurulum yok: legacies proje başına kurulur
   --packs | --no-packs  kurulumdan sonra bu projenin teknoloji paketlerini seç (etkileşimli kurulumda varsayılan)
   --keep-global         eski sürümlerin global kurulumunu kaldırma (varsayılan: kaldırılır)
   --no-rules  --no-launcher  --codex  --no-codex  --opencode  --no-opencode
@@ -104,7 +104,7 @@ function unknownArgument(mode, flags) {
   const { _: words, ...rest } = flags;
   const name = Object.keys(rest).find((k) => !KNOWN_FLAGS[mode].includes(k));
   if (name) return `Bilinmeyen seçenek: --${rest[name] === false ? 'no-' : ''}${name}`;
-  if ('scope' in rest && ![...INSTALL_SCOPES, 'user'].includes(rest.scope)) return `Bilinmeyen kapsam: --scope ${rest.scope ?? ''}`.trim();
+  if ('scope' in rest && ![...INSTALL_SCOPES, 'user', 'project'].includes(rest.scope)) return `Bilinmeyen kapsam: --scope ${rest.scope ?? ''}`.trim();
   return words.length > 1 ? `Bilinmeyen argüman: ${words[1]}` : null;
 }
 
@@ -134,7 +134,7 @@ function printReport(report) {
   for (const entries of groups.values()) {
     const [e] = entries;
     const where = entries.map((x) => x.projectPath).filter(Boolean);
-    const many = { local: 'yalnız bu bilgisayar', project: 'ekiple paylaşılan' }[e.scope];
+    const many = { local: 'yalnız bu bilgisayar', project: 'ortak .claude/settings.json' }[e.scope];
     const title = where.length > 1 && many ? `legacies zaten kurulu: ${where.length} projede (${many})` : `legacies zaten kurulu (${SCOPE_LABEL[e.scope] || e.scope})`;
     ui.item('info', title, e.readFromFolder ? `kaynak: ${e.readFromFolder}` : `sürüm ${e.version}`);
     for (const p of where.slice(0, SHOWN)) ui.detail(p);
@@ -163,6 +163,11 @@ async function install(flags) {
   await ui.banner(`v${VERSION} · projeye özel yerel hafıza · kurulum`);
   if (flags.scope === 'user') {
     ui.box('Global kurulum yok', ['legacies proje başına kurulur: her proje çekirdeği ve kendi', 'teknoloji paketlerini alır, diğer projeler bağlam harcamaz.', '', 'Projenin klasöründe: legacies setup'], { tone: 'fail' });
+    process.exitCode = 2;
+    return;
+  }
+  if (flags.scope === 'project') {
+    ui.box('Ekiple paylaşılan kurulum yok', ['legacies yalnız senin için kurulur; projenin ortak ayarına ve git\'e', 'bir şey eklenmez.', '', 'Projenin klasöründe: legacies setup'], { tone: 'fail' });
     process.exitCode = 2;
     return;
   }
@@ -227,12 +232,15 @@ async function install(flags) {
   // Per project only: the packs a project needs depend on its stack, and other projects pay nothing.
   const scopes = [
     { value: 'local', label: 'Yalnız bu projede, yalnız bu bilgisayarda', hint: projectRoot && !inPluginFolder ? `önerilen · ${path.basename(projectRoot)}` : '', disabled: !projectRoot },
-    { value: 'project', label: 'Bu projede, ekiple paylaşılan', hint: '.claude/settings.json commit\'lenir', disabled: !projectRoot },
     { value: 'none', label: 'Şimdilik hiçbir projeye kurma', hint: `${inPluginFolder ? 'önerilen · ' : ''}marketplace ve legacies komutu hazırlanır; projede: legacies setup`, disabled: Boolean(projectRoot) && !inPluginFolder },
   ];
   const usable = scopes.filter((s) => !s.disabled).map((s) => s.value);
-  const scope = INSTALL_SCOPES.includes(flags.scope) ? flags.scope : await ui.select('legacies nerede çalışsın?', scopes, { initial: inPluginFolder ? usable.indexOf('none') : 0 });
-  if ((scope === 'local' || scope === 'project') && !projectRoot) {
+  let { scope } = flags;
+  if (!scope && usable.length === 1) {
+    [scope] = usable;
+    ui.item('info', scope === 'local' ? `Kurulacak yer: ${path.basename(projectRoot)}, yalnız bu bilgisayarda` : 'Proje klasöründe değilsin: yalnız marketplace ve legacies komutu hazırlanır', scope === 'none' ? 'projede: legacies setup' : '');
+  } else scope ??= await ui.select('legacies nerede çalışsın?', scopes, { initial: usable.indexOf('none') });
+  if (scope === 'local' && !projectRoot) {
     ui.item('fail', 'Proje bazlı kurulum için bu komutu projenin klasöründe çalıştır.');
     process.exitCode = 2;
     return;
@@ -320,8 +328,8 @@ async function install(flags) {
 
   // The project's stack decides its packs; interactive installs go straight to the checklist,
   // a scripted one only with --packs.
-  const packsHere = env.claude && !failed && projectRoot && (scope === 'local' || scope === 'project') && flags.packs !== false && (flags.packs || (!flags.yes && ui.interactive));
-  if (packsHere) await choosePacks({ pluginRoot: PLUGIN_ROOT, root: projectRoot, scope, yes: Boolean(flags.yes) });
+  const packsHere = env.claude && !failed && projectRoot && scope === 'local' && flags.packs !== false && (flags.packs || (!flags.yes && ui.interactive));
+  if (packsHere) await choosePacks({ pluginRoot: PLUGIN_ROOT, root: projectRoot, yes: Boolean(flags.yes) });
 
   const pathCommands = done.includes('launcher') && !env.launcherOnPath ? pathAdvice(env.launcherDir) : [];
   const steps = [];
@@ -394,6 +402,10 @@ async function uninstall(flags) {
   ui.section('Kaldırılacaklar', [3, 4]);
   for (const step of plan.steps) ui.item('remove', step.title);
   ui.item('keep', `Kaynak klasör silinmez: ${PLUGIN_ROOT}`);
+  for (const { root, ids } of found.shared) {
+    ui.item('keep', `Projenin ortak ayarına dokunulmaz: ${path.join(root, '.claude', 'settings.json')}`);
+    ui.detail(`Projede çalışan herkes için kaldırmak istersen o dosyadan şu satırları sil: ${ids.join(', ')}`);
+  }
   if (!flags.yes && !(await ui.confirm('Kaldırma başlasın mı? Bu işlem geri alınamaz.', { initial: false }))) {
     ui.item('info', 'Vazgeçildi; hiçbir şey değiştirilmedi.');
     return;

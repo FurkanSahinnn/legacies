@@ -61,7 +61,7 @@ The setup program runs in an animated, interactive terminal interface, in this o
    - It looks at which hooks the enabled plugins use. If there is a second memory system that adds context at session start (for example ECC), it shows the conflict and the suggested command.
    - It checks for skills with the same name, your own hooks in `settings.json`, and broken JSON.
 3. **Options:**
-   - **Scope:** this project only (recommended) or a project shared with the team; [there is no global install](#scope-per-project). When run in the plugin folder the default is "install into no project": only the preparation is done. Chosen with the arrow keys.
+   - **Scope:** only this project, only for you, on this computer; [there is no global install](#scope-per-project). When run in the plugin folder the default is "install into no project": only the preparation is done.
    - **Extra components:** rules, the `legacies` command in every terminal, this project's Codex and OpenCode adapters, the [multi-agent setup](#multi-agent-setup) (if turned on, the balance is asked). Enter toggles an item; when you are done, press Enter on the **[ Onaylıyorum ]** ("I confirm") line at the bottom. Nothing changes right away: the plan is shown first and you are asked to confirm. The code map engine graphify is not an option; it comes with every install (skip it with `--no-graphify`).
    - **Old global install:** if a global install from an earlier version is found, removing it is suggested.
 4. **Plan:** the full list of what will be done and what **will not be touched**. Nothing changes until you confirm.
@@ -116,7 +116,7 @@ If the marketplace was added with a GitHub address instead of a cloned folder, C
 
 ```sh
 claude plugin marketplace update legacies                      # refreshes the listing only
-claude plugin update legacies@legacies --scope local           # updates the plugin; --scope project if it is shared with the team
+claude plugin update legacies@legacies --scope local           # updates the plugin
 legacies setup                                                 # refreshes the project's rules and adapters
 ```
 
@@ -180,8 +180,8 @@ legacies catalog add <folder|git-url>   # your own skills (one skill, a folder o
 - **Detection:** these files are read: `package.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`/Gradle, `*.csproj`, `composer.json`, `Gemfile`, `pubspec.yaml` and docker-compose files. Marker files (`next.config.*`, `angular.json`…) are also found in monorepo subfolders. Every suggestion comes with its evidence (`package.json: next`). Weak matches that rest on only a few file extensions are suggested unselected. Nothing is guessed from names: a MySQL project is not offered the Supabase pack.
 - **Selection screen:** detected packs come at the top, selected, except ones you turned off in this project. Other packs, your own additions and official plugins sit below in groups. The `a` key selects or clears the whole group the cursor is in.
 - **Official plugins:** only the ones that bring no surprises are pre-selected. Those that bring hooks or an MCP server, and those whose content could not be verified locally, come unselected with a note. Language server plugins are selected if their server is on PATH.
-- **Scope:** the default is `local`: only in this project, only on this computer (`.claude/settings.local.json`). To share with the team, use `--scope project`.
-- **Rules:** because plugins cannot carry rules, the packs' rules are copied into the project's `.claude/rules/` folder under `legacies-*.md` names. In `local` scope these files are hidden from git. The rules of a pack shared with the team are visible to git, so that you can commit them. When a pack is turned off, its rules are deleted too. Rules tracked in git stay when you turn a pack off only for yourself; `--scope project` takes them from the project.
+- **Scope:** packs are turned on only for you, only in this project (`.claude/settings.local.json`). legacies never writes to the project's shared `.claude/settings.json`.
+- **Rules:** because plugins cannot carry rules, the packs' rules are copied into the project's `.claude/rules/` folder under `legacies-*.md` names. These files are hidden from git. When a pack is turned off, its rules are deleted too. A rule file that the project commits is neither changed nor deleted.
 - **Your own skills:** `legacies catalog add` puts them in the personal catalog on this computer (`~/.claude/legacies-catalog`, marketplace name `legacies-personal`). Git sources are pinned to the commit they were added at. After that they are turned on per project, like packs. `legacies uninstall` does not touch the personal catalog.
 - **Inside Claude Code:** `/legacies:packs` shows the suggestions, asks you for the selection and applies it. The `/plugin` screen lists the packs too. To load the change into an open session, run `/reload-plugins`.
 
@@ -265,12 +265,13 @@ npm run bench:hooks                                             # hook latency
 
 legacies runs only in the projects it is installed in; there is no global install. Each project gets the core and the packs that fit its own technologies; projects that do not use legacies spend no context. The memory is per project too: each project has its own `.legacies/` folder.
 
-The setup program asks for the scope. To do it by hand, first add the marketplace once: `claude plugin marketplace add <plugin folder>`. Then, in the project folder:
+`legacies setup` installs it. To do it by hand, first add the marketplace once: `claude plugin marketplace add <plugin folder>`. Then, in the project folder:
 
-| How | Command | Where it is active | Does the repository change? |
-|---|---|---|---|
-| **This computer only** (recommended) | `claude plugin install legacies@legacies --scope local` | In that project, on this computer only | No; `.claude/settings.local.json` does not go into git |
-| **Shared with the team** | `claude plugin install legacies@legacies --scope project` | Everyone who opens that project | Yes; `.claude/settings.json` is committed |
+```bash
+claude plugin install legacies@legacies --scope local
+```
+
+The install is only for you, only on this computer. The repository does not change: `.claude/settings.local.json` does not go into git, and legacies keeps its own files out of git too.
 
 **Notes:**
 - **Open Claude Code in the project's root folder.** Claude Code reads project settings from the folder it is opened in. A session opened in a subfolder or a parent folder does not see that project's install.
@@ -285,7 +286,7 @@ The setup program asks for the scope. To do it by hand, first add the marketplac
   - Codex's global adapter.
 
   The removal happens after the project install and does not touch the memories. To leave it in place, pass `--keep-global`. Run `legacies setup` once in the other projects where you use legacies as well.
-- **Sharing with the team:** for `--scope project` to work on other computers, the marketplace has to be somewhere everyone can reach, for example `claude plugin marketplace add https://github.com/FurkanSahinnn/legacies.git`. The current local folder path is valid on this computer only.
+- **Old shared install:** earlier versions could also share legacies with a team through the project's `.claude/settings.json`. legacies no longer does that and does not touch that file, not even in `legacies uninstall`. To remove such an entry for everyone: `claude plugin uninstall <plugin> --scope project`, or delete its lines from the file.
 - **Loading changes:** afterwards restart Claude Code or run `/reload-plugins`. Because the plugin is loaded straight from the folder, code changes take effect without a version bump. `legacies doctor` shows which folder it is loaded from; changes in another clone do not take effect.
 
 ## Using it in a project

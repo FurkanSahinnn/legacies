@@ -3,7 +3,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addToCatalog, changePacks, choosePacks, describeSuggestions, inspectProject, printGroups, removeFromCatalog, removePacks } from './lib/packflow.mjs';
-import { PACK_SCOPES } from './lib/packs.mjs';
 import { listPersonal } from './lib/personal.mjs';
 import { findProjectRoot } from './lib/project.mjs';
 import * as ui from './lib/tui.mjs';
@@ -23,8 +22,8 @@ Kullanım (projenin klasöründe):
   legacies packs remove <ad...>       sil: kaldırır ve kurallarını çeker; önce "Emin misin?" diye sorar
                                       (--yes ile sormadan)
     ad: paket kimliği (react), resmi plugin adı (vercel) ya da tam kimlik (prisma@claude-plugins-official)
-  Seçenekler: --scope local|project (varsayılan local: yalnız bu bilgisayar; project: ekiple paylaşılır)
-              --yes (önerilenleri sormadan uygula)  --dry-run  --no-anim
+  Seçenekler: --yes (önerilenleri sormadan uygula)  --dry-run  --no-anim
+  Paketler yalnız senin için, yalnız bu projede açılır; git'e bir şey eklenmez.
 
 legacies catalog — kendi skill'lerin
   legacies catalog add <klasör|git-url> [--name <ad>]   skill, skill klasörü ya da plugin ekle
@@ -34,7 +33,7 @@ legacies catalog — kendi skill'lerin
 
 function parseFlags(argv) {
   const flags = { _: [] };
-  // --scope=project is the same as --scope project.
+  // --name=x is the same as --name x.
   const words = argv.flatMap((a) => (/^--(?:scope|name)=/.test(a) ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a]));
   for (let i = 0; i < words.length; i += 1) {
     const a = words[i];
@@ -52,14 +51,15 @@ function projectRoot() {
   return root;
 }
 
-function scopeOf(flags) {
-  const scope = flags.scope || 'local';
-  if (!PACK_SCOPES.includes(scope)) throw new Error(`--scope ${scope} olmaz: paketler proje başına kurulur (local ya da project).`);
-  return scope;
+// Earlier versions could also share packs with a team. `--scope local`, the only one left, stays valid for
+// scripts written against them.
+function checkScope(flags) {
+  if ('scope' in flags && flags.scope !== 'local') throw new Error(`--scope ${flags.scope ?? ''} olmaz: paketler yalnız senin için, yalnız bu projede açılır.`);
 }
 
 async function packs(flags) {
   const [action, ...names] = flags._;
+  checkScope(flags);
   const root = projectRoot();
   if (!action) {
     if (!ui.interactive && !flags.yes) {
@@ -68,7 +68,7 @@ async function packs(flags) {
       return;
     }
     await ui.banner(`v${VERSION} · proje paketleri · ${path.basename(root)}`);
-    await choosePacks({ pluginRoot: PLUGIN_ROOT, root, scope: scopeOf(flags), yes: Boolean(flags.yes), dryRun: Boolean(flags['dry-run']) });
+    await choosePacks({ pluginRoot: PLUGIN_ROOT, root, yes: Boolean(flags.yes), dryRun: Boolean(flags['dry-run']) });
     return;
   }
   if (action === 'suggest' || action === 'list') {
@@ -83,13 +83,13 @@ async function packs(flags) {
   if (['on', 'add', 'off', 'remove'].includes(action) && !names.length) throw new Error(`Kullanım: legacies packs ${action} <ad...>`);
   // Deleting is a separate, confirmed step; off only turns a pack off.
   if (action === 'remove') {
-    await removePacks({ pluginRoot: PLUGIN_ROOT, root, names, scope: scopeOf(flags), yes: Boolean(flags.yes), dryRun: Boolean(flags['dry-run']) });
+    await removePacks({ pluginRoot: PLUGIN_ROOT, root, names, yes: Boolean(flags.yes), dryRun: Boolean(flags['dry-run']) });
     return;
   }
   // on/off are the names users see; add is kept for scripts written against earlier versions.
   const enable = { on: true, add: true, off: false }[action];
   if (enable !== undefined) {
-    await changePacks({ pluginRoot: PLUGIN_ROOT, root, names, enable, scope: scopeOf(flags), dryRun: Boolean(flags['dry-run']) });
+    await changePacks({ pluginRoot: PLUGIN_ROOT, root, names, enable, dryRun: Boolean(flags['dry-run']) });
     return;
   }
   process.stdout.write(HELP);

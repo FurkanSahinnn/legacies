@@ -23,7 +23,7 @@ import {
 import { effectiveSettings, PROFILE_LABEL, settingsFile, updateSettings } from './multiagent.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, PROJECT_OPENCODE_LOADER, uninstallProjectOpenCode } from './opencode.mjs';
 import { MEMORY_DIRNAME, removeExcludePattern } from './project.mjs';
-import { bundledRules, installedRules, installRules, leftRules, packRuleFiles, projectRulesDir, syncPackRules, uninstallRules, unscopedBytes, userRulesDir } from './rules.mjs';
+import { bundledRules, installedRules, installRules, ownRules, packRuleFiles, projectRulesDir, removedRules, syncPackRules, uninstallRules, unscopedBytes, userRulesDir } from './rules.mjs';
 import { pluginDataDir, registeredProjects } from './runtime.mjs';
 import { claudeConfigDir, exists, readJson, samePath, writeAtomic } from './util.mjs';
 
@@ -36,9 +36,10 @@ export const TESTED_CLAUDE = '2.1.308';
 export const TESTED_OPENCODE = '2.2.5';
 const CONTEXT_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreCompact', 'PostCompact'];
 
-export const SCOPE_LABEL = { user: 'global', local: 'bu proje, yalnız bu bilgisayar', project: 'bu proje, ekiple paylaşılan', none: 'hiçbir proje (yalnız hazırlık)' };
-// legacies is installed per project; `user` only names what earlier versions installed for every project.
-export const INSTALL_SCOPES = ['local', 'project', 'none'];
+export const SCOPE_LABEL = { user: 'global', local: 'bu proje, yalnız bu bilgisayar', project: 'projenin ortak .claude/settings.json dosyası', none: 'hiçbir proje (yalnız hazırlık)' };
+// legacies is installed per project and only for this user; `user` and `project` only name what earlier versions
+// installed for every project or for a whole team.
+export const INSTALL_SCOPES = ['local', 'none'];
 
 export const manifestFile = () => path.join(claudeConfigDir(), 'legacies-install.json');
 export const readManifest = () => readJson(manifestFile(), {}) || {};
@@ -374,7 +375,7 @@ function globalCleanupSteps(found) {
     });
   }
   if (found.rules.length) {
-    steps.push({ id: 'global-rules', title: 'Eski global kurallar', detail: `${found.rules.length} dosya: ${userRulesDir()} (yalnız legacies-*.md)`, change: true, run: async () => `${uninstallRules(userRulesDir())} dosya` });
+    steps.push({ id: 'global-rules', title: 'Eski global kurallar', detail: `${found.rules.length} dosya: ${userRulesDir()} (yalnız legacies-*.md)`, change: true, run: async () => removedRules(uninstallRules(userRulesDir())) });
   }
   if (found.codex) {
     steps.push({
@@ -439,8 +440,6 @@ export function planInstall({ pluginRoot, env, report, options }) {
   }
 
   const existing = env.claude && report.legacies.find((e) => e.scope === scope && samePath(e.projectPath, projectRoot));
-  // `enabled` is what holds in this folder; `projectEnabled` only repeats the team's .claude/settings.json. On
-  // there and off here means this user turned it off, which only the local scope takes back.
   const active = Boolean(existing && existing.enabled);
   // `none` only prepares the machine (marketplace, launcher, adapters); each project is set up later.
   if (env.claude && scope !== 'none') steps.push({
@@ -452,7 +451,7 @@ export function planInstall({ pluginRoot, env, report, options }) {
     run: async () => {
       if (active) return { skipped: 'zaten kurulu ve etkin' };
       if (existing) {
-        await claude(['plugin', 'enable', PLUGIN_ID, '--scope', existing.projectEnabled ? 'local' : scope], { cwd });
+        await claude(['plugin', 'enable', PLUGIN_ID, '--scope', scope], { cwd });
         return 'etkinleştirildi';
       }
       await claude(['plugin', 'install', PLUGIN_ID, '--scope', scope], { cwd });
@@ -580,8 +579,8 @@ export function planInstall({ pluginRoot, env, report, options }) {
   return { steps, untouched };
 }
 
-// This user's own on and off entries for legacies plugins that are not installed at local scope: what turning a
-// team plugin off or on "only for me" writes. Uninstalling at project scope leaves them behind. A pack brings the
+// This user's own on and off entries for legacies plugins that are not installed at local scope: what turning off
+// or on a plugin of the project's .claude/settings.json writes. A pack brings the
 // core along when it is installed, so the core always comes last.
 function strayLocalEntries(root, plugins) {
   const settings = readJson(path.join(root, '.claude', 'settings.local.json'), {}) || {};
@@ -606,12 +605,13 @@ export async function detectInstalled({ pluginRoot }) {
   const roots = new Set([...registeredProjects(), ...((manifest.scopes || []).map((s) => s.projectRoot).filter(Boolean))]);
   // The core and the packs: every plugin of this marketplace.
   const plugins = listed.filter((p) => p.id.endsWith(`@${MARKETPLACE}`));
+  const shared = plugins.filter((p) => p.scope === 'project');
   for (const p of plugins) if (p.projectPath) roots.add(p.projectPath);
   const projects = [...roots]
     .map((root) => ({
       root,
       memory: exists(path.join(root, MEMORY_DIRNAME)),
-      rules: installedRules(projectRulesDir(root)).length > 0,
+      rules: ownRules(root).length > 0,
       packRules: packRuleFiles(root).length > 0,
       codex: hasProjectCodex(root),
       opencode: hasProjectOpenCode(root),
@@ -621,7 +621,9 @@ export async function detectInstalled({ pluginRoot }) {
   const marketplace = markets.find((m) => m.name === MARKETPLACE) || null;
   return {
     manifest,
-    plugins,
+    plugins: plugins.filter((p) => p.scope !== 'project'),
+    // In the project's own .claude/settings.json, which everyone who works on it gets: left as it is.
+    shared: [...new Set(shared.map((p) => p.projectPath))].map((root) => ({ root, ids: shared.filter((p) => p.projectPath === root).map((p) => p.id) })),
     marketplace,
     // Only the marketplace's plugins can be installed, which is how the entries are taken out.
     localEntries: marketplace ? [...roots].map((root) => ({ root, ids: strayLocalEntries(root, plugins) })).filter((e) => e.ids.length) : [],
@@ -637,7 +639,7 @@ export async function detectInstalled({ pluginRoot }) {
 }
 
 export function nothingInstalled(found) {
-  return !found.plugins.length && !found.marketplace && !found.userRules.length && !found.projects.length && !found.launchers.length && !found.codex && !found.dataDir;
+  return !found.plugins.length && !found.shared.length && !found.marketplace && !found.userRules.length && !found.projects.length && !found.launchers.length && !found.codex && !found.dataDir;
 }
 
 // After a failed step the next uninstall must still find every project. The registry may be gone by then:
@@ -693,20 +695,13 @@ export function planUninstall({ pluginRoot, found, options }) {
       },
     });
   }
-  if (found.userRules.length) steps.push({ title: `Global kurallar (${found.userRules.length} dosya)`, run: async () => `${uninstallRules(userRulesDir())} dosya` });
+  if (found.userRules.length) steps.push({ title: `Global kurallar (${found.userRules.length} dosya)`, run: async () => removedRules(uninstallRules(userRulesDir())) });
   for (const p of found.projects.filter((x) => x.rules)) {
-    steps.push({ title: `Proje kuralları: ${p.root}`, run: async () => `${uninstallRules(projectRulesDir(p.root), { projectRoot: p.root })} dosya` });
+    steps.push({ title: `Proje kuralları: ${p.root}`, run: async () => removedRules(uninstallRules(projectRulesDir(p.root), { projectRoot: p.root })) });
   }
   // The rule files the packs copied.
   for (const p of found.projects.filter((x) => x.packRules)) {
-    const teamWide = found.plugins.filter((x) => x.scope === 'project' && samePath(x.projectPath, p.root)).map((x) => x.id);
-    steps.push({
-      title: `Paket kuralları: ${p.root}`,
-      run: async () => {
-        const r = syncPackRules(pluginRoot, p.root, [], { exclude: false, teamWide });
-        return [`${r.removed} dosya`, leftRules(r.left)].filter(Boolean).join(', ');
-      },
-    });
+    steps.push({ title: `Paket kuralları: ${p.root}`, run: async () => removedRules(syncPackRules(pluginRoot, p.root, [])) });
   }
   for (const p of found.projects.filter((x) => x.codex)) {
     steps.push({ title: `Codex hook'ları: ${p.root}`, run: async () => (uninstallProjectCodex(p.root), 'diğer hook\'lar korundu') });

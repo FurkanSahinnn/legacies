@@ -28,7 +28,7 @@ import { docIndex, lookupDocs } from './lib/docindex.mjs';
 import { HANDLERS } from './lib/hooks.mjs';
 import { COMMIT_GONE, findStale, listMarkdown, loadNotes, NOTE_TYPES, writeIndex } from './lib/notes.mjs';
 import { commitsSince, excludePattern, findProjectRoot, git, gitHead, hasMemory, isGitRepo, MEMORY_DIRNAME, memoryPaths, projectHome } from './lib/project.mjs';
-import { bundledRules, installedRuleName, installRules, projectRulesDir, uninstallRules, unscopedBytes } from './lib/rules.mjs';
+import { bundledRules, installedRuleName, installRules, projectRulesDir, removedRules, uninstallRules, unscopedBytes } from './lib/rules.mjs';
 import { currentSessionFile, logError, pluginDataDir, record, registerProject } from './lib/runtime.mjs';
 import { listCards, writeCard } from './lib/sessions.mjs';
 import { cliCommand, compareCopies, copyInfo, loadedCopy, REMOTE_UPDATE, runUpdate } from './lib/update.mjs';
@@ -556,8 +556,8 @@ function cmdRules(args) {
     return;
   }
   if (action === 'uninstall') {
-    const count = uninstallRules(target, { projectRoot });
-    out(`legacies kuralları kaldırıldı (${count} dosya); senin kural dosyalarına dokunulmadı.`);
+    const removed = removedRules(uninstallRules(target, { projectRoot }));
+    out(`legacies kuralları kaldırıldı (${removed}); senin kural dosyalarına dokunulmadı.`);
     return;
   }
   throw new UsageError('Kullanım: legacies rules [status|install|uninstall]');
