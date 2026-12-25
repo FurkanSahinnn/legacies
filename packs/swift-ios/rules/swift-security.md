@@ -11,10 +11,11 @@ paths:
 ## Secret Management
 
 - Use **Keychain Services** for sensitive data (tokens, passwords, keys) — never `UserDefaults`
-- Use environment variables or `.xcconfig` files for build-time secrets
+- Values from `.xcconfig` files end up in the app bundle: use them for configuration, and keep real secrets on your server
 - Never hardcode secrets in source — decompilation tools extract them trivially
 
 ```swift
+// Server-side Swift and command-line tools; a shipped app has no such variable
 let apiKey = ProcessInfo.processInfo.environment["API_KEY"]
 guard let apiKey, !apiKey.isEmpty else {
     fatalError("API_KEY not configured")

@@ -1284,5 +1284,89 @@
       "find": "- Rules: `rules/dart/` — coding style, patterns, security, testing, hooks",
       "replace": "- Rules: `rules/dart-*.md` — coding style, patterns, security, testing"
     }
+  ],
+  "ecc/skills/foundation-models-on-device/SKILL.md": [
+    {
+      "find": "    func call(arguments: Arguments) async throws -> ToolOutput {",
+      "replace": "    // Return a String or any @Generable type\n    func call(arguments: Arguments) async throws -> String {"
+    },
+    {
+      "find": "return .string(recipes.map",
+      "replace": "return recipes.map"
+    },
+    {
+      "find": ".joined(separator: \"\\n\"))",
+      "replace": ".joined(separator: \"\\n\")"
+    },
+    {
+      "find": "for try await partial in stream {\n    // partial: TripIdeas.PartiallyGenerated (all properties Optional)\n    print(partial)\n}",
+      "replace": "for try await snapshot in stream {\n    // snapshot.content: TripIdeas.PartiallyGenerated (all properties Optional)\n    print(snapshot.content)\n}"
+    },
+    {
+      "find": "            for try await partial in stream {\n                partialResult = partial\n            }",
+      "replace": "            for try await snapshot in stream {\n                partialResult = snapshot.content\n            }"
+    }
+  ],
+  "ecc/skills/liquid-glass-design/SKILL.md": [
+    {
+      "find": "    .widgetAccentedRenderingMode(.monochrome)",
+      "replace": "    .widgetAccentedRenderingMode(.desaturated)  // or .accented, .accentedDesaturated, .fullColor"
+    }
+  ],
+  "ecc/skills/swift-concurrency-6-2/SKILL.md": [
+    {
+      "find": "Swift 6.2 fixes this: async functions stay on the calling actor by default.",
+      "replace": "Swift 6.2 fixes this with the upcoming feature `NonisolatedNonsendingByDefault` (part of Xcode's Approachable Concurrency setting; off unless enabled): async functions then stay on the calling actor."
+    },
+    {
+      "find": "// Swift 6.2: OK — async stays on MainActor, no data race",
+      "replace": "// Swift 6.2 with NonisolatedNonsendingByDefault: OK — async stays on MainActor, no data race"
+    },
+    {
+      "find": "(Swift 6.2 default: stays on calling actor)",
+      "replace": "(with `NonisolatedNonsendingByDefault` it stays on the calling actor)"
+    }
+  ],
+  "ecc/skills/swift-actor-persistence/SKILL.md": [
+    {
+      "find": "public actor LocalRepository<T: Codable & Identifiable> where",
+      "replace": "public actor LocalRepository<T: Codable & Identifiable & Sendable> where"
+    },
+    {
+      "find": "| Generic over `Codable & Identifiable` |",
+      "replace": "| Generic over `Codable & Identifiable & Sendable` |"
+    }
+  ],
+  "ecc/skills/swift-protocol-di-testing/SKILL.md": [
+    {
+      "find": "    public func fileExists(at url: URL) -> Bool {\n        files[url] != nil\n    }\n}\n",
+      "replace": "    public func fileExists(at url: URL) -> Bool {\n        files[url] != nil\n    }\n}\n\npublic struct MockFileSystemProvider: FileSystemProviding {\n    let containerURL: URL?\n\n    public func containerURL(for purpose: Purpose) -> URL? { containerURL }\n}\n"
+    },
+    {
+      "find": "    public func sync() async throws {\n",
+      "replace": "    @discardableResult\n    public func sync() async throws -> Data {\n"
+    },
+    {
+      "find": "        // Process data...\n",
+      "replace": "        // Process data...\n        return data\n"
+    },
+    {
+      "find": "    let mockFileAccessor = MockFileAccessor()\n    mockFileAccessor.files[testURL] = testData\n\n    let manager = SyncManager(fileAccessor: mockFileAccessor)\n    let result = try await manager.loadData()\n\n    #expect(result == expectedData)",
+      "replace": "    let container = URL(filePath: \"/container\")\n    let mockFileAccessor = MockFileAccessor()\n    mockFileAccessor.files[container.appendingPathComponent(\"data.json\")] = testData\n\n    let manager = SyncManager(\n        fileSystem: MockFileSystemProvider(containerURL: container),\n        fileAccessor: mockFileAccessor\n    )\n    let result = try await manager.sync()\n\n    #expect(result == testData)"
+    },
+    {
+      "find": "    let manager = SyncManager(fileAccessor: mockFileAccessor)\n\n    await #expect(throws: SyncError.self) {",
+      "replace": "    let manager = SyncManager(\n        fileSystem: MockFileSystemProvider(containerURL: URL(filePath: \"/container\")),\n        fileAccessor: mockFileAccessor\n    )\n\n    await #expect(throws: CocoaError.self) {"
+    }
+  ],
+  "ecc/rules/swift/security.md": [
+    {
+      "find": "- Use environment variables or `.xcconfig` files for build-time secrets",
+      "replace": "- Values from `.xcconfig` files end up in the app bundle: use them for configuration, and keep real secrets on your server"
+    },
+    {
+      "find": "```swift\nlet apiKey = ProcessInfo",
+      "replace": "```swift\n// Server-side Swift and command-line tools; a shipped app has no such variable\nlet apiKey = ProcessInfo"
+    }
   ]
 }
