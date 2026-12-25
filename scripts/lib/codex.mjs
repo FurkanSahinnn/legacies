@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { excludePattern, git, isGitRepo, removeExcludePattern } from './project.mjs';
-import { dateStamp, ensureDir, exists, readJson, readText, writeAtomic } from './util.mjs';
+import { dateStamp, ensureDir, exists, readJson, readText, samePath, writeAtomic } from './util.mjs';
 
 export function codexHome() {
   return process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
@@ -27,9 +27,22 @@ const EVENTS = [
 
 const isOurs = (h) => typeof h.command === 'string' && h.command.includes('legacies.mjs') && h.command.includes('--harness codex');
 
-export function hookCommand(scriptPath, event) {
-  return `node "${scriptPath.replace(/\\/g, '/')}" hook ${event} --harness codex`;
+const forwardPath = (p) => p.replace(/\\/g, '/');
+
+// One word for a POSIX shell, which still expands $ and ` between double quotes. Any other path keeps the
+// double quotes it always had: Codex asks for a new approval when the text of a hook changes.
+const shWord = (p) => (/[$`"]/.test(p) ? `'${p.replace(/'/g, "'\\''")}'` : `"${p}"`);
+
+// A path as part of a command shown to the user.
+export const shownPath = (p) => (process.platform === 'win32' ? `"${p}"` : shWord(p));
+
+// The script a launcher or a Codex hook written here runs.
+export function scriptIn(text) {
+  const m = /node (?:"([^"]+)"|'((?:[^']|'\\'')+)')/.exec(String(text || ''));
+  return m ? m[1] || m[2].replace(/'\\''/g, "'") : null;
 }
+
+const runsScript = (text, scriptPath) => text.includes(scriptPath) || samePath(scriptIn(text), scriptPath);
 
 // Returns a new hooks.json object: other tools' hooks stay, earlier legacies entries are replaced.
 export function planCodexHooks(existing, scriptPath) {
@@ -42,8 +55,8 @@ export function planCodexHooks(existing, scriptPath) {
     if (hooks[event].length === 0) delete hooks[event];
   }
   for (const [event, matcher, timeout, arg] of EVENTS) {
-    const command = hookCommand(scriptPath, arg);
-    const group = { hooks: [{ type: 'command', command, commandWindows: command, timeout }] };
+    const run = (script) => `node ${script} hook ${arg} --harness codex`;
+    const group = { hooks: [{ type: 'command', command: run(shWord(forwardPath(scriptPath))), commandWindows: run(`"${forwardPath(scriptPath)}"`), timeout }] };
     if (matcher) group.matcher = matcher;
     (hooks[event] ||= []).push(group);
   }
@@ -80,8 +93,7 @@ export function backup(file) {
 
 // An sh shim serves macOS, Linux and Git Bash; Windows also gets legacies.cmd for cmd and PowerShell.
 function launcherContents(scriptPath) {
-  const forward = scriptPath.replace(/\\/g, '/');
-  const files = { legacies: `#!/bin/sh\nexec node "${forward}" "$@"\n` };
+  const files = { legacies: `#!/bin/sh\nexec node ${shWord(forwardPath(scriptPath))} "$@"\n` };
   if (process.platform === 'win32') files['legacies.cmd'] = `@echo off\r\nnode "${scriptPath}" %*\r\n`;
   return files;
 }
@@ -102,13 +114,7 @@ export function writeLaunchers(scriptPath) {
 }
 
 export function launcherFiles(scriptPath) {
-  const forward = scriptPath.replace(/\\/g, '/');
-  return ['legacies.cmd', 'legacies']
-    .map((name) => path.join(launcherDir(), name))
-    .filter((file) => {
-      const text = readText(file, '');
-      return text.includes(scriptPath) || text.includes(forward);
-    });
+  return ['legacies.cmd', 'legacies'].map((name) => path.join(launcherDir(), name)).filter((file) => runsScript(readText(file, ''), scriptPath));
 }
 
 export function readJsonStrict(file) {
@@ -194,12 +200,7 @@ export function removeGlobalCodex() {
 }
 
 export function removeLaunchers(scriptPath) {
-  const forward = scriptPath.replace(/\\/g, '/');
-  for (const name of ['legacies.cmd', 'legacies']) {
-    const file = path.join(launcherDir(), name);
-    const text = readText(file, '');
-    if (text.includes(scriptPath) || text.includes(forward)) fs.rmSync(file, { force: true });
-  }
+  for (const file of launcherFiles(scriptPath)) fs.rmSync(file, { force: true });
 }
 
 // Codex runs hooks unless config.toml turns the feature off; codex_hooks is the older name of the same key.

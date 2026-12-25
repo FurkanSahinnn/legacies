@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { codexFileTracked, hasProjectCodex, installProjectCodex, launcherDir, launchersCurrent, planCodexHooks, projectCodexFile, writeLaunchers } from './codex.mjs';
+import { codexFileTracked, hasProjectCodex, installProjectCodex, launcherDir, launchersCurrent, planCodexHooks, projectCodexFile, scriptIn, shownPath, writeLaunchers } from './codex.mjs';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } from './graphify.mjs';
 import { claudeCommand, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
@@ -93,8 +93,6 @@ export function compareCopies(here, loaded) {
   return result;
 }
 
-const scriptIn = (text) => /node "([^"]+)"/.exec(String(text || ''))?.[1] || null;
-
 // The script the `legacies` launcher runs, so advice can name a command that runs the right copy.
 export function launcherScript() {
   return scriptIn(readText(path.join(launcherDir(), process.platform === 'win32' ? 'legacies.cmd' : 'legacies'), ''));
@@ -102,7 +100,7 @@ export function launcherScript() {
 
 export function cliCommand(scriptPath, args) {
   const launched = launcherScript();
-  return launched && samePath(launched, scriptPath) ? `legacies ${args}` : `node "${scriptPath}" ${args}`;
+  return launched && samePath(launched, scriptPath) ? `legacies ${args}` : `node ${shownPath(scriptPath)} ${args}`;
 }
 
 // Claude Code keeps its own copy of a marketplace added from a git address, and updates the plugin only when
@@ -298,7 +296,7 @@ function launcherPart(scriptPath) {
   if (!files.length) return null;
   const part = { id: 'launcher', label: "'legacies' komutu", hint: launcherDir() };
   const other = files.map((f) => scriptIn(readText(f, '')) || f).find((s) => !samePath(s, scriptPath));
-  if (other) return { ...part, blocked: `başka bir kopyayı çalıştırıyor: ${path.resolve(other)}`, fix: `node "${scriptPath}" setup` };
+  if (other) return { ...part, blocked: `başka bir kopyayı çalıştırıyor: ${path.resolve(other)}`, fix: `node ${shownPath(scriptPath)} setup` };
   return { ...part, current: launchersCurrent(scriptPath), run: () => (writeLaunchers(scriptPath), launcherDir()) };
 }
 

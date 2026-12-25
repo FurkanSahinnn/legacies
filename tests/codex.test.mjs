@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { planCodexHooks, removeAgentsBlock, removeCodexHooks } from '../scripts/lib/codex.mjs';
+import { launcherFiles, launchersCurrent, planCodexHooks, removeAgentsBlock, removeCodexHooks, removeLaunchers, writeLaunchers } from '../scripts/lib/codex.mjs';
+import { launcherScript } from '../scripts/lib/update.mjs';
 import { cli, commit, gitRepo, hook, initMemory, run, tempDir, write } from './helpers.mjs';
 
 const ECC_HOOKS = {
@@ -243,4 +244,32 @@ test('rules install writes nothing into the Claude config folder', () => {
   const install = cli(gitRepo(), ['rules', 'install'], { env: { CLAUDE_CONFIG_DIR: config } });
   assert.equal(install.status, 0, install.stderr);
   assert.deepEqual(fs.readdirSync(config), []);
+});
+
+// A path a shell would change inside double quotes. Windows allows no " in a file name. No backslash either:
+// Node itself refuses to run an ES module from such a path.
+const ODD_FOLDER = process.platform === 'win32' ? "a $HOME `id` o'k" : 'a $HOME `id` "q" o\'k';
+
+test('the launcher and the Codex hooks run a script whose path holds characters the shell expands', () => {
+  const script = write(tempDir(), path.join(ODD_FOLDER, 'legacies.mjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(1)));\n');
+  const bin = tempDir('legacies-bin-');
+  const before = process.env.LEGACIES_BIN_DIR;
+  process.env.LEGACIES_BIN_DIR = bin;
+  try {
+    writeLaunchers(script);
+    assert.ok(launchersCurrent(script));
+    assert.equal(path.resolve(launcherScript()), script, 'update reads the path back');
+    assert.ok(launcherFiles(script).includes(path.join(bin, 'legacies')), 'uninstall finds it');
+    const { command } = planCodexHooks({}, script).hooks.Stop[0].hooks[0];
+    if (process.platform !== 'win32') {
+      assert.deepEqual(JSON.parse(run(bin, path.join(bin, 'legacies'), ['a b', '$HOME'])), [script, 'a b', '$HOME']);
+      assert.deepEqual(JSON.parse(run(bin, 'sh', ['-c', command])), [script, 'hook', 'stop', '--harness', 'codex']);
+    }
+    assert.deepEqual(planCodexHooks(planCodexHooks({}, script), script), planCodexHooks({}, script), 'its own hooks are recognised');
+    removeLaunchers(script);
+    assert.deepEqual(fs.readdirSync(bin), []);
+  } finally {
+    if (before === undefined) delete process.env.LEGACIES_BIN_DIR;
+    else process.env.LEGACIES_BIN_DIR = before;
+  }
 });
