@@ -781,6 +781,46 @@
     {
       "find": "## Red Flags - Act Immediately",
       "replace": "## Red Flags"
+    },
+    {
+      "find": "npx bundle-analyzer\nnpx source-map-explorer",
+      "replace": "npx source-map-explorer"
+    },
+    {
+      "find": "# Network analysis\nnpx webpack-bundle-analyzer\n",
+      "replace": "# Bundle treemap (webpack)\nnpx webpack --profile --json=stats.json && npx webpack-bundle-analyzer stats.json\n"
+    },
+    {
+      "find": "| Lazy load images, optimize server response |",
+      "replace": "| Preload the LCP image and give it `fetchpriority=\"high\"` (never lazy load it), optimize server response |"
+    },
+    {
+      "find": "| Time to Interactive | < 3.8s | Code splitting, reduce JavaScript |\n",
+      "replace": "| Interaction to Next Paint | < 200ms | Shorten event handlers, code splitting, reduce JavaScript |\n"
+    },
+    {
+      "find": "- Time to Interactive improvement: XXms",
+      "replace": "- INP improvement: XXms"
+    },
+    {
+      "find": "// BAD: Inline function creation in render\n",
+      "replace": "// The next two matter only when the child is wrapped in React.memo or uses the prop as a hook\n// dependency; with the React Compiler, leave both to the compiler\n// BAD: Inline function creation in render\n"
+    },
+    {
+      "find": "npx webpack-bundle-analyzer build/static/js/*.js",
+      "replace": "npx webpack-bundle-analyzer stats.json"
+    },
+    {
+      "find": "npx duplicate-package-checker-analyzer",
+      "replace": "npm find-dupes"
+    },
+    {
+      "find": "  \"bundlesize\": [\n    {\n      \"path\": \"./build/static/js/*.js\",\n      \"maxSize\": \"200 kB\"\n    }\n  ]\n}\n```\n",
+      "replace": "  \"size-limit\": [\n    {\n      \"path\": \"build/static/js/*.js\",\n      \"limit\": \"200 kB\"\n    }\n  ]\n}\n```\n\nInstall `size-limit` with `@size-limit/preset-app` and run `npx size-limit` in CI.\n"
+    },
+    {
+      "find": "// Track Core Web Vitals (web-vitals v4 API)",
+      "replace": "// Track Core Web Vitals (web-vitals package)"
     }
   ],
   "ecc/agents/e2e-runner.md": [
