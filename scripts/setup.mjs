@@ -291,23 +291,29 @@ async function install(flags) {
   ui.section('Kuruluyor', [5, STAGES]);
   const done = [];
   let failed = null;
+  const previous = readManifest();
+  // Written before the first step and again as steps finish: an install stopped halfway (Ctrl+C during a long
+  // download) has already changed the project, and uninstall must find it.
+  const record = () => {
+    const kept = (previous.scopes || []).filter((s) => !(s.scope === scope && s.projectRoot === projectRoot) && !(s.scope === 'user' && done.includes('global-plugin')));
+    writeManifest({
+      version: VERSION,
+      pluginRoot: PLUGIN_ROOT,
+      scopes: scope === 'none' ? kept : [...kept, { scope, projectRoot }],
+      eccDisabledByUs: [...(previous.eccDisabledByUs || []), ...(done.includes('ecc') ? [{ id: ecc.id, projectRoot }] : [])],
+    });
+  };
+  record();
   for (const [i, step] of plan.steps.entries()) {
     const r = await ui.task(step.title, step.run, { progress: [i + 1, plan.steps.length] });
-    if (r.ok) done.push(step.id);
-    else if (step.critical) {
+    if (r.ok) {
+      done.push(step.id);
+      record();
+    } else if (step.critical) {
       failed = step;
       break;
     } else failed = failed || step;
   }
-
-  const previous = readManifest();
-  const kept = (previous.scopes || []).filter((s) => !(s.scope === scope && s.projectRoot === projectRoot) && !(s.scope === 'user' && done.includes('global-plugin')));
-  writeManifest({
-    version: VERSION,
-    pluginRoot: PLUGIN_ROOT,
-    scopes: scope === 'none' ? kept : [...kept, { scope, projectRoot }],
-    eccDisabledByUs: [...(previous.eccDisabledByUs || []), ...(done.includes('ecc') ? [{ id: ecc.id, projectRoot }] : [])],
-  });
 
   // The project's stack decides its packs; interactive installs go straight to the checklist,
   // a scripted one only with --packs.

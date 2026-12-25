@@ -667,3 +667,16 @@ test('uninstall passes over an ECC the user turned back on or uninstalled in the
     assert.equal(u.status, 0, u.stdout + u.stderr);
   }
 });
+
+test('an install stopped halfway has already recorded its project', () => {
+  const s = sandbox();
+  Object.assign(s.env, { LEGACIES_CLAUDE_BIN: '__none__', LEGACIES_OPENCODE_BIN: FAKE_OPENCODE });
+  // The uv double stands for the long download: it ends the installer the way Ctrl+C or a crash does.
+  s.env.LEGACIES_UV_BIN = write(s.home, 'killer.mjs', 'process.kill(process.ppid, "SIGKILL");\n');
+  const project = gitRepo();
+  s.setup(['install', '--yes', '--scope', 'local', '--no-codex'], project);
+  assert.ok(fs.existsSync(path.join(project, '.opencode', 'plugins', 'legacies.js')), 'the adapter was written before the stop');
+  const u = s.setup(['uninstall', '--yes']);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.equal(fs.existsSync(path.join(project, '.opencode')), false);
+});
