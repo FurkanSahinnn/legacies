@@ -709,6 +709,31 @@ test("uninstall uninstalls the packs in their projects, so no pack stays in a pr
   assert.ok(pack !== -1 && pack < calls.indexOf('plugin marketplace remove legacies'), calls.join('\n'));
 });
 
+test("uninstall takes this user's own on and off entries for a team install out of settings.local.json", () => {
+  const project = gitRepo();
+  const s = sandbox({
+    marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }],
+    plugins: [offHere('legacies@legacies', project), offHere('legacies-react@legacies', project)],
+  });
+  const own = { permissions: { allow: ['Bash(ls)'] }, enabledPlugins: { 'other@market': false, 'legacies@legacies': true, 'legacies-react@legacies': false } };
+  const file = write(project, '.claude/settings.local.json', JSON.stringify(own));
+  const u = s.setup(['uninstall', '--yes'], project);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { ...own, enabledPlugins: { 'other@market': false } });
+  assert.deepEqual(s.state().plugins, []);
+});
+
+test('uninstall goes on and names the file when Claude Code cannot take those entries out', () => {
+  const project = gitRepo();
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }], plugins: [offHere('legacies@legacies', project)] });
+  write(project, '.claude/settings.local.json', JSON.stringify({ enabledPlugins: { 'legacies@legacies': false } }));
+  s.env.FAKE_CLAUDE_FAIL = 'plugin install';
+  const u = s.setup(['uninstall', '--yes'], project);
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+  assert.match(u.stdout, /settings\.local\.json/);
+  assert.equal(s.state().marketplaces.length, 0);
+});
+
 // Read as empty, the list would leave the plugin in place while its records are deleted.
 test('uninstall stops before any change when Claude Code prints a plugin list it cannot read', () => {
   const s = sandbox();

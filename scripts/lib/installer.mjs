@@ -580,6 +580,16 @@ export function planInstall({ pluginRoot, env, report, options }) {
   return { steps, untouched };
 }
 
+// This user's own on and off entries for legacies plugins that are not installed at local scope: what turning a
+// team plugin off or on "only for me" writes. Uninstalling at project scope leaves them behind. A pack brings the
+// core along when it is installed, so the core always comes last.
+function strayLocalEntries(root, plugins) {
+  const settings = readJson(path.join(root, '.claude', 'settings.local.json'), {}) || {};
+  const installed = (id) => plugins.some((p) => p.id === id && p.scope === 'local' && samePath(p.projectPath, root));
+  const stray = Object.keys(settings.enabledPlugins || {}).filter((id) => id.endsWith(`@${MARKETPLACE}`) && !installed(id));
+  return stray.length ? [...stray.filter((id) => id !== PLUGIN_ID), PLUGIN_ID] : [];
+}
+
 // Everything legacies may have put on this machine, found before anything is removed.
 export async function detectInstalled({ pluginRoot }) {
   const scriptPath = path.join(pluginRoot, 'scripts', 'legacies.mjs');
@@ -608,10 +618,13 @@ export async function detectInstalled({ pluginRoot }) {
     }))
     .filter((p) => p.memory || p.rules || p.packRules || p.codex || p.opencode);
   const codex = codexStatus();
+  const marketplace = markets.find((m) => m.name === MARKETPLACE) || null;
   return {
     manifest,
     plugins,
-    marketplace: markets.find((m) => m.name === MARKETPLACE) || null,
+    marketplace,
+    // Only the marketplace's plugins can be installed, which is how the entries are taken out.
+    localEntries: marketplace ? [...roots].map((root) => ({ root, ids: strayLocalEntries(root, plugins) })).filter((e) => e.ids.length) : [],
     userRules: installedRules(userRulesDir()),
     projects,
     launchers: launcherFiles(scriptPath),
@@ -650,6 +663,24 @@ export function planUninstall({ pluginRoot, found, options }) {
         if (p.projectPath && !exists(p.projectPath)) return { skipped: 'proje klasörü artık yok' };
         await claude(['plugin', 'uninstall', p.id, '--scope', p.scope, '-y'], { cwd: p.projectPath || os.homedir() });
         return 'kaldırıldı';
+      },
+    });
+  }
+  // Claude Code uninstalls at local scope only what is installed there, so each one is installed first; its
+  // uninstall then takes the entry out and leaves the rest of the user's settings alone.
+  for (const { root, ids } of found.localEntries) {
+    steps.push({
+      title: `Yalnız sana ait açma/kapatma kayıtları: ${root}`,
+      run: async () => {
+        for (const id of ids) {
+          try {
+            await claude(['plugin', 'install', id, '--scope', 'local'], { cwd: root });
+          } catch (err) {
+            return { skipped: `Claude Code silemedi (${err.message}); istersen .claude/settings.local.json içinden ${ids.join(', ')} satırlarını sil` };
+          }
+          await claude(['plugin', 'uninstall', id, '--scope', 'local', '-y'], { cwd: root });
+        }
+        return '.claude/settings.local.json temizlendi';
       },
     });
   }
