@@ -12,7 +12,7 @@ paths:
 ## Labeling
 
 - Every interactive element has an `accessibilityRole` and an `accessibilityLabel` (or readable child text).
-- Icon-only buttons MUST have an `accessibilityLabel` — there is no visible text for the reader to announce.
+- Icon-only buttons must have an `accessibilityLabel` — there is no visible text for the reader to announce.
 - Use `accessibilityHint` only when the action is non-obvious; keep it short.
 - Group related elements with `accessible` on the container so they're announced as one unit when appropriate.
 

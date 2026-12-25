@@ -214,7 +214,7 @@ StreamBuilder<List<Item>>(
 ### BuildContext After Await
 
 ```dart
-// CRITICAL — always check mounted after any await in StatefulWidget
+// Check mounted after every await in a StatefulWidget: the widget may be gone by then
 Future<void> _handleSubmit() async {
   setState(() => _isLoading = true);
   try {

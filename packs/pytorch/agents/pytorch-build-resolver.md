@@ -47,14 +47,14 @@ python -c "import torch; x = torch.randn(2,3).cuda(); print('CUDA tensor test: O
 |-------|-------|-----|
 | `RuntimeError: mat1 and mat2 shapes cannot be multiplied` | Linear layer input size mismatch | Fix `in_features` to match previous layer output |
 | `RuntimeError: Expected all tensors to be on the same device` | Mixed CPU/GPU tensors | Add `.to(device)` to all tensors and model |
-| `CUDA out of memory` | Batch too large or memory leak | Reduce batch size, add `torch.cuda.empty_cache()`, use gradient checkpointing |
+| `CUDA out of memory` | Batch too large or memory leak | Reduce batch size, use mixed precision or gradient checkpointing, stop keeping tensors with their graph (`total += loss.item()`, not `total += loss`) |
 | `RuntimeError: element 0 of tensors does not require grad` | Detached tensor in loss computation | Remove `.detach()` or `.item()` before gradient computation |
 | `ValueError: Expected input batch_size X to match target batch_size Y` | Mismatched batch dimensions | Fix DataLoader collation or model output reshape |
 | `RuntimeError: one of the variables needed for gradient computation has been modified by an inplace operation` | In-place op breaks autograd | Replace `x += 1` with `x = x + 1`, avoid in-place relu |
 | `RuntimeError: stack expects each tensor to be equal size` | Inconsistent tensor sizes in DataLoader | Add padding/truncation in Dataset `__getitem__` or custom `collate_fn` |
 | `RuntimeError: cuDNN error: CUDNN_STATUS_INTERNAL_ERROR` | cuDNN incompatibility or corrupted state | Set `torch.backends.cudnn.enabled = False` to test, update drivers |
 | `IndexError: index out of range in self` | Embedding index >= num_embeddings | Fix vocabulary size or clamp indices |
-| `RuntimeError: Trying to reuse a freed autograd graph` | Reused computation graph | Add `retain_graph=True` or restructure forward pass |
+| `RuntimeError: Trying to backward through the graph a second time` | Reused computation graph | Rebuild the graph with a new forward pass, or `.detach()` state carried between steps; `retain_graph=True` only if you need two backward passes over one graph |
 
 ## Shape Debugging
 
@@ -65,27 +65,24 @@ When shapes are unclear, inject diagnostic prints:
 print(f"tensor.shape = {tensor.shape}, dtype = {tensor.dtype}, device = {tensor.device}")
 
 # For full model shape tracing:
-from torchsummary import summary
-summary(model, input_size=(C, H, W))
+from torchinfo import summary  # pip install torchinfo
+summary(model, input_size=(N, C, H, W))
 ```
 
 ## Memory Debugging
 
-```bash
-# Check GPU memory usage
-python -c "
-import torch
+```python
+# Add to the training script: these counters cover only the current process
 print(f'Allocated: {torch.cuda.memory_allocated()/1e9:.2f} GB')
 print(f'Cached: {torch.cuda.memory_reserved()/1e9:.2f} GB')
 print(f'Max allocated: {torch.cuda.max_memory_allocated()/1e9:.2f} GB')
-"
 ```
 
 Common memory fixes:
 - Wrap validation in `with torch.no_grad():`
-- Use `del tensor; torch.cuda.empty_cache()`
-- Enable gradient checkpointing: `model.gradient_checkpointing_enable()`
-- Use `torch.cuda.amp.autocast()` for mixed precision
+- Drop references you no longer need (`del tensor`). `torch.cuda.empty_cache()` only returns cached memory to other processes; it does not give PyTorch more
+- Enable gradient checkpointing: `torch.utils.checkpoint.checkpoint(layer, x, use_reentrant=False)`, or `model.gradient_checkpointing_enable()` on Hugging Face models
+- Use `torch.amp.autocast("cuda")` for mixed precision
 
 ## Key Principles
 

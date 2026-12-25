@@ -34,10 +34,12 @@ legacies catalog — kendi skill'lerin
 
 function parseFlags(argv) {
   const flags = { _: [] };
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
+  // --scope=project is the same as --scope project.
+  const words = argv.flatMap((a) => (/^--(?:scope|name)=/.test(a) ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a]));
+  for (let i = 0; i < words.length; i += 1) {
+    const a = words[i];
     if (!a.startsWith('--')) flags._.push(a);
-    else if (a === '--scope' || a === '--name') flags[a.slice(2)] = argv[(i += 1)];
+    else if (a === '--scope' || a === '--name') flags[a.slice(2)] = words[(i += 1)];
     else if (a.startsWith('--no-')) flags[a.slice(5)] = false;
     else flags[a.slice(2)] = true;
   }
@@ -73,20 +75,20 @@ async function packs(flags) {
     const info = await inspectProject(PLUGIN_ROOT, root);
     const data = action === 'suggest' ? { root, ...describeSuggestions(info) } : { root, groups: info.groups };
     if (flags.json) process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
-    else if (action === 'list') printGroups(info.groups);
+    else if (action === 'list') printGroups(info.groups, (option) => option.on);
     else printGroups(info.groups.slice(0, 1));
     return;
   }
   if (['on', 'add', 'off', 'remove'].includes(action) && !names.length) throw new Error(`Kullanım: legacies packs ${action} <ad...>`);
   // Deleting is a separate, confirmed step; off only turns a pack off.
   if (action === 'remove') {
-    await removePacks({ pluginRoot: PLUGIN_ROOT, root, names, scope: scopeOf(flags), yes: Boolean(flags.yes) });
+    await removePacks({ pluginRoot: PLUGIN_ROOT, root, names, scope: scopeOf(flags), yes: Boolean(flags.yes), dryRun: Boolean(flags['dry-run']) });
     return;
   }
   // on/off are the names users see; add is kept for scripts written against earlier versions.
   const enable = { on: true, add: true, off: false }[action];
   if (enable !== undefined) {
-    await changePacks({ pluginRoot: PLUGIN_ROOT, root, names, enable, scope: scopeOf(flags) });
+    await changePacks({ pluginRoot: PLUGIN_ROOT, root, names, enable, scope: scopeOf(flags), dryRun: Boolean(flags['dry-run']) });
     return;
   }
   process.stdout.write(HELP);

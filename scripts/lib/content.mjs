@@ -99,12 +99,12 @@ function fileDocument(root, file, route) {
 export function contentIndex(paths, files) {
   const stamp = gitIndexStamp(paths);
   if (!stamp) return null;
-  const dirty = git(paths.root, ['--no-optional-locks', 'diff', '--name-only', '-z', '--'], { trim: false });
+  const dirty = git(paths.root, ['--no-optional-locks', 'diff', '--name-only', '--relative', '-z', '--'], { trim: false });
   const changed = dirty?.split('\0').filter((file) => CODE_FILE.test(file) || file === 'package.json');
   const key = changed ? JSON.stringify([CONTENT_VERSION, stamp, changed.map((file) => [file, fileStamp(paths.root, file)])]) : null;
-  const cacheFile = path.join(paths.runtime, 'content.json');
+  const cacheFile = path.join(paths.cache, 'content.json');
   // The per-file documents live apart from the lookup index: only a rebuild reads them.
-  const docsFile = path.join(paths.runtime, 'content-docs.json');
+  const docsFile = path.join(paths.cache, 'content-docs.json');
   const cached = readJson(cacheFile);
   if (key && cached && cached.key === key && Array.isArray(cached.files)) return cached;
   const saved = readJson(docsFile);
@@ -136,7 +136,7 @@ export function contentIndex(paths, files) {
   });
   const index = { key, files: docs.map((d) => [d.file, d.label, d.line, d.page ? 1 : 0]), body, inPath };
   try {
-    fs.mkdirSync(paths.runtime, { recursive: true });
+    fs.mkdirSync(paths.cache, { recursive: true });
     writeAtomic(cacheFile, JSON.stringify(index));
     writeAtomic(docsFile, JSON.stringify({ version: CONTENT_VERSION, expoRouter, docs }));
   } catch {

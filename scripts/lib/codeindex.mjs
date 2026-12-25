@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, MEMORY_DIRNAME } from './project.mjs';
+import { git, gitDir, gitTop } from './project.mjs';
 import { tokenize } from './search.mjs';
 import { exists, foldTurkish, mtimeMs, readJson, readText, writeAtomic } from './util.mjs';
 
 // graphify writes the code graph inside the memory folder, which is already kept out of git.
-export const GRAPH_FILE = path.join(MEMORY_DIRNAME, 'graph', 'graph.json');
+const GRAPH_FILE = path.join('graph', 'graph.json');
 // Bumped whenever the cached index gains fields, so an older cache is rebuilt instead of read.
 const GRAPH_INDEX_VERSION = 2;
 // A word this rare can name a symbol on its own ("factor" finds hasVerifiedMfaFactor); commoner ones need company.
@@ -23,30 +23,19 @@ export const PATH_STOPWORDS = new Set([
 ]);
 const SKIP_FILES = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$|\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|mp4|zip|pdf)$/i;
 
-// The index file changes on every add, commit and checkout, so its mtime keys the cache without running git.
-function gitIndexFile(root) {
-  const dotGit = path.join(root, '.git');
-  try {
-    if (fs.statSync(dotGit).isFile()) {
-      const m = /gitdir:\s*(.+)/.exec(readText(dotGit, ''));
-      return m ? path.join(path.resolve(root, m[1].trim()), 'index') : null;
-    }
-  } catch {
-    return null;
-  }
-  return path.join(dotGit, 'index');
-}
-
-// Changes whenever the tracked files may have: caches built from them use it as their key.
+// Changes whenever the tracked files may have: caches built from them use it as their key. The index file
+// changes on every add, commit and checkout, so its mtime says that without running git.
 export function gitIndexStamp(paths) {
-  const indexFile = gitIndexFile(paths.root);
+  const top = gitTop(paths.root);
+  const dir = top && gitDir(top);
+  const indexFile = dir && path.join(dir, 'index');
   return indexFile && exists(indexFile) ? String(mtimeMs(indexFile)) : null;
 }
 
 export function trackedFiles(paths) {
   const key = gitIndexStamp(paths);
   if (!key) return [];
-  const cacheFile = path.join(paths.runtime, 'files.json');
+  const cacheFile = path.join(paths.cache, 'files.json');
   const cached = readJson(cacheFile);
   if (cached && cached.key === key && Array.isArray(cached.files)) return cached.files;
   const out = git(paths.root, ['ls-files', '-z'], { timeout: 5000, trim: false });
@@ -102,7 +91,7 @@ export function normLabel(label) {
 }
 
 export function graphPath(paths) {
-  return path.join(paths.root, GRAPH_FILE);
+  return path.join(paths.base, GRAPH_FILE);
 }
 
 export function graphDir(paths) {

@@ -82,7 +82,7 @@ function label(p: Payment): string {
 ```
 
 - **Java 21+**: declare `sealed interface Payment permits Card, Invoice` and implement it with records. A pattern `switch` that covers every permitted type compiles without `default`.
-- **C#**: before C# 15, an abstract record hierarchy is open. The compiler warns that a switch expression isn't exhaustive even when every subtype is handled, and the discard arm you add to silence it then hides missing cases. C# 15 adds `union` types and `closed` classes, and checks switch expressions over them for exhaustiveness. It ships with .NET 11 and was in preview as of 2026-10.
+- **C#**: before C# 15, an abstract record hierarchy is open. The compiler warns that a switch expression isn't exhaustive even when every subtype is handled, and the discard arm you add to silence it then hides missing cases. C# 15 adds `union` types and `closed` classes, and checks switch expressions over them for exhaustiveness. It is the default for projects that target `net11.0` (released in November 2026).
 - **Python 3.10+**: use `match` over frozen dataclasses joined in a `Card | Invoice` alias. Only the type checker checks exhaustiveness, through `assert_never` (3.11+, `typing`) in the fallback arm, so run mypy or pyright in CI.
 - **Go**: there are no sum types. Use an interface with an unexported marker method plus a `//sumtype:decl` comment, a type switch whose `default` panics, and the `gochecksumtype` linter in golangci-lint to flag missing cases.
 - Don't switch on type where other modules add variants. Those variants belong on the polymorphism axis.

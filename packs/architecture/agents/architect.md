@@ -114,7 +114,7 @@ For significant architectural decisions, create ADRs:
 Need to store and query 1536-dimensional embeddings for semantic market search.
 
 ## Decision
-Use Redis Stack with vector search capability.
+Use Redis with its vector search (part of Redis Open Source since Redis 8).
 
 ## Consequences
 
@@ -127,7 +127,7 @@ Use Redis Stack with vector search capability.
 ### Negative
 - In-memory storage (expensive for large datasets)
 - Single point of failure without clustering
-- Limited to cosine similarity
+- Vector index competes with the cache for memory
 
 ### Alternatives Considered
 - **PostgreSQL pgvector**: Slower, but persistent storage

@@ -21,7 +21,7 @@ import { contentIndex, lookupContent } from './content.mjs';
 import { docIndex, lookupDocs } from './docindex.mjs';
 import { effectiveSettings, policyText } from './multiagent.mjs';
 import { findStale } from './notes.mjs';
-import { findProjectRoot, gitHead, hasMemory, isGitRepo, loadConfig, logSince, MEMORY_DIRNAME, memoryPaths, statusShort } from './project.mjs';
+import { findProjectRoot, gitHead, hasMemory, isGitRepo, loadConfig, logSince, MEMORY_DIRNAME, memoryPaths, projectHome, sameMemory, statusShort } from './project.mjs';
 import {
   activeProjects,
   addActiveProject,
@@ -44,7 +44,7 @@ import { searchMemory, tokenize } from './search.mjs';
 import { archiveOldCards, findCard, writeCard } from './sessions.mjs';
 import { readTranscriptTail, summarizeTranscript } from './transcript.mjs';
 import { clip, exists, foldTurkish, mtimeMs, oneLine, readJson, readText, samePath, toPosix, writeAtomic } from './util.mjs';
-import { readWorkspace, WORKSPACE_ENV, workspacePaths, workspacesOf } from './workspace.mjs';
+import { isMember, readWorkspace, WORKSPACE_ENV, workspacePaths, workspacesOf } from './workspace.mjs';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const MINUTE = 60 * 1000;
@@ -96,8 +96,9 @@ function setupHint(root, source, harness) {
   if (!root || source !== 'startup' || !isGitRepo(root) || process.env.LEGACIES_HINT === 'off') return null;
   const file = path.join(pluginDataDir(), 'hints.json');
   const hints = readJson(file, {}) || {};
-  if (Date.now() - (hints[root] || 0) < HINT_INTERVAL) return null;
-  hints[root] = Date.now();
+  const key = projectHome(root);
+  if (Date.now() - (hints[key] || 0) < HINT_INTERVAL) return null;
+  hints[key] = Date.now();
   try {
     writeAtomic(file, JSON.stringify(hints));
   } catch {
@@ -121,7 +122,7 @@ function startGraphUpdate(paths, sid) {
 // A project with memory but no code graph gets one built in the background; nobody has to ask for it.
 // The marker keeps the next sessions from starting a second build while the first one runs.
 function maybeStartGraphBuild(paths, sid) {
-  if (exists(graphPath(paths)) || !isGitRepo(paths.root)) return false;
+  if (exists(graphPath(paths)) || !isGitRepo(paths.home)) return false;
   const marker = path.join(graphDir(paths), '.build-started');
   if (Date.now() - mtimeMs(marker) < GRAPH_BUILD_RETRY) return false;
   if (!startGraphify(paths, BUILD_ARGS)) return false;
@@ -131,9 +132,9 @@ function maybeStartGraphBuild(paths, sid) {
 }
 
 function graphBehindHead(paths) {
-  if (!exists(graphPath(paths)) || !isGitRepo(paths.root)) return false;
+  if (!exists(graphPath(paths)) || !isGitRepo(paths.home)) return false;
   const index = graphIndex(paths);
-  const head = gitHead(paths.root);
+  const head = gitHead(paths.home);
   return Boolean(index && index.builtAt && head && !String(index.builtAt).startsWith(head) && !head.startsWith(String(index.builtAt)));
 }
 
@@ -147,7 +148,7 @@ function workspaceContext(root, sid) {
   if (!all.length) return '';
   const parts = all.map((w) => workspaceBrief(w, { currentRoot: root }));
   for (const m of opened ? opened.members : []) {
-    if (samePath(m.path, root)) continue;
+    if (root && isMember(m, root)) continue;
     addActiveProject(sid, m.path, 'workspace');
     if (hasMemory(m.path)) parts.push(projectBrief(memoryPaths(m.path), { reason: `"${opened.name}" çalışma alanıyla açıldı`, budget: MEMBER_BRIEF_BUDGET }));
   }
@@ -157,7 +158,9 @@ function workspaceContext(root, sid) {
 // The lead gets shared delegation rules. Claude Code also gets its own model table.
 function multiAgentRules(root, harness = 'claude') {
   if (harness !== 'claude' && harness !== 'codex') return '';
-  const { settings } = effectiveSettings(root);
+  // A linked worktree follows its project's settings unless it was given its own.
+  const own = effectiveSettings(root);
+  const { settings } = own.fromProject.size ? own : effectiveSettings(projectHome(root));
   return settings.on ? policyText(settings, harness) : '';
 }
 
@@ -169,7 +172,7 @@ export function onSessionStart(input) {
   markSessionStart(sid, root || input.cwd);
   const extra = [workspaceContext(root, sid), multiAgentRules(root, input.harness)].filter(Boolean).join('\n\n');
   if (!paths) return extra ? additional('SessionStart', extra) : setupHint(root, source, input.harness);
-  registerProject(root, { memory: true });
+  registerProject(paths.home, { memory: true });
   if (sid) {
     record(paths, sid, { kind: 'start', source, harness: input.harness });
     writeCurrentSession(paths, { session: sid, source, harness: input.harness, at: new Date().toISOString() });
@@ -183,14 +186,17 @@ export function onSessionStart(input) {
 export function onDirectoryAdded(input) {
   if (!input.directory) return null;
   const root = findProjectRoot(input.directory) || path.resolve(input.directory);
-  addActiveProject(input.session_id, root, 'add-dir');
   const main = findProjectRoot(input.cwd || process.cwd());
+  if (hasMemory(root) && sameMemory(root, main)) {
+    return { systemMessage: `[legacies] Eklenen klasör (${root}) bu projenin başka bir çalışma kopyası (git worktree). İkisi aynı legacies hafızasını kullanır.` };
+  }
+  addActiveProject(input.session_id, root, 'add-dir');
   const parts = [
     hasMemory(root)
       ? projectBrief(memoryPaths(root), { reason: 'eklendi (/add-dir)' })
       : `[legacies] Eklenen klasörün (${root}) legacies hafızası yok. Oradaki düzenlemeler bu oturumun kartında proje dışı dosyalar olarak listelenir; kullanıcı isterse o projede /legacies:onboard ile hafıza kurulur.`,
   ];
-  for (const w of workspacesOf(root).filter((ws) => main && ws.members.some((m) => samePath(m.path, main)))) {
+  for (const w of workspacesOf(root).filter((ws) => main && ws.members.some((m) => isMember(m, main)))) {
     parts.push(`[legacies] İki proje de "${w.name}" çalışma alanında; projeler arası notlar için: legacies search "<terimler>" --workspace ${w.name}`);
   }
   return { systemMessage: clip(parts.join('\n\n'), DIRECTORY_BUDGET) };
@@ -252,7 +258,7 @@ function renderPromptContext({ paths, notes, foreign, symbols, files, budget }) 
   for (const note of [...notes, ...foreign]) {
     const label = [note.label, note.kind, note.stale && '⚠ doğrulanmalı'].filter(Boolean).join(' · ');
     const code = note.paths.length ? ` · kod: ${note.paths.slice(0, 3).join(', ')}` : '';
-    const file = note.file || `${MEMORY_DIRNAME}/${note.rel}`;
+    const file = note.file || `${paths.shown}/${note.rel}`;
     if (!append(`- [${label}] ${note.title} — ${file}${code}`)) continue;
     remember(note.source || paths, noteKey(note));
     const detail = note.summary || note.snippet;
@@ -269,7 +275,7 @@ function otherSources(root, sid) {
   const sources = [];
   const roots = [root];
   for (const p of activeProjects(sid)) {
-    if ((root && samePath(p.root, root)) || !hasMemory(p.root)) continue;
+    if (!hasMemory(p.root) || roots.some((r) => r && sameMemory(p.root, r))) continue;
     roots.push(p.root);
     sources.push({ label: path.basename(p.root), paths: memoryPaths(p.root) });
   }
@@ -317,7 +323,7 @@ function movedContext(paths, sid, events, harness) {
   const start = sessionStartRoot(sid);
   if (!start || samePath(start, paths.root) || events.some((e) => e.kind === 'start')) return '';
   record(paths, sid, { kind: 'start', source: 'moved', harness });
-  registerProject(paths.root, { memory: true });
+  registerProject(paths.home, { memory: true });
   const text = buildContext({ paths, source: 'startup', sessionId: sid, harness, budget: MOVED_CONTEXT_BUDGET });
   return `[legacies] Oturum ${start} klasöründe başladı, şimdi bu projede: ${paths.root}.\n${text}`;
 }
@@ -330,6 +336,39 @@ const OWN_RULES_FIRST = 'Kullanıcının isteği ya da kullanıcının veya proj
 // a test suite), and no wording of the tdd-workflow description changed that. A "what broke?" question is
 // not matched: it asks for a diagnosis.
 const FIX_REQUEST = /\b(?:fix|fixes|fixing|bugfix|duzelt\w*)\b/;
+
+// Prompts that say "fix" and ask for no change in behavior: a fix that is only named ("the bugfix branch",
+// "tarih düzeltmesi nasıl çalışıyor"), and a mistake in a text. A missed bug costs more than a needless
+// reminder, so a prompt is taken for one of these only when nothing else in it points at a bug or a second task.
+const FIX_CARRIER = String.raw`(?:(?:branch|commit|surum)\w*|(?:version|release|tag|pr)s?\b|dal(?:i\w*)?\b)`;
+const NAMED_FIX = new RegExp(
+  [
+    String.raw`\bbugfix/[\w./-]+`,
+    String.raw`\b(?:(?:an?|the|this|that|any|which|what|my|our|your|bug)[\s-]+fix|bugfix)(?:es)?[\s-]+${FIX_CARRIER}`,
+    String.raw`\bduzeltme(?:ler|leri|si)?\s+${FIX_CARRIER}`,
+    String.raw`\bduzeltme(?:ler|si)\w*\s+(?:nasil\s+(?:calis|isl)|ne\s+(?:yapiyor|ise\s+yar|zaman)|nedir|nerede|hangi)\w*`,
+  ].join('|'),
+  'g',
+);
+// "typo" must end its phrase: "typo tolerance" is a feature.
+const TEXT_MISTAKE = /\b(?:typo\w*(?=\s*(?:$|[^\w\s]|(?:in|on|at|of|from|please|duzelt\w*)\b))|misspell\w*|(?:spelling|grammar|punctuation)\s+(?:mistake|error)s?|(?:yazim|imla|noktalama)\s+(?:hata|yanlis)\w*)/g;
+// "fix it", with what to fix named in the sentence before.
+const BARE_FIX = /^\s*(?:(?:please|can|could|would|you|just|lutfen|bunu|sunu|onu|bunlari|hemen)\s+)*(?:fix(?:\s+(?:it|this|that|them))?|duzelt\w*)(?:\s+(?:please|lutfen|mis\w+))*\s*$/;
+const SECOND_TASK = /&|\b(?:and|ve)\b(?!\s+(?:commit|push))|\b(?:then|also|too|plus|but|ayrica|sonra|hem|ama)\b|(?<!['’])\b(?:da|de)\b/;
+const BUG_SIGN = /\b(?:bug|error|crash|fail|brok|break|wrong|incorrect|exception|throw|return|undefined|null|hata|boz|yanlis|cok[tu]|donuyor|patli)|n['’]t\b|\bnot\b|m[iu]yor/;
+const CODE_SIGN = /\b(?:code|function|method|variable|class|import|config|route|endpoint|url|query|selector|kod|fonksiyon|metot|degisken|sorgu|ayar)|\.(?:[cm]?[jt]sx?|json|ya?ml|toml|py|go|rs|java|kt|rb|php|cs|cpp|swift|vue|svelte|dart|sh|sql)\b/;
+
+function asksForFix(folded) {
+  if (!FIX_REQUEST.test(folded)) return false;
+  const text = folded.replace(NAMED_FIX, ' ');
+  if (!FIX_REQUEST.test(text)) return BUG_SIGN.test(text);
+  const rest = text.replace(TEXT_MISTAKE, ' ');
+  if (rest === text || [SECOND_TASK, BUG_SIGN, CODE_SIGN].some((sign) => sign.test(rest))) return true;
+  const parts = text.split(/[.,;!?\n]/).filter((part) => part.trim());
+  const aboutText = (part) => part.search(TEXT_MISTAKE) !== -1;
+  return parts.some((part, i) => FIX_REQUEST.test(part) && !aboutText(part) && !(i === 1 && BARE_FIX.test(part) && aboutText(parts[0])));
+}
+
 const TEST_FIRST =
   `[legacies] Kodun davranışındaki bir hatayı düzeltiyorsan önce Skill aracıyla tdd-workflow'u aç (sebep belli değilse debugging'i). Koda dokunmadan önce hatayı yeniden üreten bir test yaz ve başarısız olduğunu gör, sonra düzelt; dosya yazamıyorsan cevapta da testi düzeltmeden önce ver. Yazım, metin ya da ayar düzeltmesinde gerekmez. ${OWN_RULES_FIRST}`;
 
@@ -339,9 +378,9 @@ const SIMPLIFY_REQUEST = /\b(?:simplif(?:y|ies|ying)|refa[ck]tor\w*|sadelestir\w
 const KEEP_BEHAVIOR =
   `[legacies] Kodu davranışını değiştirmeden sadeleştireceksen önce neden böyle yazıldığına bak (git blame, varsa legacies notları). Küçük adımlarla ilerle ve her adımda mevcut testleri değiştirmeden çalıştır; test yoksa önce bugünkü davranışı sabitleyen bir test yaz. Cevapta, artık farklı sonuç veren her girdiyi açıkça yaz; testleri çalıştıramadıysan kullanıcıya kodu değiştirmeden önce çalıştırmasını söyle. ${OWN_RULES_FIRST}`;
 
-const REMINDERS = [
-  [FIX_REQUEST, TEST_FIRST],
-  [SIMPLIFY_REQUEST, KEEP_BEHAVIOR],
+export const REMINDERS = [
+  [asksForFix, TEST_FIRST],
+  [(folded) => SIMPLIFY_REQUEST.test(folded), KEEP_BEHAVIOR],
 ];
 
 // Deliver code locations and relevant memory within the prompt budget.
@@ -350,7 +389,7 @@ export function onUserPromptSubmit(input) {
   if (!prompt || prompt.startsWith('/') || prompt.startsWith('<') || prompt.startsWith('Another Claude session')) return null;
   if (process.env.LEGACIES_PROMPT_CONTEXT === 'off') return null;
   const folded = foldTurkish(prompt).toLowerCase();
-  const reminder = REMINDERS.filter(([request]) => request.test(folded)).map(([, text]) => text).join('\n');
+  const reminder = REMINDERS.filter(([asks]) => asks(folded)).map(([, text]) => text).join('\n');
   const { root, paths } = locate(input);
   const sid = input.session_id;
   const others = sid ? otherSources(root, sid) : [];
@@ -409,7 +448,8 @@ const inside = (root, file) => {
 };
 
 // Each edit goes to the ledger of the project that owns the file, so its own cards list it. A file of
-// a project without memory is noted in this project's ledger as an edit outside it.
+// a project without memory is noted in this project's ledger as an edit outside it. One in another checkout
+// of this project belongs to the same ledger, under its full path.
 export function onPostToolUse(input) {
   const isPatch = input.tool_name === 'apply_patch';
   const sid = input.session_id;
@@ -422,7 +462,10 @@ export function onPostToolUse(input) {
   for (const target of targets) {
     const file = path.resolve(input.cwd || root || process.cwd(), target);
     const owner = findProjectRoot(path.dirname(file));
-    if (owner && !samePath(owner, root) && hasMemory(owner)) {
+    if (paths && owner && !samePath(owner, root) && sameMemory(owner, root)) {
+      const rel = toPosix(path.relative(owner, file));
+      recordEdit(paths, sid, rel.startsWith(`${MEMORY_DIRNAME}/`) ? rel : toPosix(file));
+    } else if (owner && !samePath(owner, root) && hasMemory(owner)) {
       recordEdit(memoryPaths(owner), sid, toPosix(path.relative(owner, file)));
       addActiveProject(sid, owner, 'edit');
     } else if (inside(root, file)) {
@@ -489,6 +532,8 @@ function pendingCard(paths, sid, config, now) {
 }
 
 function maybeUpdateGraph(paths, sid) {
+  // The graph describes the project's own checkout, which an edit in a linked worktree does not change.
+  if (paths.home !== paths.root) return;
   const ledger = summarizeLedger(readLedger(paths, sid));
   const lastGraphUpdate = Math.max(0, ...ledger.graphUpdates);
   if (exists(graphPath(paths)) && Date.now() - lastGraphUpdate > GRAPH_UPDATE_INTERVAL && ledger.edits.some((e) => e.t > lastGraphUpdate)) {
@@ -496,7 +541,13 @@ function maybeUpdateGraph(paths, sid) {
   }
 }
 
-const otherMemories = (root, sid) => activeProjects(sid).filter((p) => !samePath(p.root, root) && hasMemory(p.root)).map((p) => memoryPaths(p.root));
+function otherMemories(root, sid) {
+  const roots = [];
+  for (const p of activeProjects(sid)) {
+    if (hasMemory(p.root) && ![root, ...roots].some((r) => r && sameMemory(p.root, r))) roots.push(p.root);
+  }
+  return roots.map(memoryPaths);
+}
 
 // Continues once per edit window, and only when enough changed; never twice in a row. Claude can
 // continue from non-error feedback, while Codex and OpenCode use their native continuation path.

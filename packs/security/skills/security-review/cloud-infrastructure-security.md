@@ -30,7 +30,8 @@ iam_role:
     - s3:GetObject  # Only read access
     - s3:ListBucket
   resources:
-    - arn:aws:s3:::my-bucket/*  # Specific bucket only
+    - arn:aws:s3:::my-bucket    # ListBucket applies to the bucket itself
+    - arn:aws:s3:::my-bucket/*  # GetObject applies to the objects in it
 
 # FAIL: WRONG: Overly broad permissions
 iam_role:
@@ -43,7 +44,7 @@ iam_role:
 #### Multi-Factor Authentication (MFA)
 
 ```bash
-# ALWAYS enable MFA for root/admin accounts
+# Enable MFA for IAM users with admin rights (the root user's MFA is set in the console)
 aws iam enable-mfa-device \
   --user-name admin \
   --serial-number arn:aws:iam::123456789:mfa/admin \
@@ -88,7 +89,7 @@ aws secretsmanager rotate-secret \
 
 #### Verification Steps
 
-- [ ] All secrets stored in cloud secrets manager (AWS Secrets Manager, Vercel Secrets)
+- [ ] All secrets stored in cloud secrets manager (AWS Secrets Manager, Vercel environment variables of type Secret)
 - [ ] Automatic rotation enabled for database credentials
 - [ ] API keys rotated at least quarterly
 - [ ] No secrets in code, logs, or error messages
@@ -311,7 +312,7 @@ resource "aws_db_instance" "main" {
 
 ## Pre-Deployment Cloud Security Checklist
 
-Before ANY production cloud deployment:
+Before every production cloud deployment:
 
 - [ ] **IAM**: Root account not used, MFA enabled, least privilege policies
 - [ ] **Secrets**: All secrets in cloud secrets manager with rotation
@@ -334,8 +335,10 @@ Before ANY production cloud deployment:
 # FAIL: WRONG: Public bucket
 aws s3api put-bucket-acl --bucket my-bucket --acl public-read
 
-# PASS: CORRECT: Private bucket with specific access
-aws s3api put-bucket-acl --bucket my-bucket --acl private
+# PASS: CORRECT: Block public access, then grant specific access by policy
+# (ACLs are disabled by default on new buckets, where put-bucket-acl fails)
+aws s3api put-public-access-block --bucket my-bucket \
+  --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 aws s3api put-bucket-policy --bucket my-bucket --policy file://policy.json
 ```
 
@@ -344,7 +347,7 @@ aws s3api put-bucket-policy --bucket my-bucket --policy file://policy.json
 ```terraform
 # FAIL: WRONG
 resource "aws_db_instance" "bad" {
-  publicly_accessible = true  # NEVER do this!
+  publicly_accessible = true  # Gives the database a public IP address
 }
 
 # PASS: CORRECT
@@ -362,4 +365,4 @@ resource "aws_db_instance" "good" {
 - [OWASP Cloud Security](https://owasp.org/www-project-cloud-security/)
 - [Terraform Security Best Practices](https://www.terraform.io/docs/cloud/guides/recommended-practices/)
 
-**Remember**: Cloud misconfigurations are the leading cause of data breaches. A single exposed S3 bucket or overly permissive IAM policy can compromise your entire infrastructure. Always follow the principle of least privilege and defense in depth.
+**Remember**: A single exposed S3 bucket or overly permissive IAM policy can compromise your entire infrastructure. Always follow the principle of least privilege and defense in depth.

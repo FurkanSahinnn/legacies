@@ -10,7 +10,7 @@ import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } fro
 import { claudeCommand, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
 import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
-import { bundledRules, installedRuleName, installedRules, installRules, projectRulesDir, syncPackRules } from './rules.mjs';
+import { bundledRules, installedRuleName, installedRules, installRules, projectRulesDir, shownRulesCurrent, syncPackRules } from './rules.mjs';
 import { registeredProjects } from './runtime.mjs';
 import * as ui from './tui.mjs';
 import { claudeConfigDir, exists, oneLine, readJson, readText, samePath } from './util.mjs';
@@ -29,6 +29,10 @@ function gitRun(root, args, timeout = 15000) {
   return { ok, out: String(res.stdout || '').trim(), err: String(res.stderr || res.error?.message || '').trim() };
 }
 
+// A copy without a .git of its own may lie inside another repository, whose commits are not legacies' and
+// which must never be pulled.
+const isCheckout = (root) => exists(path.join(root, '.git'));
+
 const short = (sha) => (sha ? sha.slice(0, 8) : '?');
 const lastLine = (text) => String(text || '').split('\n').filter(Boolean).slice(-1)[0] || '';
 
@@ -42,7 +46,7 @@ export function compareVersions(a, b) {
 export const versionOf = (root) => (readJson(path.join(root, '.claude-plugin', 'plugin.json'), {}) || {}).version || null;
 
 export function copyInfo(root) {
-  const head = isGitRepo(root) ? gitRun(root, ['rev-parse', 'HEAD']) : null;
+  const head = isCheckout(root) ? gitRun(root, ['rev-parse', 'HEAD']) : null;
   return { root, version: versionOf(root), head: head?.ok ? head.out : null };
 }
 
@@ -70,7 +74,8 @@ export function loadedCopy() {
   if (source.source === 'directory') {
     const dir = source.path || entry.installLocation;
     if (!dir) return { kind: 'unreadable', file };
-    return { kind: 'directory', path: path.resolve(dir), exists: exists(dir) };
+    // Behind a link it is the same folder; Node names a running script by its real path too.
+    return exists(dir) ? { kind: 'directory', path: fs.realpathSync(dir), exists: true } : { kind: 'directory', path: path.resolve(dir), exists: false };
   }
   return { kind: 'remote', source: source.source || '?', url: source.url || source.repo || null, location: entry.installLocation || null };
 }
@@ -136,7 +141,7 @@ export function updateTarget(pluginRoot) {
 // Every reason to refuse is checked before anything changes. The fetch only updates the remote-tracking
 // refs; the working tree and the branch move later, and only by a fast-forward to the commit shown.
 export function pullPlan(root) {
-  if (!isGitRepo(root)) return { refuse: [`Bu klasör bir git deposu değil: ${root}`, 'git pull yapılamaz. Yalnız projeleri tazelemek için: legacies update --no-pull'] };
+  if (!isCheckout(root)) return { refuse: [`Bu klasör bir git deposu değil: ${root}`, 'git pull yapılamaz. Yalnız projeleri tazelemek için: legacies update --no-pull'] };
   const branch = gitRun(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
   if (!branch.ok) return { refuse: ['HEAD bir dala bağlı değil (detached HEAD); hangi dalın güncelleneceği belli değil.', 'Bir dala geç (ör. git switch main), sonra tekrar dene.'] };
   const upstream = gitRun(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
@@ -164,7 +169,8 @@ export function pullPlan(root) {
 // Merges exactly the commit the plan showed, even if the upstream moved since the fetch.
 function fastForward(root, plan) {
   const res = gitRun(root, ['merge', '--ff-only', '--quiet', plan.to], 120000);
-  if (!res.ok) throw new Error(lastLine(res.err) || 'git merge --ff-only başarısız');
+  // All of it: git names the files in the way above a last line that says only "Aborting".
+  if (!res.ok) throw new Error(oneLine(res.err, 400) || 'git merge --ff-only başarısız');
   return `${short(plan.from)} → ${short(plan.to)}`;
 }
 
@@ -233,12 +239,12 @@ function rulesParts(pluginRoot, root) {
   }
   if (packIds.length) {
     const names = [...Object.values(packs).flat(), ...packIds.flatMap((id) => packRuleNames(pluginRoot, id)), PACK_RULES_MANIFEST];
-    // exclude: false keeps the project's git setup as it is: a team that commits pack rules keeps doing so.
+    // exclude: false adds no line that hides rules: a team that commits its pack rules keeps doing so.
     const refresh = () => {
       const r = syncPackRules(pluginRoot, root, packIds, { exclude: false });
       return `${r.count} kural${r.removed ? `, ${r.removed} kaldırıldı` : ''}`;
     };
-    parts.push(guarded({ id: 'pack-rules', label: `paket kuralları (${packIds.join(', ')})`, fix: null, current: packRulesCurrent(pluginRoot, dir, packs) }, tracked, names, refresh));
+    parts.push(guarded({ id: 'pack-rules', label: `paket kuralları (${packIds.join(', ')})`, fix: null, current: packRulesCurrent(pluginRoot, dir, packs) && shownRulesCurrent(root) }, tracked, names, refresh));
   }
   return parts;
 }
@@ -442,7 +448,8 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
 
   ui.section('Yapılacaklar', [2, STAGES]);
   if (!pulling) ui.item('skip', 'git pull yapılmayacak', '--no-pull');
-  else if (!pulling.behind) ui.item('ok', `Kopya güncel: ${pulling.branch} = ${pulling.upstream}`, pulling.ahead ? `${pulling.ahead} yerel commit henüz gönderilmemiş` : short(pulling.from));
+  else if (pulling.ahead) ui.item('ok', `Kopya güncel: ${pulling.upstream}'den çekilecek bir şey yok`, `${pulling.ahead} yerel commit henüz gönderilmemiş`);
+  else if (!pulling.behind) ui.item('ok', `Kopya güncel: ${pulling.branch} = ${pulling.upstream}`, short(pulling.from));
   else {
     ui.item('add', `git pull --ff-only: ${pulling.branch} ← ${pulling.upstream}`, `${pulling.behind} commit · ${short(pulling.from)} → ${short(pulling.to)}`);
     for (const line of pulling.log) ui.detail(line);
@@ -466,7 +473,8 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
   }
   // Nothing to pull and nothing that differs: there is no change to ask about.
   if (!all && !runnable(plan).length) {
-    ui.box('Her şey güncel', [pulling ? `Kopya ${pulling.upstream} ile aynı; projelere kopyalananlar da güncel.` : 'Projelere kopyalananlar güncel.', 'Hiçbir şey değiştirilmedi.']);
+    const copy = pulling?.ahead ? `${pulling.upstream}'den çekilecek bir şey yok` : `Kopya ${pulling?.upstream} ile aynı`;
+    ui.box('Her şey güncel', [pulling ? `${copy}; projelere kopyalananlar da güncel.` : 'Projelere kopyalananlar güncel.', 'Hiçbir şey değiştirilmedi.']);
     return undefined;
   }
   // Without a keyboard nothing changes unless --yes says so: the plan alone is no consent.

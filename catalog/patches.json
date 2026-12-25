@@ -83,6 +83,26 @@
     {
       "find": "### Exercise the ECC Plugin Setup Harness\n\nUse `docker/plugin-setup/compose.yaml` as the reference implementation. It provides:\n\n- `fixture-tests` for the focused install manifest, target, and executor suite.\n- `real-cli` for the pinned Debian-based generic Linux image.\n- `real-cli-ubuntu` for the pinned Ubuntu image.\n\nValidate the Compose model before building:\n\n```bash\ndocker compose -f docker/plugin-setup/compose.yaml config --quiet\n```\n\nBuild both real Linux images:\n\n```bash\ndocker compose -f docker/plugin-setup/compose.yaml \\\n  build real-cli real-cli-ubuntu\n```\n\nRun the safe default flow in each image:\n\n```bash\ndocker compose -p ecc-plugin-debian-test \\\n  -f docker/plugin-setup/compose.yaml \\\n  run --rm -T real-cli dry-run\n\ndocker compose -p ecc-plugin-ubuntu-test \\\n  -f docker/plugin-setup/compose.yaml \\\n  run --rm -T real-cli-ubuntu dry-run\n```\n\nThe dry run executes the current public command contract:\n\n```bash\necc install --profile core --target claude-project --dry-run --json\n```\n\nBefore that command runs, the container creates a locally packed npm artifact\nfrom the read-only checkout with `npm pack --ignore-scripts`. It extracts the\nself-created tarball under `/tmp`, validates the `ecc-universal` package name,\nrequired install manifests, and the confined `package.json` `bin.ecc` mapping,\nthen invokes the extracted `ecc` executable. The runtime stays on\n`network_mode: none`, does not execute package lifecycle scripts, and does not\nrely on host `node_modules`; its exact pinned production dependencies are\nalready present in the image.\n\nThe harness rejects an empty plan, a non-`claude-project` target, any operation\noutside `/workspace/project/.claude`, or any dry run that creates the target\ndirectory. `install` performs the isolated apply twice, checks its managed\ninstall state, lists the installed target, and runs `doctor`.\n\n### Start, Open, Reconnect, and Clean Up a Named Session\n\nStart a detached container without `--rm` so leaving a terminal does not remove\nthe session:\n\n```bash\ndocker compose -p ecc-plugin-session \\\n  -f docker/plugin-setup/compose.yaml \\\n  run --detach --name ecc-plugin-shell real-cli shell\n```\n\nThe container copies the read-only fixture to the stable private directory\n`/workspace/project`. Confirm it is running, then emit the Docker side of the\nterminal-opener v1 data contract:\n\n```bash\ndocker inspect --format '{{.State.Running}}' ecc-plugin-shell\nnode docker/plugin-setup/interactive-plan.js \\\n  --container ecc-plugin-shell \\\n  --workdir /workspace/project \\\n  --json \\\n  -- bash\n```\n\nThe JSON result has exactly an `executable` and `argv` boundary (plus\n`contractVersion: 1`): the executable is `docker`, and argv begins with\n`exec`, `-it`, and `-w`. Pass that data to the separate terminal-opener skill\nwhen it is installed. This Docker harness deliberately does not import a\nterminal adapter, interpolate a shell command, or manage a host GUI process.\nUntil then, open the same PTY in the current host terminal directly:\n\n```bash\ndocker exec -it -w /workspace/project ecc-plugin-shell bash\n```\n\nExit the shell without stopping the detached container. Reconnect with the\nsame `docker exec -it` command. When finished, remove the exact named container\nand its Compose project resources:\n\n```bash\ndocker rm --force ecc-plugin-shell\ndocker compose -p ecc-plugin-session \\\n  -f docker/plugin-setup/compose.yaml \\\n  down --remove-orphans\n```\n\nHost credentials are absent by default and credential directories are never\nmounted. The default service also has no network access. When an authenticated\nprovider session genuinely needs a network, build `real-cli` first and then opt\nin visibly with `docker compose -f docker/plugin-setup/compose.yaml\n--profile networked run --service-ports real-cli-networked shell`. The\n`--service-ports` flag publishes the service's loopback callback mapping.\nPrefer authenticating inside that disposable session. If a CI run must\ninherit a host environment credential, make that opt-in at invocation with an\nexplicit Compose `--env NAME` flag, understand that the value is inspectable\nand can be exfiltrated for the container lifetime, and remove the exact named\ncontainer immediately after.\n\n### Authenticate Codex Inside the Networked Session\n\n`codex login` binds its OAuth callback server to `127.0.0.1:1455` inside the\ncontainer. A Docker port publish forwards to the container interface, not\nloopback, so the host browser's redirect to `http://localhost:1455` is refused\nwithout a bridge. The `real-cli-networked` service publishes host\n`127.0.0.1:1455` to container port `1456`; bridge that port to loopback before\nlogging in:\n\n```bash\n(\n  set -e\n  npm install --global @openai/codex@0.162.0   # the harness image does not ship codex\n  node /ecc/docker/plugin-setup/codex-auth-relay.js &\n  relay_pid=$!\n  trap 'kill \"$relay_pid\" 2>/dev/null || true; wait \"$relay_pid\" 2>/dev/null || true' EXIT\n  codex login\n)\n```\n\nThe networked service sets `NPM_CONFIG_PREFIX=/tmp/ecc-npm` and adds its `bin`\ndirectory to `PATH`. This keeps the pinned installation writable for UID 1000\non the executable `/tmp` mount while the root filesystem remains read-only.\n\nComplete the sign-in in the host browser. Each attempt mints a fresh\n`state`/`code`, so always follow the newest printed link. The token stays in\nthe disposable container's `~/.codex/auth.json`; removing the named container\ndeletes that credential copy. The login block stops the relay on success or failure.\nOnly one container can hold host port 1455 at a time\nbecause the OAuth redirect targets a fixed port.\n\nThe host publish is restricted to loopback. Inside the container, the relay\nlistens on all interfaces so Docker can forward to it; other containers on the\nsame bridge network can reach it while it runs. Use a dedicated network without\nuntrusted peers for this login, and remove the exact named container after use.\nIdle callback connections close after 30 seconds.\n\nRun the same focused suite natively on the host:\n\n```bash\nnpm run test:plugin-setup-platform\n```\n\nInspect the produced identity and environment before trusting the image:\n\n```bash\ndocker image inspect ecc-plugin-setup:debian ecc-plugin-setup:ubuntu\n```\n\nClean each named test project without deleting unrelated volumes or images:\n\n```bash\ndocker compose -p ecc-plugin-debian-test \\\n  -f docker/plugin-setup/compose.yaml down --remove-orphans\ndocker compose -p ecc-plugin-ubuntu-test \\\n  -f docker/plugin-setup/compose.yaml down --remove-orphans\n```\n\n",
       "replace": ""
+    },
+    {
+      "find": "npm prune --production",
+      "replace": "npm prune --omit=dev"
+    },
+    {
+      "find": "FROM node:22.12-alpine3.20",
+      "replace": "FROM node:22.24-alpine3.25"
+    },
+    {
+      "find": "# GOOD: Docker secrets (Swarm mode)",
+      "replace": "# GOOD: File-based secrets, mounted at /run/secrets/<name> (works without Swarm)"
+    },
+    {
+      "find": "# NEVER DO THIS",
+      "replace": "# Anyone who can pull the image can read it"
+    },
+    {
+      "find": "-- all data lost on restart without volumes",
+      "replace": "-- without volumes, data is lost when the container is removed or recreated"
     }
   ],
   "ecc/skills/frontend-design-direction/SKILL.md": [
@@ -99,12 +119,20 @@
     {
       "find": "- ECC skills: `nuxt4-patterns`, `vite-patterns`, `frontend-patterns`.",
       "replace": "- Related skills: `nuxt4-patterns`, `vite-patterns`."
+    },
+    {
+      "find": "No env override. NEVER secrets.",
+      "replace": "No env override. Never put secrets here."
     }
   ],
   "ecc/rules/nuxt/patterns.md": [
     {
       "find": "- ECC skills: `nuxt4-patterns`, `vite-patterns`, `frontend-patterns`.",
       "replace": "- Related skills: `nuxt4-patterns`, `vite-patterns`."
+    },
+    {
+      "find": "- NEVER `export const x = ref()`",
+      "replace": "- Never `export const x = ref()`"
     }
   ],
   "ecc/rules/nuxt/security.md": [
@@ -155,6 +183,10 @@
     {
       "find": "> Extends the ECC quality bar to accessibility (a11y).",
       "replace": "> Extends the base quality bar to accessibility (a11y)."
+    },
+    {
+      "find": "Icon-only buttons MUST have an",
+      "replace": "Icon-only buttons must have an"
     }
   ],
   "ecc/rules/react-native/production-readiness.md": [
@@ -181,6 +213,14 @@
     {
       "find": "\n- Use `/security-scan` (AgentShield) on the agent configuration itself.",
       "replace": ""
+    },
+    {
+      "find": "- NEVER ship real secrets",
+      "replace": "- Never ship real secrets"
+    },
+    {
+      "find": "are acceptable ONLY when protected",
+      "replace": "are acceptable only when protected"
     }
   ],
   "ecc/skills/react-native-patterns/SKILL.md": [
@@ -213,6 +253,18 @@
     {
       "find": "- Use `frontend-patterns` for React, state, forms, rendering, and UI architecture.",
       "replace": "- Use `react-patterns` (react pack) for React, state, forms, rendering, and UI architecture."
+    },
+    {
+      "find": "### Immutability Pattern (CRITICAL)",
+      "replace": "### Immutability Pattern"
+    },
+    {
+      "find": "// PASS: ALWAYS use spread operator",
+      "replace": "// PASS: Copy with the spread operator, so that code holding the old value does not change"
+    },
+    {
+      "find": "// FAIL: NEVER mutate directly",
+      "replace": "// FAIL: Direct mutation"
     }
   ],
   "ecc/skills/context-and-decisions/SKILL.md": [
@@ -293,6 +345,30 @@
     {
       "find": "| NanoClaw | ECC | `/claw` command in this repo |\n| Verification Loop | ECC | `skills/verification-loop/` in this repo |\n",
       "replace": ""
+    },
+    {
+      "find": "claude -p \"Review all files changed by the previous commit. Remove",
+      "replace": "claude -p \"Review the uncommitted changes in the working tree. Remove"
+    },
+    {
+      "find": "claude -p \"Create a conventional commit for all staged changes. Use 'feat: add OAuth2 login flow' as the message.\"\n```\n",
+      "replace": "claude -p \"Stage this feature's changes and commit them. Use 'feat: add OAuth2 login flow' as the message.\"\n```\n\nNobody answers permission prompts in a `claude -p` run, so give each step the access it needs: `--permission-mode acceptEdits` for file edits, plus `--allowedTools` for its shell commands, such as `\"Bash(npm test *)\"` or `\"Bash(git commit *)\"`.\n"
+    },
+    {
+      "find": "claude -p --allowedTools \"Read,Grep,Glob\" \"Audit this codebase for security vulnerabilities...\"\n\n# Write-only implementation pass\nclaude -p --allowedTools \"Read,Write,Edit,Bash\" \"Implement the fixes from security-audit.md...\"\n```\n",
+      "replace": "claude -p \"Audit this codebase for security vulnerabilities...\" --allowedTools \"Read,Grep,Glob\" > security-audit.md\n\n# Implementation pass\nclaude -p \"Implement the fixes from security-audit.md...\" --allowedTools \"Read,Write,Edit,Bash\"\n```\n\nPut the prompt before `--allowedTools`: the flag takes every argument that follows it, including the prompt.\n"
+    },
+    {
+      "find": "Parse the following arguments from $ARGUMENTS:",
+      "replace": "Parse the following arguments from \\$ARGUMENTS:"
+    },
+    {
+      "find": "Deploy sub-agents in parallel (Task tool).",
+      "replace": "Deploy sub-agents in parallel (Agent tool)."
+    },
+    {
+      "find": "/project:infinite specs/component-spec.md src/ 5\n/project:infinite specs",
+      "replace": "/infinite specs/component-spec.md src/ 5\n/infinite specs"
     }
   ],
   "ecc/skills/council/SKILL.md": [
@@ -317,6 +393,10 @@
     {
       "find": "\n- `continuous-learning` skill - For patterns that improve over time\n- Agent definitions bundled with ECC (manual install path: `agents/`)",
       "replace": ""
+    },
+    {
+      "find": "    const highRelevance = evaluation.filter(e => e.relevance >= 0.7);\n    if (highRelevance.length >= 3 && !hasCriticalGaps(evaluation)) {\n      return highRelevance;\n    }\n\n    // Refine and continue\n    query = refineQuery(evaluation, query);\n    bestContext = mergeContext(bestContext, highRelevance);\n",
+      "replace": "    const highRelevance = evaluation.filter(e => e.relevance >= 0.7);\n    bestContext = mergeContext(bestContext, highRelevance);\n    if (bestContext.length >= 3 && !hasCriticalGaps(evaluation)) {\n      return bestContext;\n    }\n\n    // Refine and continue\n    query = refineQuery(evaluation, query);\n"
     }
   ],
   "ecc/skills/story-lifecycle/SKILL.md": [
@@ -399,6 +479,10 @@
     {
       "find": "- `autonomous-agent-harness` — Set up autonomous agent operations",
       "replace": "- `enterprise-agent-ops` — Operate long-lived agent systems in production"
+    },
+    {
+      "find": "**MANDATORY for:**",
+      "replace": "**Use it when:**"
     }
   ],
   "ecc/skills/benchmark/SKILL.md": [
@@ -459,6 +543,14 @@
     {
       "find": "For the ECC repository's maintainer release path, especially `ECC-031` and any\nfollow-up where tag identity, npm provenance, and announcement evidence must\nall line up, read [references/ecc-release-checklist.md](references/ecc-release-checklist.md)\nbefore mutating tags, npm dist-tags, or GitHub Releases. That checklist\ncaptures the exact-green-main, signed-tag, registry-readback, and announcement\nrequirements that the generic examples below do not.\n\n",
       "replace": ""
+    },
+    {
+      "find": "gh issue list --label \"stale\" --state open\n",
+      "replace": "gh issue list --state open --search \"updated:<YYYY-MM-DD\"   # the date 14 days ago\n"
+    },
+    {
+      "find": "select(.updatedAt < \"2026-03-01\")",
+      "replace": "select(.updatedAt < \"YYYY-MM-DD\")"
     }
   ],
   "ecc/skills/agent-security-hardening/SKILL.md": [
@@ -475,6 +567,14 @@
     {
       "find": "- `frontend-patterns` — React component patterns",
       "replace": "- `react-patterns` (react pack) — React component patterns"
+    },
+    {
+      "find": "private keys) MUST live server-side",
+      "replace": "private keys) must live server-side"
+    },
+    {
+      "find": "**Peer dependencies MUST be externalized**",
+      "replace": "**Externalize peer dependencies**"
     },
     {
       "find": "uses Rolldown (v7+) or Rollup (v5–v6)",
@@ -575,6 +675,10 @@
     {
       "find": "Use for any change touching .vue, .ts/.js files with Vue imports, or Vue ecosystem code (Pinia, Vue Router, Nuxt). MUST BE USED for Vue projects.",
       "replace": "Use to review changes larger than a few lines in .vue files, .ts/.js files with Vue imports or Vue ecosystem code (Pinia, Vue Router, Nuxt), or when asked for a Vue review."
+    },
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
     },
     {
       "find": "- **`v-for` with `key={index}`**:",
@@ -685,6 +789,14 @@
     {
       "find": "**OPTIONAL:** Minor bug fixes,",
       "replace": "**Optional:** Minor bug fixes,"
+    },
+    {
+      "find": "npx tsx scripts/codemaps/generate.ts    # Generate codemaps\n",
+      "replace": ""
+    },
+    {
+      "find": "npx jsdoc2md src/**/*.ts                # Extract JSDoc",
+      "replace": "npx typedoc src/index.ts                # API docs from TSDoc comments"
     }
   ],
   "ecc/skills/code-tour/SKILL.md": [
@@ -743,6 +855,38 @@
     {
       "find": "### Via Shell Script\n\n```bash\n# Basic usage\n./scripts/gan-harness.sh \"Build a music streaming dashboard\"\n\n# With options\nGAN_MAX_ITERATIONS=10 \\\nGAN_PASS_THRESHOLD=7.5 \\\nGAN_EVAL_CRITERIA=\"functionality,performance,security\" \\\n./scripts/gan-harness.sh \"Build a REST API for task management\"\n```\n\n",
       "replace": ""
+    },
+    {
+      "find": "- Works in structured sprints (or continuous mode with newer models)\n- Negotiates a \"sprint contract\" with the Evaluator before writing code",
+      "replace": "- Works through the spec in one continuous run on current models, or in sprints when a run shows it losing track\n- With sprints: negotiates a \"sprint contract\" with the Evaluator before writing code"
+    },
+    {
+      "find": "**Model:** Sonnet by default; raise via `GAN_PLANNER_MODEL=opus` for deeper spec expansion",
+      "replace": "**Model:** Sonnet by default; use Opus (`--model opus`) for deeper spec expansion"
+    },
+    {
+      "find": "**Model:** Sonnet by default; raise via `GAN_GENERATOR_MODEL=opus` for maximum coding capability",
+      "replace": "**Model:** Sonnet by default; use Opus (`--model opus`) for maximum coding capability"
+    },
+    {
+      "find": "**Model:** Sonnet by default; raise via `GAN_EVALUATOR_MODEL=opus` for stronger judgment + tool use",
+      "replace": "**Model:** Sonnet by default; use Opus (`--model opus`) for stronger judgment + tool use"
+    },
+    {
+      "find": "- Takes a one-line prompt and produces a 16-feature, multi-sprint specification",
+      "replace": "- Takes a one-line prompt and produces a full feature specification (16 features in Anthropic's example)"
+    },
+    {
+      "find": "```bash\n# Step 1: Plan\nclaude -p --model sonnet \"You are a Product Planner. Read PLANNER_PROMPT.md. Expand this brief into a full product spec: 'Build a Kanban board app'. Write spec to spec.md\"\n\n# Step 2: Generate (iteration 1)\nclaude -p --model sonnet \"You are a Generator. Read spec.md. Implement Sprint 1. Start the dev server on port 3000.\"\n\n# Step 3: Evaluate (iteration 1)\nclaude -p --model sonnet --allowedTools \"Read,Bash,mcp__playwright__*\" \"You are an Evaluator. Read EVALUATOR_PROMPT.md. Test the live app at http://localhost:3000. Score against the rubric. Write feedback to feedback-001.md\"\n\n# Step 4: Generate (iteration 2 — reads feedback)\nclaude -p --model sonnet \"You are a Generator. Read spec.md and feedback-001.md. Address all issues. Improve the scores.\"\n\n# Repeat steps 3-4 until pass threshold met\n```\n",
+      "replace": "```bash\n# Step 1: Plan\nclaude -p \"You are a Product Planner. Read PLANNER_PROMPT.md. Expand this brief into a full product spec: 'Build a Kanban board app'. Write spec to spec.md\" --model sonnet --allowedTools \"Read,Write\"\n\n# Step 2: Generate (iteration 1)\nclaude -p \"You are a Generator. Read spec.md and implement it. Commit as you go.\" --model sonnet --allowedTools \"Read,Write,Edit,Bash\"\n\n# Start the app yourself: a server that a claude -p run leaves behind keeps that run open, or is stopped with it\nnpm run dev &\n\n# Step 3: Evaluate (iteration 1)\nclaude -p \"You are an Evaluator. Read EVALUATOR_PROMPT.md. Test the live app at http://localhost:3000. Score against the rubric. Write feedback to feedback-001.md\" --model sonnet --allowedTools \"Read,Write,Bash,mcp__playwright__*\"\n\n# Step 4: Generate (iteration 2 — reads feedback)\nclaude -p \"You are a Generator. Read spec.md and feedback-001.md. Address all issues. Improve the scores.\" --model sonnet --allowedTools \"Read,Write,Edit,Bash\"\n\n# Repeat steps 3-4 until pass threshold met\n```\n\nNobody answers permission prompts in a `claude -p` run, so list the tools each step needs. Put the prompt before `--allowedTools`: the flag takes every argument that follows it, including the prompt.\n"
+    },
+    {
+      "find": "The harness should simplify as models improve. Following Anthropic's evolution:\n\n### Stage 1 — Weaker Models (Sonnet-class)\n- Full sprint decomposition required\n- Context resets between sprints (avoid context anxiety)\n- 2-agent minimum: Initializer + Coding Agent\n- Heavy scaffolding compensates for model limitations\n\n### Stage 2 — Capable Models (Opus 4.5-class)\n- Full 3-agent harness: Planner + Generator + Evaluator\n- Sprint contracts before each implementation phase\n- 10-sprint decomposition for complex apps\n- Context resets still useful but less critical\n\n### Stage 3 — Frontier Models (Opus 4.6-class)\n- Simplified harness: single planning pass, continuous generation\n- Evaluation reduced to single end-pass (model is smarter)\n- No sprint structure needed\n- Automatic compaction handles context growth\n",
+      "replace": "The harness should simplify as models improve. Anthropic's own harness went through three stages:\n\n| Built for | Harness |\n|-----------|---------|\n| Sonnet 4.5 | Initializer agent + coding agent, one feature at a time, context reset between sessions because the model wrapped up early near its context limit |\n| Opus 4.5 | Planner + Generator + Evaluator, ten sprints with a sprint contract before each. Context resets dropped; compaction handles context growth |\n| Opus 4.6 | Planner, one continuous build with no sprints, and a single evaluation pass at the end of each build |\n\n**On current models (Opus 5.6, Sonnet 5.6), start from the last row.** Keep the planner and the separate evaluator. Add sprints, sprint contracts or context resets back only when a run shows the generator losing track of the spec or stopping early.\n"
+    },
+    {
+      "find": "### Environment Variables\n\n| Variable |",
+      "replace": "### Settings\n\nClaude Code does not read these variables. They are suggested names for the settings of a driver script you write around the commands above.\n\n| Variable |"
     }
   ],
   "ecc/skills/loop-design-check/SKILL.md": [
@@ -783,6 +927,42 @@
     {
       "find": "- **Future changes**: `plan` will add `## ADDED Requirements` blocks; `tdd-workflow` will read `#### Scenario:` blocks to generate test skeletons; `code-reviewer` will grep `<!-- enforced: -->` to verify implementation still matches spec; MODIFIED Requirements will match by `<!-- id: -->`, not by name",
       "replace": "- **Future changes**: later deltas add `## ADDED Requirements` blocks; test skeletons can be generated from `#### Scenario:` blocks; a reviewer can grep `<!-- enforced: -->` to check that the implementation still matches the spec; MODIFIED Requirements match by `<!-- id: -->`, not by name"
+    },
+    {
+      "find": "This field MUST NOT change when the human-readable Requirement name changes — it anchors",
+      "replace": "This field stays the same when the human-readable Requirement name changes, because it anchors"
+    },
+    {
+      "find": "**The file contains only `### Requirement:` and `### Invariant:` blocks. No type chapters. No \"API Contracts\" section. No \"Business Rules\" section.**",
+      "replace": "**The file has three `##` sections: `## Purpose`, `## Requirements` with only `### Requirement:` blocks, and `## Invariants` with only `### Invariant:` blocks.** `openspec validate` fails without the first two, and it reads every `###` block under `## Requirements` as a requirement that needs a scenario, so invariants go in their own section. No type chapters: no \"API Contracts\" section, no \"Business Rules\" section."
+    },
+    {
+      "find": "> Last verified: YYYY-MM-DD (commit abc1234)\n\n---\n\n### Requirement: [behavior name]",
+      "replace": "> Last verified: YYYY-MM-DD (commit abc1234)\n\n## Purpose\n\n[What this capability is for, in one or two sentences.]\n\n## Requirements\n\n### Requirement: [behavior name]"
+    },
+    {
+      "find": "- **WHEN** [...]\n- **THEN** [...]\n\n---\n\n### Invariant: [invariant name]",
+      "replace": "- **WHEN** [...]\n- **THEN** [...]\n\n## Invariants\n\n### Invariant: [invariant name]"
+    },
+    {
+      "find": "[What must ALWAYS be true, regardless of triggers. Use SHALL.]",
+      "replace": "[What is true at all times, regardless of triggers. Use SHALL.]"
+    },
+    {
+      "find": "They MUST be machine-parseable:",
+      "replace": "Tools parse them, so keep the exact form"
+    },
+    {
+      "find": "When `enforced` is available, `id` MUST be set. It does NOT change when",
+      "replace": "Set `id` whenever `enforced` is available. It does not change when"
+    },
+    {
+      "find": "9. **Every Requirement MUST have at least one Scenario.**",
+      "replace": "9. **Every Requirement has at least one Scenario.** `openspec validate` rejects a Requirement without one."
+    },
+    {
+      "find": "Every `Last verified` line MUST include the current git commit hash.",
+      "replace": "Every `Last verified` line includes the current git commit hash."
     }
   ],
   "ecc/skills/x-api/SKILL.md": [
@@ -869,18 +1049,34 @@
     {
       "find": "MUST BE USED for all Java code changes.",
       "replace": "Use to review Java changes larger than a few lines, or when asked for a Java review."
+    },
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
     }
   ],
   "ecc/agents/architect.md": [
     {
       "find": "Use PROACTIVELY when planning new features, refactoring large systems, or making architectural decisions.",
       "replace": "Use when planning a feature that spans several modules, refactoring a large system, or making an architectural decision."
+    },
+    {
+      "find": "Use Redis Stack with vector search capability.",
+      "replace": "Use Redis with its vector search (part of Redis Open Source since Redis 8)."
+    },
+    {
+      "find": "- Limited to cosine similarity\n",
+      "replace": "- Vector index competes with the cache for memory\n"
     }
   ],
   "ecc/agents/refactor-cleaner.md": [
     {
       "find": "Use PROACTIVELY for removing unused code, duplicates, and refactoring.",
       "replace": "Use when asked to remove unused code or duplicates, or to clean up after a refactor."
+    },
+    {
+      "find": "npx depcheck                                # Unused npm dependencies\nnpx ts-prune                                # Unused TypeScript exports\n",
+      "replace": "npx knip --dependencies                     # Only unused npm dependencies\nnpx knip --exports                          # Only unused exports\n"
     }
   ],
   "ecc/agents/opensource-sanitizer.md": [
@@ -905,12 +1101,68 @@
     {
       "find": "## Red Flags - Act Immediately",
       "replace": "## Red Flags"
+    },
+    {
+      "find": "npx bundle-analyzer\nnpx source-map-explorer",
+      "replace": "npx source-map-explorer"
+    },
+    {
+      "find": "# Network analysis\nnpx webpack-bundle-analyzer\n",
+      "replace": "# Bundle treemap (webpack)\nnpx webpack --profile --json=stats.json && npx webpack-bundle-analyzer stats.json\n"
+    },
+    {
+      "find": "| Lazy load images, optimize server response |",
+      "replace": "| Preload the LCP image and give it `fetchpriority=\"high\"` (never lazy load it), optimize server response |"
+    },
+    {
+      "find": "| Time to Interactive | < 3.8s | Code splitting, reduce JavaScript |\n",
+      "replace": "| Interaction to Next Paint | < 200ms | Shorten event handlers, code splitting, reduce JavaScript |\n"
+    },
+    {
+      "find": "- Time to Interactive improvement: XXms",
+      "replace": "- INP improvement: XXms"
+    },
+    {
+      "find": "// BAD: Inline function creation in render\n",
+      "replace": "// The next two matter only when the child is wrapped in React.memo or uses the prop as a hook\n// dependency; with the React Compiler, leave both to the compiler\n// BAD: Inline function creation in render\n"
+    },
+    {
+      "find": "npx webpack-bundle-analyzer build/static/js/*.js",
+      "replace": "npx webpack-bundle-analyzer stats.json"
+    },
+    {
+      "find": "npx duplicate-package-checker-analyzer",
+      "replace": "npm find-dupes"
+    },
+    {
+      "find": "  \"bundlesize\": [\n    {\n      \"path\": \"./build/static/js/*.js\",\n      \"maxSize\": \"200 kB\"\n    }\n  ]\n}\n```\n",
+      "replace": "  \"size-limit\": [\n    {\n      \"path\": \"build/static/js/*.js\",\n      \"limit\": \"200 kB\"\n    }\n  ]\n}\n```\n\nInstall `size-limit` with `@size-limit/preset-app` and run `npx size-limit` in CI.\n"
+    },
+    {
+      "find": "// Track Core Web Vitals (web-vitals v4 API)",
+      "replace": "// Track Core Web Vitals (web-vitals package)"
     }
   ],
   "ecc/agents/e2e-runner.md": [
     {
       "find": "Use PROACTIVELY for generating, maintaining, and running E2E tests.",
       "replace": "Use when E2E tests need to be written, updated or run."
+    },
+    {
+      "find": "Semantic selectors, AI-optimized, auto-waiting, built on Playwright.",
+      "replace": "A native CLI that drives Chrome over the DevTools Protocol, one command at a time, with element refs from page snapshots."
+    },
+    {
+      "find": "agent-browser wait visible @e5     # Wait for element",
+      "replace": "agent-browser wait @e5             # Wait for element"
+    },
+    {
+      "find": "- **Auto-wait built in**: `page.locator().click()` auto-waits; raw `page.click()` doesn't",
+      "replace": "- **Prefer locators**: `page.locator().click()` and `page.click()` both auto-wait, but a locator is strict about multiple matches and can be reused and asserted on"
+    },
+    {
+      "find": "network timing (wait for response), animation timing (wait for `networkidle`).",
+      "replace": "network timing (start waiting for the response before the action that triggers it), animation timing (locator actions wait until the element is stable; do not wait for `networkidle`)."
     }
   ],
   "ecc/agents/a11y-architect.md": [
@@ -989,6 +1241,18 @@
     {
       "find": "- **Use prompt caching** for system prompts over 1024 tokens — saves both cost and latency",
       "replace": "- **Use prompt caching** for long system prompts that repeat — saves both cost and latency. The shortest prompt that can be cached depends on the model.\n- **Budget for thinking** — it is billed as output. Tune it with `output_config={\"effort\": ...}` and keep `max_tokens` well above the length of the answer."
+    },
+    {
+      "find": "```python\nfrom anthropic import (\n    APIConnectionError,",
+      "replace": "```python\nimport time\n\nfrom anthropic import (\n    APIConnectionError,"
+    },
+    {
+      "find": "    # AuthenticationError, BadRequestError etc. → raise immediately\n```\n",
+      "replace": "    # AuthenticationError, BadRequestError etc. → raise immediately\n```\n\nThe Anthropic SDK already retries these errors itself, twice by default. Either set the number there (`Anthropic(max_retries=3)`) and skip this wrapper, or use the wrapper with `Anthropic(max_retries=0)` so that the two do not multiply.\n"
+    },
+    {
+      "find": "Cache long system prompts to avoid resending them on every request.",
+      "replace": "Cache long system prompts so that repeated requests pay the much lower cache-read price for them. The prompt is still sent with every request."
     }
   ],
   "ecc/skills/regex-vs-llm-structured-text/SKILL.md": [
@@ -1005,6 +1269,10 @@
     {
       "find": "Only report issues with >80% confidence.",
       "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
+    },
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
     },
     {
       "find": "// or use runCatching and check",
@@ -1025,12 +1293,712 @@
       "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
     },
     {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
+    },
+    {
       "find": "Prefer `?.`, `??`, `case var v?`, or `requireNotNull`",
       "replace": "Prefer `?.`, `??`, or `case var v?`"
     },
     {
       "find": "instead of Keychain/EncryptedSharedPreferences",
       "replace": "instead of Keychain/Keystore-backed storage"
+    }
+  ],
+  "ecc/skills/santa-method/SKILL.md": [
+    {
+      "find": "        return \"NICE\"  # Ship it",
+      "replace": "        return \"NICE\", [], []  # Ship it"
+    },
+    {
+      "find": "MAX_ITERATIONS = 3\n\nfor iteration in range(MAX_ITERATIONS):\n    verdict, issues, suggestions = santa_verdict(review_b, review_c)\n\n    if verdict == \"NICE\":\n        log_santa_result(output, iteration, \"passed\")\n        return ship(output)\n",
+      "replace": "MAX_ITERATIONS = 3\n\nfor iteration in range(MAX_ITERATIONS + 1):\n    verdict, issues, suggestions = santa_verdict(review_b, review_c)\n\n    if verdict == \"NICE\":\n        log_santa_result(output, iteration, \"passed\")\n        return ship(output)\n\n    if iteration == MAX_ITERATIONS:\n        break  # The last fix was reviewed and still failed\n"
+    },
+    {
+      "find": "Subagents provide true context isolation. Each reviewer is a separate process with no shared state.",
+      "replace": "Subagents provide context isolation. Each reviewer runs in its own context window and sees only the prompt you give it."
+    },
+    {
+      "find": "| Continuous Learning v2 | Santa findings become instincts. Repeated failures on the same criterion → learned behavior to avoid the pattern. |\n| Strategic Compact | Run Santa BEFORE compacting. Don't lose review context mid-verification. |\n",
+      "replace": ""
+    }
+  ],
+  "ecc/skills/eval-harness/SKILL.md": [
+    {
+      "find": "npm test -- --testPathPattern=\"auth\" &&",
+      "replace": "npm test -- auth &&"
+    },
+    {
+      "find": "npm test -- --testPathPattern=\"existing\"",
+      "replace": "npm test -- existing"
+    },
+    {
+      "find": "### Pre-Implementation\n```\n/eval define feature-name\n```\nCreates eval definition file at `.claude/evals/feature-name.md`\n\n### During Implementation\n```\n/eval check feature-name\n```\nRuns current evals and reports status\n\n### Post-Implementation\n```\n/eval report feature-name\n```\nGenerates full eval report\n",
+      "replace": "- **Pre-implementation**: write the eval definition to `.claude/evals/feature-name.md`\n- **During implementation**: run the current evals and report their status\n- **Post-implementation**: write the full eval report\n"
+    },
+    {
+      "find": "Run: /eval check add-authentication",
+      "replace": "Run every eval defined above and record PASS/FAIL"
+    },
+    {
+      "find": "## Local Framework Utilities\n\nThe mechanical utilities ship in `scripts/lib/eval-harness/`:\n\n```sh\nnode scripts/eval-harness.js example\n```\n\n- Capsule: hash-linked journal with five lineages and local integrity checks.\n- Inspection: source digests, validated variant paths, and syntactic warnings.\n- Replay: declared tools and content-addressed fixtures. Missing fixtures fail\n  closed; SE3 and above are refused in replay. Record mode invokes the registered\n  implementation, so only register trusted functions.\n- Receipt: offline verification of capsule and artifact bytes, with named checks.\n- Retrospective preparation: `node scripts/eval-harness.js capsule group <dir> [<dir> ...]`\n  groups 1 to 100 explicitly selected, verified local capsule snapshots from one\n  task family by declared harness version. Repeated snapshots count once;\n  conflicting identities or invalid capsules reject the whole report. This is\n  read-only record counting, with no new rollouts, scores or promotion. Use small,\n  quiescent capsules. Payloads, directory arguments and raw run/capsule IDs are\n  omitted, but task-family/version labels are verbatim and digest references are\n  linkable; review them before sharing. Operational validation remains pending.\n\nCandidate execution is disabled on every OS because no verified OS containment\nbackend is implemented. `gate run`, `runGate`, `runVariant`, direct child launch,\nand the retired effect preload refuse with `gate.isolation_required`. No trust\nflag or caller-supplied executor can bypass the refusal. The example records\nthat refusal and inspects source without executing or scoring it.\n\nDo not present static warnings, a capsule receipt, or successful utility tests\nas candidate containment or promotion evidence. A future gate requires an\nindependently reviewed OS boundary, protected checker and audit channels, and\nfatal baseline rejection. See `docs/architecture/eval-harness-frameworks.md`.\n\n",
+      "replace": ""
+    }
+  ],
+  "ecc/skills/mcp-server-patterns/SKILL.md": [
+    {
+      "find": "For the broader routing decision of when a capability should be a rule, a skill, MCP, or a plain CLI/API workflow, see [docs/capability-surface-selection.md](../../docs/capability-surface-selection.md).\n\n",
+      "replace": ""
+    },
+    {
+      "find": "Register with `registerTool()` or `tool()` depending on SDK version.",
+      "replace": "Register with `registerTool()`."
+    },
+    {
+      "find": "Register with `registerResource()` or `resource()`. Handlers",
+      "replace": "Register with `registerResource()`. Handlers"
+    },
+    {
+      "find": "Register with `registerPrompt()` or equivalent.",
+      "replace": "Register with `registerPrompt()`."
+    },
+    {
+      "find": "The Node/TypeScript SDK may expose `tool()` / `resource()` or `registerTool()` / `registerResource()`; the official SDK has changed over time. Always verify against the current [MCP docs](https://modelcontextprotocol.io) or Context7.",
+      "replace": "The TypeScript SDK has two release lines. **v2** (since July 2026) is split into `@modelcontextprotocol/server` and `@modelcontextprotocol/client`. **v1** is the single package `@modelcontextprotocol/sdk`, which still gets bug and security fixes; there the older `tool()`, `resource()` and `prompt()` are deprecated in favour of the `register*` methods. Check `package.json` for the line a project uses, and verify against the current [MCP docs](https://modelcontextprotocol.io) or Context7."
+    },
+    {
+      "find": "npm install @modelcontextprotocol/sdk zod\n```\n\n```typescript\nimport { McpServer } from \"@modelcontextprotocol/sdk/server/mcp.js\";\nimport { z } from \"zod\";\n\nconst server = new McpServer({ name: \"my-server\", version: \"1.0.0\" });\n```\n",
+      "replace": "npm install @modelcontextprotocol/server zod\n```\n\n```typescript\nimport { McpServer } from \"@modelcontextprotocol/server\";\nimport { StdioServerTransport } from \"@modelcontextprotocol/server/stdio\";\nimport * as z from \"zod/v4\";\n\nconst server = new McpServer({ name: \"my-server\", version: \"1.0.0\" });\n\nserver.registerTool(\n  \"greet\",\n  {\n    description: \"Greet someone by name\",\n    inputSchema: z.object({ name: z.string() }),\n  },\n  async ({ name }) => ({ content: [{ type: \"text\", text: `Hello, ${name}!` }] }),\n);\n\nawait server.connect(new StdioServerTransport());\n```\n\nOn v1 the imports are `@modelcontextprotocol/sdk/server/mcp.js` and `@modelcontextprotocol/sdk/server/stdio.js`.\n"
+    },
+    {
+      "find": "Register tools and resources using the API your SDK version provides: some versions use `server.tool(name, description, schema, handler)` (positional args), others use `server.tool({ name, description, inputSchema }, handler)` or `registerTool()`. Same for resources — include a `uri` in the handler when the API provides it. Check the official MCP docs or Context7 for the current `@modelcontextprotocol/sdk` signatures to avoid copy-paste errors.\n\n",
+      "replace": ""
+    },
+    {
+      "find": "- **JavaScript/TypeScript**: `@modelcontextprotocol/sdk` (npm).",
+      "replace": "- **JavaScript/TypeScript**: `@modelcontextprotocol/server` and `@modelcontextprotocol/client` (npm); v1 is `@modelcontextprotocol/sdk`."
+    }
+  ],
+  "ecc/skills/agent-harness-construction/SKILL.md": [
+    {
+      "find": "- ReAct: best for exploratory tasks with uncertain path.\n- Function-calling: best for structured deterministic flows.\n- Hybrid (recommended): ReAct planning + typed tool execution.\n",
+      "replace": "- Exploratory tasks with an uncertain path: a tool-use loop where the model picks the next typed tool call. Current models reason between calls on their own, so do not prompt for written Thought/Action/Observation steps.\n- Structured, deterministic flows: put the order of steps in code and call the model for the single steps.\n- Mixed tasks: a code-driven workflow that hands only its open-ended steps to a tool-use loop.\n"
+    }
+  ],
+  "ecc/skills/operator-approval-loop/SKILL.md": [
+    {
+      "find": "Focused local validation uses temporary databases, separate connections and a\nsimulated attempt counter, not a provider or real message:\n`python3 -m unittest discover -s tests/skills -p 'test_approval_delivery_claims.py'`.\nThe tests require Python 3.11+ with SQLite serialization support; the reference\nuses only the standard library. The existing desk-pattern contract checks remain\na separate compatibility check.\n",
+      "replace": "Test your copy with temporary databases, separate connections and a simulated\nattempt counter, not a provider or real message. The reference uses only the\nPython standard library.\n"
+    }
+  ],
+  "ecc/skills/data-scraper-agent/SKILL.md": [
+    {
+      "find": "| 500 req/day, 1M tokens/day — free |",
+      "replace": "| Free tier with per-minute and per-day limits |"
+    },
+    {
+      "find": "gemini-2.0-flash-lite (30 RPM) →\ngemini-2.0-flash (15 RPM) →\ngemini-2.5-flash (10 RPM) →\ngemini-flash-lite-latest (fallback)\n```\n",
+      "replace": "gemini-3.5-flash-lite →\ngemini-3.8-flash →\ngemini-3.6-flash →\ngemini-flash-lite-latest (fallback)\n```\n\nGemini models are retired often (the 2.0 Flash models were shut down on June 1, 2026), so check the [model list](https://ai.google.dev/gemini-api/docs/models) and [deprecations](https://ai.google.dev/gemini-api/docs/deprecations) before you fix the chain.\n"
+    },
+    {
+      "find": "    \"gemini-2.0-flash-lite\",\n    \"gemini-2.0-flash\",\n    \"gemini-2.5-flash\",\n",
+      "replace": "    \"gemini-3.5-flash-lite\",\n    \"gemini-3.8-flash\",\n    \"gemini-3.6-flash\",\n"
+    },
+    {
+      "find": ".get(\"model\", \"gemini-2.5-flash\")",
+      "replace": ".get(\"model\", \"gemini-3.5-flash-lite\")"
+    },
+    {
+      "find": "  model: \"gemini-2.5-flash\"",
+      "replace": "  model: \"gemini-3.5-flash-lite\""
+    },
+    {
+      "find": "| Gemini Flash Lite | 30 RPM, 1500 RPD | ~56 req/day at 3-hr intervals |\n| Gemini 2.0 Flash | 15 RPM, 1500 RPD | Good fallback |\n| Gemini 2.5 Flash | 10 RPM, 500 RPD | Use sparingly |\n",
+      "replace": "| Gemini Flash and Flash-Lite | Per model and project; see [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) | ~56 req/day at 3-hr intervals |\n"
+    },
+    {
+      "find": "| Notion API | Unlimited | ~200 writes/day |",
+      "replace": "| Notion API | No request fee; about 3 requests/second per connection | ~200 writes/day |"
+    }
+  ],
+  "ecc/agents/pytorch-build-resolver.md": [
+    {
+      "find": "Reduce batch size, add `torch.cuda.empty_cache()`, use gradient checkpointing",
+      "replace": "Reduce batch size, use mixed precision or gradient checkpointing, stop keeping tensors with their graph (`total += loss.item()`, not `total += loss`)"
+    },
+    {
+      "find": "`RuntimeError: Trying to reuse a freed autograd graph`",
+      "replace": "`RuntimeError: Trying to backward through the graph a second time`"
+    },
+    {
+      "find": "Add `retain_graph=True` or restructure forward pass",
+      "replace": "Rebuild the graph with a new forward pass, or `.detach()` state carried between steps; `retain_graph=True` only if you need two backward passes over one graph"
+    },
+    {
+      "find": "from torchsummary import summary\nsummary(model, input_size=(C, H, W))",
+      "replace": "from torchinfo import summary  # pip install torchinfo\nsummary(model, input_size=(N, C, H, W))"
+    },
+    {
+      "find": "```bash\n# Check GPU memory usage\npython -c \"\nimport torch\nprint(f'Allocated: {torch.cuda.memory_allocated()/1e9:.2f} GB')\nprint(f'Cached: {torch.cuda.memory_reserved()/1e9:.2f} GB')\nprint(f'Max allocated: {torch.cuda.max_memory_allocated()/1e9:.2f} GB')\n\"\n```\n",
+      "replace": "```python\n# Add to the training script: these counters cover only the current process\nprint(f'Allocated: {torch.cuda.memory_allocated()/1e9:.2f} GB')\nprint(f'Cached: {torch.cuda.memory_reserved()/1e9:.2f} GB')\nprint(f'Max allocated: {torch.cuda.max_memory_allocated()/1e9:.2f} GB')\n```\n"
+    },
+    {
+      "find": "- Use `del tensor; torch.cuda.empty_cache()`\n- Enable gradient checkpointing: `model.gradient_checkpointing_enable()`\n- Use `torch.cuda.amp.autocast()` for mixed precision\n",
+      "replace": "- Drop references you no longer need (`del tensor`). `torch.cuda.empty_cache()` only returns cached memory to other processes; it does not give PyTorch more\n- Enable gradient checkpointing: `torch.utils.checkpoint.checkpoint(layer, x, use_reentrant=False)`, or `model.gradient_checkpointing_enable()` on Hugging Face models\n- Use `torch.amp.autocast(\"cuda\")` for mixed precision\n"
+    }
+  ],
+  "ecc/skills/pytorch-patterns/SKILL.md": [
+    {
+      "find": "# Good: Full reproducibility setup",
+      "replace": "# Good: Seed every random number generator"
+    },
+    {
+      "find": "    torch.backends.cudnn.benchmark = False\n",
+      "replace": "    torch.backends.cudnn.benchmark = False\n    # Only seeds and cuDNN are covered above. For other nondeterministic operations:\n    # torch.use_deterministic_algorithms(True)  # raises where no deterministic version exists\n"
+    },
+    {
+      "find": "optimizer.zero_grad(set_to_none=True)  # More efficient than zero_grad()",
+      "replace": "optimizer.zero_grad()  # Sets gradients to None by default since PyTorch 2.0"
+    },
+    {
+      "find": "@torch.no_grad()  # More efficient than wrapping in torch.no_grad() block",
+      "replace": "@torch.no_grad()  # Same effect as a `with torch.no_grad():` block around the body"
+    },
+    {
+      "find": "| `optimizer.zero_grad(set_to_none=True)` | More efficient gradient clearing |",
+      "replace": "| `optimizer.zero_grad()` | Clear gradients; sets them to None by default since 2.0 |"
+    },
+    {
+      "find": "# Bad: In-place operations breaking autograd\nx = F.relu(x, inplace=True)  # Can break gradient computation\nx += residual                  # In-place add breaks autograd graph",
+      "replace": "# Risky: In-place operations raise an error in backward() when autograd saved the old value\nx = F.relu(x, inplace=True)\nx += residual"
+    }
+  ],
+  "ecc/skills/windows-desktop-e2e/SKILL.md": [
+    {
+      "find": "| WinForms | 4/5 | Good | `AccessibleName` = AutomationId |",
+      "replace": "| WinForms | 4/5 | Good | `Control.Name` = AutomationId; `AccessibleName` = UIA Name |"
+    },
+    {
+      "find": "// Set in designer or code\nusernameInput.AccessibleName = \"usernameInput\";\npasswordInput.AccessibleName = \"passwordInput\";\nbtnLogin.AccessibleName = \"btnLogin\";\nlblError.AccessibleName = \"lblError\";\n",
+      "replace": "// Control.Name becomes the AutomationId. The designer sets it; set it yourself for controls created in code\nusernameInput.Name = \"usernameInput\";\npasswordInput.Name = \"passwordInput\";\nbtnLogin.Name = \"btnLogin\";\nlblError.Name = \"lblError\";\n// AccessibleName is the UIA Name that screen readers announce: keep it human-readable\nusernameInput.AccessibleName = \"User name\";\n"
+    },
+    {
+      "find": "            import sys, pywinauto.keyboard as kb\n",
+      "replace": "            import re, sys, pywinauto.keyboard as kb\n"
+    },
+    {
+      "find": "            kb.send_keys(text, with_spaces=True)\n\n",
+      "replace": "            # + ^ % ~ ( ) { } are special in send_keys; braces make them literal\n            kb.send_keys(re.sub(r\"([+^%~(){}])\", r\"{\\1}\", text), with_spaces=True)\n\n"
+    },
+    {
+      "find": "MAIN_WINDOW_TITLE = os.environ.get(\"APP_TITLE\", \"\")",
+      "replace": "APP_ARGS          = os.environ.get(\"APP_ARGS\", \"\")\nAPP_TITLE         = os.environ.get(\"APP_TITLE\", \"\")\nMAIN_WINDOW_TITLE = APP_TITLE"
+    },
+    {
+      "find": "AutomationId  >  Name (text)  >  ClassName + index  >  XPath\n  (stable)         (readable)       (fragile)           (last resort)\n",
+      "replace": "AutomationId  >  Name (text)  >  ClassName + index\n  (stable)         (readable)       (fragile, last resort)\n"
+    },
+    {
+      "find": "(DO NOT use on tests that type credentials/PII)",
+      "replace": "(not on tests that type credentials/PII: the log keeps them in plain text)"
+    },
+    {
+      "find": "| CI display not ready | Set `DISPLAY` or use virtual desktop in CI |",
+      "replace": "| No interactive desktop in CI | UIA needs a logged-in, unlocked desktop session: run the agent interactively, not as a service |"
+    },
+    {
+      "find": "Attach the process to a Job Object so it is **automatically terminated** when\nthe test fixture's job handle is GC'd. Also prevents the app from spawning\nchild processes that escape fixture cleanup.\n",
+      "replace": "Attach the process to a Job Object so it is **automatically terminated** when\nthe last handle to the job is closed: in the fixture teardown, or when the test\nprocess dies. Child processes the app starts join the same job.\n"
+    },
+    {
+      "find": "def restrict_process(pid: int):\n    \"\"\"\n    Attach the process to a Job Object that prevents it from:\n    - spawning processes outside the job (LIMIT_KILL_ON_JOB_CLOSE)\n    Does NOT block network — use Windows Firewall rules for that.\n    \"\"\"\n    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000\n    # Minimal rights: SET_QUOTA (0x0100) | TERMINATE (0x0001)\n    PROCESS_SET_QUOTA_AND_TERMINATE    = 0x0101\n\n    kernel32 = ctypes.windll.kernel32\n    job   = kernel32.CreateJobObjectW(None, None)\n    hproc = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE, False, pid)\n\n    # Correct struct layout — LimitFlags is at offset +16, not +44\n    class JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):\n        _fields_ = [\n            (\"PerProcessUserTimeLimit\", wt.LARGE_INTEGER),\n            (\"PerJobUserTimeLimit\",     wt.LARGE_INTEGER),\n            (\"LimitFlags\",             wt.DWORD),\n            (\"MinimumWorkingSetSize\",   ctypes.c_size_t),\n            (\"MaximumWorkingSetSize\",   ctypes.c_size_t),\n            (\"ActiveProcessLimit\",      wt.DWORD),\n            (\"Affinity\",               ctypes.c_size_t),\n            (\"PriorityClass\",          wt.DWORD),\n            (\"SchedulingClass\",        wt.DWORD),\n        ]\n\n    info = JOBOBJECT_BASIC_LIMIT_INFORMATION()\n    info.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE\n    ok = kernel32.SetInformationJobObject(job, 2, ctypes.byref(info), ctypes.sizeof(info))\n    if not ok:\n        raise ctypes.WinError()\n    kernel32.AssignProcessToJobObject(job, hproc)\n    kernel32.CloseHandle(hproc)\n    return job  # keep alive — job closes (kills proc) when GC'd\n\n# After proc = subprocess.Popen(...):  job = restrict_process(proc.pid)",
+      "replace": "class BasicLimits(ctypes.Structure):\n    _fields_ = [\n        (\"PerProcessUserTimeLimit\", wt.LARGE_INTEGER),\n        (\"PerJobUserTimeLimit\",     wt.LARGE_INTEGER),\n        (\"LimitFlags\",              wt.DWORD),\n        (\"MinimumWorkingSetSize\",   ctypes.c_size_t),\n        (\"MaximumWorkingSetSize\",   ctypes.c_size_t),\n        (\"ActiveProcessLimit\",      wt.DWORD),\n        (\"Affinity\",                ctypes.c_size_t),\n        (\"PriorityClass\",           wt.DWORD),\n        (\"SchedulingClass\",         wt.DWORD),\n    ]\n\nclass ExtendedLimits(ctypes.Structure):\n    _fields_ = [\n        (\"BasicLimitInformation\", BasicLimits),\n        (\"IoInfo\",                ctypes.c_ulonglong * 6),  # IO_COUNTERS\n        (\"ProcessMemoryLimit\",    ctypes.c_size_t),\n        (\"JobMemoryLimit\",        ctypes.c_size_t),\n        (\"PeakProcessMemoryUsed\", ctypes.c_size_t),\n        (\"PeakJobMemoryUsed\",     ctypes.c_size_t),\n    ]\n\nkernel32 = ctypes.WinDLL(\"kernel32\", use_last_error=True)\nkernel32.CreateJobObjectW.restype = wt.HANDLE\nkernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wt.LPCWSTR]\nkernel32.OpenProcess.restype = wt.HANDLE\nkernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]\nkernel32.SetInformationJobObject.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD]\nkernel32.AssignProcessToJobObject.argtypes = [wt.HANDLE, wt.HANDLE]\nkernel32.CloseHandle.argtypes = [wt.HANDLE]\n\ndef restrict_process(pid: int):\n    \"\"\"\n    Attach the process to a Job Object that is killed when its handle closes.\n    Does NOT block network: use Windows Firewall rules for that.\n    \"\"\"\n    # KILL_ON_JOB_CLOSE works only through the extended structure (class 9), not the basic one (class 2)\n    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000\n    JobObjectExtendedLimitInformation  = 9\n    # Minimal rights: SET_QUOTA (0x0100) | TERMINATE (0x0001)\n    PROCESS_SET_QUOTA_AND_TERMINATE    = 0x0101\n\n    job = kernel32.CreateJobObjectW(None, None)\n    if not job:\n        raise ctypes.WinError(ctypes.get_last_error())\n    info = ExtendedLimits()\n    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE\n    if not kernel32.SetInformationJobObject(\n        job, JobObjectExtendedLimitInformation, ctypes.byref(info), ctypes.sizeof(info)\n    ):\n        raise ctypes.WinError(ctypes.get_last_error())\n\n    hproc = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE, False, pid)\n    if not hproc:\n        raise ctypes.WinError(ctypes.get_last_error())\n    assigned = kernel32.AssignProcessToJobObject(job, hproc)\n    error = ctypes.get_last_error()\n    kernel32.CloseHandle(hproc)\n    if not assigned:\n        raise ctypes.WinError(error)\n    return job  # a plain handle: Python never closes it for you\n\n# After proc = subprocess.Popen(...):  job = restrict_process(proc.pid)\n# In the fixture teardown:             kernel32.CloseHandle(job)  # kills what is left in the job"
+    },
+    {
+      "find": "      Windows Sandbox starts with no Python. Install it silently first,\n      then install deps and run tests.",
+      "replace": "      Windows Sandbox starts with no WinGet and no Python. Install both\n      first, then install deps and run tests."
+    },
+    {
+      "find": "    <Command>powershell -Command \"\n      winget install",
+      "replace": "    <Command>powershell -ExecutionPolicy Bypass -Command \"\n      Install-PackageProvider -Name NuGet -Force;\n      Install-Module -Name Microsoft.WinGet.Client -Force -Repository PSGallery;\n      Repair-WinGetPackageManager -AllUsers;\n      $env:APP_PATH = 'C:\\app\\MyApp.exe'; $env:APP_TITLE = 'My Application';\n      winget install"
+    }
+  ],
+  "ecc/skills/browser-qa/SKILL.md": [
+    {
+      "find": "`mChild__claude-in-chrome__*`",
+      "replace": "`mcp__claude-in-chrome__*`"
+    },
+    {
+      "find": "- Playwright via `mcp__browserbase__*`",
+      "replace": "- Playwright MCP via `mcp__playwright__*`"
+    }
+  ],
+  "ecc/skills/click-path-audit/SKILL.md": [
+    {
+      "find": "Agent 1 MUST complete first. Its output is input for all other agents.",
+      "replace": "Agent 1 runs first and alone: its output is input for all other agents."
+    },
+    {
+      "find": "use systematic-debugging\n",
+      "replace": "use the `debugging` skill\n"
+    },
+    {
+      "find": "- Run AFTER `/superpowers:systematic-debugging` (which finds the other 54 bug types)\n- Run BEFORE `/superpowers:verification-before-completion` (which verifies fixes work)\n- Feeds into `/superpowers:test-driven-development` — every bug found here should get a test\n",
+      "replace": "- Run after the `debugging` skill, which finds the other kinds of bug\n- Run before `verification-loop`, which verifies that fixes work\n- Feeds into `tdd-workflow`: every bug found here should get a test\n"
+    }
+  ],
+  "ecc/commands/jira.md": [
+    {
+      "find": "Add `jira` to your `mcpServers` config (see `mcp-configs/mcp-servers.json` for the template).",
+      "replace": "Add `jira` to your `mcpServers` config (the `jira-integration` skill has the template)."
+    },
+    {
+      "find": "- **MCP config:** `mcp-configs/mcp-servers.json` → `jira`\n",
+      "replace": ""
+    }
+  ],
+  "ecc/skills/jira-integration/SKILL.md": [
+    {
+      "find": "      \"JIRA_EMAIL\": \"your.email@example.com\",",
+      "replace": "      \"JIRA_USERNAME\": \"your.email@example.com\","
+    },
+    {
+      "find": "Prefer setting `JIRA_URL`, `JIRA_EMAIL`, and `JIRA_API_TOKEN` in",
+      "replace": "Prefer setting `JIRA_URL`, `JIRA_USERNAME`, and `JIRA_API_TOKEN` in"
+    },
+    {
+      "find": "  --data-urlencode \"jql=project = PROJ AND status = 'In Progress'\" \\\n  \"$JIRA_URL/rest/api/3/search\"\n```\n",
+      "replace": "  --data-urlencode \"jql=project = PROJ AND status = 'In Progress'\" \\\n  --data-urlencode \"fields=summary,status,assignee\" \\\n  \"$JIRA_URL/rest/api/3/search/jql\"\n```\n\nAtlassian removed the older `/rest/api/3/search`. The new endpoint returns only issue ids unless you ask for `fields`, and pages with `nextPageToken` instead of `startAt`.\n"
+    }
+  ],
+  "ecc/agents/docs-lookup.md": [
+    {
+      "find": "a code block for `middleware.ts` (or equivalent) from the docs.",
+      "replace": "a code block from the docs for `proxy.ts` (`middleware.ts` before Next.js 16)."
+    },
+    {
+      "find": "- You DO NOT: Make up API details",
+      "replace": "- You do not: Make up API details"
+    }
+  ],
+  "ecc/skills/documentation-lookup/SKILL.md": [
+    {
+      "find": "include a minimal `middleware.ts` example",
+      "replace": "include a minimal `proxy.ts` example (`middleware.ts` before Next.js 16)"
+    }
+  ],
+  "ecc/skills/flox-environments/SKILL.md": [
+    {
+      "find": "nodejs.version = \"^20.0\"          # Semver range: latest 20.x",
+      "replace": "nodejs.version = \"^24.0\"          # Semver range: latest 24.x"
+    },
+    {
+      "find": "nodejs.version = \"^20.0\"\n",
+      "replace": "nodejs.version = \"^24.0\"\n"
+    },
+    {
+      "find": "# macOS frameworks\nSecurity.pkg-path = \"darwin.apple_sdk.frameworks.Security\"\nSecurity.systems = [\"x86_64-darwin\", \"aarch64-darwin\"]\n",
+      "replace": "# macOS-only tools\nxcodegen.pkg-path = \"xcodegen\"\nxcodegen.systems = [\"x86_64-darwin\", \"aarch64-darwin\"]\n"
+    },
+    {
+      "find": "# IMPORTANT: gcc alone doesn't expose",
+      "replace": "# gcc alone doesn't expose"
+    },
+    {
+      "find": "[include]\nbase.floxhub = \"myorg/python-base\"",
+      "replace": "[include]\nenvironments = [{ remote = \"myorg/python-base\" }]"
+    }
+  ],
+  "ecc/skills/uncloud/SKILL.md": [
+    {
+      "find": "      - db-data:/var/lib/postgresql/data\n",
+      "replace": "      - db-data:/var/lib/postgresql   # postgres 18+; up to 17 it is /var/lib/postgresql/data\n"
+    },
+    {
+      "find": "          admin $2a$14$...\n",
+      "replace": "          admin $$2a$$14$$...   # double every $ of the hash, or Compose interpolates it\n"
+    }
+  ],
+  "ecc/commands/pr.md": [
+    {
+      "find": "gh pr checks --json name,status,conclusion",
+      "replace": "gh pr checks --json name,state,bucket"
+    }
+  ],
+  "ecc/skills/git-workflow/SKILL.md": [
+    {
+      "find": "# NEVER rebase branches that:\n- Have been pushed to a shared repository\n- Other people have based work on",
+      "replace": "# Do not rebase branches that:\n- Other people have pulled or based work on"
+    },
+    {
+      "find": "# Automatic merge failed; fix conflicts and then commit the result.\n```\n",
+      "replace": "# Automatic merge failed; fix conflicts and then commit the result.\n\n# This was only a check: leave the merge again\ngit merge --abort\n```\n"
+    },
+    {
+      "find": "npx conventional-changelog -i CHANGELOG.md -s",
+      "replace": "npm install --save-dev conventional-changelog conventional-changelog-angular\nnpx conventional-changelog -p angular   # updates CHANGELOG.md in place"
+    }
+  ],
+  "ecc/skills/conventional-commit-review/SKILL.md": [
+    {
+      "find": "some, like this repository's own history, cluster closer to",
+      "replace": "others cluster closer to"
+    }
+  ],
+  "ecc/skills/deployment-patterns/SKILL.md": [
+    {
+      "find": "RUN npm ci --production=false",
+      "replace": "RUN npm ci"
+    },
+    {
+      "find": "RUN npm prune --production",
+      "replace": "RUN npm prune --omit=dev"
+    },
+    {
+      "find": "FROM golang:1.22-alpine AS builder",
+      "replace": "FROM golang:1.27-alpine AS builder"
+    },
+    {
+      "find": "FROM alpine:3.19 AS runner",
+      "replace": "FROM alpine:3.25 AS runner"
+    },
+    {
+      "find": "    if: github.ref == 'refs/heads/main'\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/setup-buildx-action@v3",
+      "replace": "    if: github.ref == 'refs/heads/main'\n    permissions:\n      contents: read\n      packages: write   # push to ghcr.io\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/setup-buildx-action@v3"
+    },
+    {
+      "find": "# Railway: redeploy previous commit\nrailway up --commit <previous-sha>",
+      "replace": "# Railway: deploy an earlier commit of the connected repository\nrailway redeploy --commit <previous-sha>"
+    },
+    {
+      "find": "# Database: rollback migration (if reversible)\nnpx prisma migrate resolve --rolled-back <migration-name>",
+      "replace": "# Database: undo a schema change with a new forward migration.\n# prisma migrate resolve --rolled-back only marks a failed migration in the history\n# table so that it can be applied again; it changes nothing in the schema\nnpx prisma migrate resolve --rolled-back <migration-name>"
+    }
+  ],
+  "ecc/skills/kubernetes-patterns/SKILL.md": [
+    {
+      "find": "### Ingress with TLS\n",
+      "replace": "### Ingress with TLS\n\nThe example uses ingress-nginx, which was retired in March 2026 and gets no more security fixes. Keep it only for clusters that still run it; for new ones, use Gateway API or [another controller](https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/) and change `ingressClassName` and the annotations.\n"
+    },
+    {
+      "find": "Prevent too many pods going down during node drains or rolling updates:",
+      "replace": "Prevent too many pods going down during node drains and other evictions. A PDB does not limit rolling updates; the Deployment's `maxUnavailable` does that:"
+    },
+    {
+      "find": "  minAvailable: 2           # OR use maxUnavailable: 1",
+      "replace": "  maxUnavailable: 1         # minAvailable equal to the replica count would block every drain"
+    },
+    {
+      "find": "restartPolicy: OnFailure    # Never for Jobs (not Always)",
+      "replace": "restartPolicy: OnFailure    # Jobs accept OnFailure or Never"
+    },
+    {
+      "find": "# NEVER — use Secret or external secrets manager",
+      "replace": "# Readable by anyone who can read ConfigMaps — use Secret or external secrets manager"
+    },
+    {
+      "find": "# BAD: restartPolicy: Always in a Job (causes infinite restart loop)",
+      "replace": "# BAD: restartPolicy: Always in a Job (the API server rejects it)"
+    }
+  ],
+  "ecc/commands/plan-prd.md": [
+    {
+      "find": "\nBackground on the staged markdown flow: [docs/PLAN-PRD-PATTERN.md](../docs/PLAN-PRD-PATTERN.md).\n",
+      "replace": ""
+    }
+  ],
+  "ecc/agents/java-build-resolver.md": [
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
+    }
+  ],
+  "ecc/agents/django-build-resolver.md": [
+    {
+      "find": "You DO NOT refactor or rewrite code",
+      "replace": "You do not refactor or rewrite code"
+    }
+  ],
+  "ecc/agents/rag-pipeline-reviewer.md": [
+    {
+      "find": "- What you DO NOT do:",
+      "replace": "- What you do not do:"
+    }
+  ],
+  "ecc/skills/dart-flutter-patterns/SKILL.md": [
+    {
+      "find": "// CRITICAL — always check mounted after any await in StatefulWidget",
+      "replace": "// Check mounted after every await in a StatefulWidget: the widget may be gone by then"
+    },
+    {
+      "find": "sealed class AsyncState<T> {}\n",
+      "replace": "sealed class AsyncState<T> { const AsyncState(); }\n"
+    },
+    {
+      "find": "  final cart = ref.watch(cartNotifierProvider);\n  final products = ref.watch(productsProvider).valueOrNull ?? [];\n  return cart.fold(0.0, (total, item) {\n    final product",
+      "replace": "  final cart = ref.watch(cartProvider);\n  final products = ref.watch(productsProvider).value ?? [];\n  return cart.fold(0.0, (total, item) {\n    final product"
+    },
+    {
+      "find": "  final cart = ref.watch(cartNotifierProvider);\n  final products = ref.watch(productsProvider).valueOrNull ?? [];\n  return cart.fold(0.0, (total, item) {\n    // first",
+      "replace": "  final cart = ref.watch(cartProvider);\n  final products = ref.watch(productsProvider).value ?? []; // 2.x: valueOrNull\n  return cart.fold(0.0, (total, item) {\n    // first"
+    },
+    {
+      "find": "int cartCount(Ref ref) => ref.watch(cartNotifierProvider).length;",
+      "replace": "int cartCount(Ref ref) => ref.watch(cartProvider).length; // riverpod_generator 2.x: cartNotifierProvider"
+    },
+    {
+      "find": "[cartNotifierProvider.overrideWith(",
+      "replace": "[cartProvider.overrideWith("
+    },
+    {
+      "find": "sealed class UserState {}\n",
+      "replace": "sealed class UserState {\n  const UserState();\n}\n"
+    },
+    {
+      "find": "@freezed\nclass User with _$User {",
+      "replace": "@freezed\nabstract class User with _$User { // freezed 3+ needs abstract or sealed"
+    },
+    {
+      "find": "        const ExpensiveHeader(), // unnecessarily rebuilt\n        Text('$count'),\n        const ExpensiveFooter(), // unnecessarily rebuilt",
+      "replace": "        ExpensiveHeader(), // not const: unnecessarily rebuilt\n        Text('$count'),\n        ExpensiveFooter(), // not const: unnecessarily rebuilt"
+    },
+    {
+      "find": "class App extends StatelessWidget {\n",
+      "replace": "class App extends StatelessWidget {\n  const App({super.key});\n\n"
+    },
+    {
+      "find": "              ProductDetailPage(id: state.pathParameters['id']!),\n        ),\n      ],\n    ),\n  ],\n);\n",
+      "replace": "              ProductDetailPage(id: state.pathParameters['id']!),\n        ),\n      ],\n    ),\n  ],\n);\n\n// go_router removed GoRouterRefreshStream in 5.0 — define the adapter yourself\nclass GoRouterRefreshStream extends ChangeNotifier {\n  GoRouterRefreshStream(Stream<dynamic> stream) {\n    _subscription = stream.listen((_) => notifyListeners());\n  }\n  late final StreamSubscription<dynamic> _subscription;\n\n  @override\n  void dispose() {\n    _subscription.cancel();\n    super.dispose();\n  }\n}\n"
+    },
+    {
+      "find": "- Rules: `rules/dart/` — coding style, patterns, security, testing, hooks",
+      "replace": "- Rules: `rules/dart-*.md` — coding style, patterns, security, testing"
+    }
+  ],
+  "ecc/rules/arkts/patterns.md": [
+    {
+      "find": "**MUST use** ArkUI State Management V2.",
+      "replace": "Use ArkUI State Management V2."
+    },
+    {
+      "find": "**MUST use** `Navigation` component",
+      "replace": "Use the `Navigation` component"
+    },
+    {
+      "find": "- **NEVER** frequently change `width`, `height`, `padding`, `margin` during animations - severe performance impact",
+      "replace": "- Do not change `width`, `height`, `padding` or `margin` on every animation frame: it costs a lot of performance"
+    },
+    {
+      "find": "V1 decorators are deprecated and must not be used.",
+      "replace": "ArkUI recommends V2 for new development; V1 still works, but don't use its decorators here."
+    },
+    {
+      "find": "param: { id: '123' } })",
+      "replace": "param: '123' }) // an object literal has no inferable type here; pass a class instance instead"
+    },
+    {
+      "find": "- Use `animateTo` for explicit animation control",
+      "replace": "- Use `this.getUIContext().animateTo()` for explicit animation control (the global `animateTo` is deprecated since API 18)"
+    }
+  ],
+  "ecc/rules/arkts/security.md": [
+    {
+      "find": "- **NEVER** hardcode API keys",
+      "replace": "- Never hardcode API keys"
+    },
+    {
+      "find": "import { abilityAccessCtrl, bundleManager, Permissions } from",
+      "replace": "import { abilityAccessCtrl, bundleManager, common, Permissions } from"
+    },
+    {
+      "find": "async function checkAndRequestPermission(permission: Permissions): Promise<boolean> {",
+      "replace": "// Pass this.getUIContext().getHostContext() as common.UIAbilityContext; the global getContext() is deprecated since API 18\nasync function checkAndRequestPermission(context: common.UIAbilityContext, permission: Permissions): Promise<boolean> {"
+    },
+    {
+      "find": "requestPermissionsFromUser(getContext(), [permission])",
+      "replace": "requestPermissionsFromUser(context, [permission])"
+    },
+    {
+      "find": "  const options: huks.HuksOptions = {\n    properties: [\n      { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },\n",
+      "replace": "  // GCM encryption appends the 16-byte authentication tag; decryption needs it as a separate parameter\n  const tagStart = cipherData.length - 16;\n  const options: huks.HuksOptions = {\n    properties: [\n      { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },\n      { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 }, // as generated\n"
+    },
+    {
+      "find": "HUKS_TAG_ASSOCIATED_DATA, value: aad }\n    ],\n    inData: cipherData\n",
+      "replace": "HUKS_TAG_ASSOCIATED_DATA, value: aad },\n      { tag: huks.HuksTag.HUKS_TAG_AE_TAG, value: cipherData.slice(tagStart) }\n    ],\n    inData: cipherData.slice(0, tagStart)\n"
+    },
+    {
+      "find": "  return result.outData;",
+      "replace": "  return result.outData as Uint8Array;"
+    },
+    {
+      "find": "// Validate before navigation\n",
+      "replace": "// Validate before navigation\nimport { url } from '@kit.ArkTS';\n\n"
+    },
+    {
+      "find": "const parsed = new URL(uri);",
+      "replace": "const parsed = url.URL.parseURL(uri);"
+    },
+    {
+      "find": "- Use encrypted preferences for sensitive local data",
+      "replace": "- Use Asset Store Kit for short secrets and an encrypted RDB or KV store for other sensitive local data (Preferences has no encryption)"
+    }
+  ],
+  "ecc/skills/android-clean-architecture/SKILL.md": [
+    {
+      "find": "**Critical**: `domain` must NEVER depend on",
+      "replace": "`domain` must never depend on"
+    },
+    {
+      "find": "            localDataSource.getItemsByCategory(category).map { it.toDomain() }\n        }\n",
+      "replace": "            localDataSource.getItemsByCategory(category).map { it.toDomain() }\n        }.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation\n"
+    },
+    {
+      "find": "            localDataSource.insertItems(listOf(item.toEntity()))\n        }\n",
+      "replace": "            localDataSource.insertItems(listOf(item.toEntity()))\n        }.onFailure { if (it is CancellationException) throw it }\n"
+    },
+    {
+      "find": "    tags = tags.split(\"|\"),",
+      "replace": "    tags = tags.split(\"|\").filter { it.isNotEmpty() }, // \"\".split(\"|\") is [\"\"], not []"
+    },
+    {
+      "find": "    id(\"org.jetbrains.kotlin.multiplatform\")\n}\n\nkotlin {\n    androidTarget()\n",
+      "replace": "    id(\"org.jetbrains.kotlin.multiplatform\")\n    id(\"com.android.kotlin.multiplatform.library\") // Google's plugin; replaces androidTarget() on AGP 9\n}\n\nkotlin {\n    android { /* namespace, compileSdk, minSdk */ }\n"
+    }
+  ],
+  "ecc/skills/prisma-patterns/SKILL.md": [
+    {
+      "find": "# NEVER on shared dev, staging, or production",
+      "replace": "# Local solo dev only, never on shared dev, staging, or production"
+    },
+    {
+      "find": "@updatedAt skipped on bulk writes",
+      "replace": "@updatedAt skipped on raw SQL"
+    },
+    {
+      "find": "> Notable API differences across versions:\n",
+      "replace": "> Everything below is for Prisma 7 and earlier (`prisma-client` / `prisma-client-js` generators). Prisma 8 replaced the client, the schema attributes and the `migrate` commands: `prisma migrate dev` fails there with `CLI.V7_COMMAND`. `npm install prisma` now installs 8, so pin `prisma@7` in a Prisma 7 project, and follow the Prisma 8 docs in a Prisma 8 project.\n>\n> Notable API differences across versions:\n"
+    },
+    {
+      "find": "> - **Newer installs**: the package may be named `prisma` instead of `@prisma/client`; `PrismaClient` may require a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` may live in `prisma.config.ts` instead of `schema.prisma`\n> - CLI commands (`migrate dev`, `migrate deploy`, `generate`) are unchanged across versions",
+      "replace": "> - **Prisma 7**: `PrismaClient` is imported from the generator's `output` path and requires a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` lives in `prisma.config.ts` instead of `schema.prisma`\n> - `migrate dev`, `migrate deploy` and `generate` exist in every version up to 7, but some flags changed (see `migrate diff` below)"
+    },
+    {
+      "find": "on `update` and `upsert` only (see Anti-Patterns for bulk update trap).",
+      "replace": "on every Prisma Client update, `updateMany` included, but not on raw SQL (see Anti-Patterns)."
+    },
+    {
+      "find": "| Prisma 5 note | Uses JOIN by default (`relationJoins`) | Same |",
+      "replace": "| Relation loading | One extra query per relation; a single JOIN only with the `relationJoins` preview feature | Same |"
+    },
+    {
+      "find": "// Array form — batched in one round trip",
+      "replace": "// Array form — runs in order inside one transaction"
+    },
+    {
+      "find": "// GOOD: single query\n",
+      "replace": "// GOOD: two queries in total, however many users\n"
+    },
+    {
+      "find": "With Prisma 5+ `relationJoins`, the",
+      "replace": "With the `relationJoins` preview feature enabled (Prisma 5+), the"
+    },
+    {
+      "find": "Embed connection params directly in `DATABASE_URL` — string",
+      "replace": "Up to Prisma 6, embed connection params directly in `DATABASE_URL` — string"
+    },
+    {
+      "find": "(e.g. `?schema=public`):",
+      "replace": "(e.g. `?schema=public`). With a driver adapter (Prisma 7) these parameters are ignored: set the pool size on the adapter instead."
+    },
+    {
+      "find": "# .env — preferred: embed params in the URL",
+      "replace": "# .env — Prisma 6 and earlier: embed params in the URL"
+    },
+    {
+      "find": "// cap pool to 1 per instance; connection_limit and pool_timeout controlled via DATABASE_URL",
+      "replace": "// cap pool to 1 per instance"
+    },
+    {
+      "find": "  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),\n});\n\n// Direct setup (if your Prisma install does not require an adapter):",
+      "replace": "  // pg's pool defaults to max 10 and ignores connection_limit in the URL\n  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 20_000 }),\n});\n\n// Direct setup (if your Prisma install does not require an adapter; limits come from DATABASE_URL):"
+    },
+    {
+      "find": "# Check drift without applying\n",
+      "replace": "# Check drift without applying (Prisma 7; the shadow database URL comes from prisma.config.ts.\n# Up to Prisma 6: --to-schema-datamodel and --shadow-database-url)\n"
+    },
+    {
+      "find": "  --to-schema-datamodel ./prisma/schema.prisma \\\n  --shadow-database-url \"$SHADOW_DATABASE_URL\"",
+      "replace": "  --to-schema ./prisma/schema.prisma"
+    },
+    {
+      "find": "### Manually editing a migration file breaks future deploys\n\nPrisma checksums every migration file. Editing after apply causes `P3006 checksum mismatch` on every environment where the original already ran. Create a new migration instead.",
+      "replace": "### Never edit a migration file after it was applied\n\nPrisma checksums every migration file. After an edit, `migrate dev` reports that the migration was modified after it was applied and wants to reset the database, while `migrate deploy` ignores the edit, so environments silently drift apart. Create a new migration instead."
+    },
+    {
+      "find": "### `@updatedAt` does not fire on `updateMany`\n\n`@updatedAt` is set automatically only on `update` and `upsert`. Bulk writes leave it stale.\n\n```ts\n// BAD: updatedAt stays at its old value\nawait prisma.post.updateMany({ where: { authorId }, data: { published: true } });\n\n// GOOD\nawait prisma.post.updateMany({\n  where: { authorId },\n  data: { published: true, updatedAt: new Date() },\n});\n```",
+      "replace": "### `@updatedAt` does not fire on raw SQL\n\nPrisma Client sets `@updatedAt`, not the database. `update`, `upsert` and `updateMany` all set it; raw SQL and other writers leave it stale.\n\n```ts\n// BAD: updatedAt stays at its old value\nawait prisma.$executeRaw`UPDATE \"Post\" SET \"published\" = true WHERE \"authorId\" = ${authorId}`;\n\n// GOOD\nawait prisma.$executeRaw`UPDATE \"Post\" SET \"published\" = true, \"updatedAt\" = now() WHERE \"authorId\" = ${authorId}`;\n```"
+    },
+    {
+      "find": "`findUniqueOrThrow` requires a unique constraint field in `where` — adding `deletedAt: null` alongside `id` breaks the type because `{ id, deletedAt }` is not a compound unique constraint. Use `findFirstOrThrow` instead.",
+      "replace": "Since Prisma 5, `findUniqueOrThrow` accepts extra filters next to the unique field, so add `deletedAt: null`. On Prisma 4 and earlier that is a type error: use `findFirstOrThrow` there."
+    },
+    {
+      "find": "// BAD: Prisma type error — { id, deletedAt } is not a unique constraint\n",
+      "replace": "// GOOD (Prisma 5+)\n"
+    },
+    {
+      "find": "// GOOD: findFirstOrThrow supports",
+      "replace": "// GOOD on every version: findFirstOrThrow supports"
+    },
+    {
+      "find": "| `connection_limit=1` + external pooler in serverless |",
+      "replace": "| Pool size 1 (`max: 1` on the adapter, `connection_limit=1` up to Prisma 6) + external pooler in serverless |"
+    },
+    {
+      "find": "| Set `updatedAt: new Date()` manually in `updateMany` | `@updatedAt` skips bulk writes |",
+      "replace": "| Set `updatedAt` yourself in raw SQL | `@updatedAt` is applied by Prisma Client, not the database |"
+    }
+  ],
+  "ecc/skills/springboot-patterns/SKILL.md": [
+    {
+      "find": "you MUST configure",
+      "replace": "you must configure"
+    }
+  ],
+  "ecc/skills/perl-patterns/SKILL.md": [
+    {
+      "find": "# NEVER do this",
+      "replace": "# A path like \"rm -rf x |\" runs as a command"
+    },
+    {
+      "find": "open FH, $filename;                     # NEVER",
+      "replace": "open FH, $filename;                     # Global handle, mode taken from the name"
+    }
+  ],
+  "ecc/skills/perl-testing/SKILL.md": [
+    {
+      "find": "# NEVER — leaks across tests",
+      "replace": "# Leaks across tests"
+    }
+  ],
+  "ecc/skills/healthcare-cdss-patterns/SKILL.md": [
+    {
+      "find": "Critical alerts must NEVER be",
+      "replace": "Critical alerts must never be"
+    }
+  ],
+  "ecc/skills/healthcare-emr-patterns/SKILL.md": [
+    {
+      "find": "- Drug interactions MUST alert",
+      "replace": "- Drug interactions must alert"
+    },
+    {
+      "find": "- Abnormal lab values MUST be",
+      "replace": "- Abnormal lab values must be"
+    },
+    {
+      "find": "- Critical vitals MUST trigger",
+      "replace": "- Critical vitals must trigger"
     }
   ],
   "ecc/skills/nextjs-turbopack/SKILL.md": [
@@ -1263,52 +2231,6 @@
       "replace": "sealed class UserState { const UserState(); }\nclass UserInitial"
     }
   ],
-  "ecc/skills/dart-flutter-patterns/SKILL.md": [
-    {
-      "find": "sealed class AsyncState<T> {}\n",
-      "replace": "sealed class AsyncState<T> { const AsyncState(); }\n"
-    },
-    {
-      "find": "  final cart = ref.watch(cartNotifierProvider);\n  final products = ref.watch(productsProvider).valueOrNull ?? [];\n  return cart.fold(0.0, (total, item) {\n    final product",
-      "replace": "  final cart = ref.watch(cartProvider);\n  final products = ref.watch(productsProvider).value ?? [];\n  return cart.fold(0.0, (total, item) {\n    final product"
-    },
-    {
-      "find": "  final cart = ref.watch(cartNotifierProvider);\n  final products = ref.watch(productsProvider).valueOrNull ?? [];\n  return cart.fold(0.0, (total, item) {\n    // first",
-      "replace": "  final cart = ref.watch(cartProvider);\n  final products = ref.watch(productsProvider).value ?? []; // 2.x: valueOrNull\n  return cart.fold(0.0, (total, item) {\n    // first"
-    },
-    {
-      "find": "int cartCount(Ref ref) => ref.watch(cartNotifierProvider).length;",
-      "replace": "int cartCount(Ref ref) => ref.watch(cartProvider).length; // riverpod_generator 2.x: cartNotifierProvider"
-    },
-    {
-      "find": "[cartNotifierProvider.overrideWith(",
-      "replace": "[cartProvider.overrideWith("
-    },
-    {
-      "find": "sealed class UserState {}\n",
-      "replace": "sealed class UserState {\n  const UserState();\n}\n"
-    },
-    {
-      "find": "@freezed\nclass User with _$User {",
-      "replace": "@freezed\nabstract class User with _$User { // freezed 3+ needs abstract or sealed"
-    },
-    {
-      "find": "        const ExpensiveHeader(), // unnecessarily rebuilt\n        Text('$count'),\n        const ExpensiveFooter(), // unnecessarily rebuilt",
-      "replace": "        ExpensiveHeader(), // not const: unnecessarily rebuilt\n        Text('$count'),\n        ExpensiveFooter(), // not const: unnecessarily rebuilt"
-    },
-    {
-      "find": "class App extends StatelessWidget {\n",
-      "replace": "class App extends StatelessWidget {\n  const App({super.key});\n\n"
-    },
-    {
-      "find": "              ProductDetailPage(id: state.pathParameters['id']!),\n        ),\n      ],\n    ),\n  ],\n);\n",
-      "replace": "              ProductDetailPage(id: state.pathParameters['id']!),\n        ),\n      ],\n    ),\n  ],\n);\n\n// go_router removed GoRouterRefreshStream in 5.0 — define the adapter yourself\nclass GoRouterRefreshStream extends ChangeNotifier {\n  GoRouterRefreshStream(Stream<dynamic> stream) {\n    _subscription = stream.listen((_) => notifyListeners());\n  }\n  late final StreamSubscription<dynamic> _subscription;\n\n  @override\n  void dispose() {\n    _subscription.cancel();\n    super.dispose();\n  }\n}\n"
-    },
-    {
-      "find": "- Rules: `rules/dart/` — coding style, patterns, security, testing, hooks",
-      "replace": "- Rules: `rules/dart-*.md` — coding style, patterns, security, testing"
-    }
-  ],
   "ecc/skills/foundation-models-on-device/SKILL.md": [
     {
       "find": "    func call(arguments: Arguments) async throws -> ToolOutput {",
@@ -1393,96 +2315,6 @@
       "replace": "```swift\n// Server-side Swift and command-line tools; a shipped app has no such variable\nlet apiKey = ProcessInfo"
     }
   ],
-  "ecc/skills/prisma-patterns/SKILL.md": [
-    {
-      "find": "@updatedAt skipped on bulk writes",
-      "replace": "@updatedAt skipped on raw SQL"
-    },
-    {
-      "find": "> Notable API differences across versions:\n",
-      "replace": "> Everything below is for Prisma 7 and earlier (`prisma-client` / `prisma-client-js` generators). Prisma 8 replaced the client, the schema attributes and the `migrate` commands: `prisma migrate dev` fails there with `CLI.V7_COMMAND`. `npm install prisma` now installs 8, so pin `prisma@7` in a Prisma 7 project, and follow the Prisma 8 docs in a Prisma 8 project.\n>\n> Notable API differences across versions:\n"
-    },
-    {
-      "find": "> - **Newer installs**: the package may be named `prisma` instead of `@prisma/client`; `PrismaClient` may require a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` may live in `prisma.config.ts` instead of `schema.prisma`\n> - CLI commands (`migrate dev`, `migrate deploy`, `generate`) are unchanged across versions",
-      "replace": "> - **Prisma 7**: `PrismaClient` is imported from the generator's `output` path and requires a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` lives in `prisma.config.ts` instead of `schema.prisma`\n> - `migrate dev`, `migrate deploy` and `generate` exist in every version up to 7, but some flags changed (see `migrate diff` below)"
-    },
-    {
-      "find": "on `update` and `upsert` only (see Anti-Patterns for bulk update trap).",
-      "replace": "on every Prisma Client update, `updateMany` included, but not on raw SQL (see Anti-Patterns)."
-    },
-    {
-      "find": "| Prisma 5 note | Uses JOIN by default (`relationJoins`) | Same |",
-      "replace": "| Relation loading | One extra query per relation; a single JOIN only with the `relationJoins` preview feature | Same |"
-    },
-    {
-      "find": "// Array form — batched in one round trip",
-      "replace": "// Array form — runs in order inside one transaction"
-    },
-    {
-      "find": "// GOOD: single query\n",
-      "replace": "// GOOD: two queries in total, however many users\n"
-    },
-    {
-      "find": "With Prisma 5+ `relationJoins`, the",
-      "replace": "With the `relationJoins` preview feature enabled (Prisma 5+), the"
-    },
-    {
-      "find": "Embed connection params directly in `DATABASE_URL` — string",
-      "replace": "Up to Prisma 6, embed connection params directly in `DATABASE_URL` — string"
-    },
-    {
-      "find": "(e.g. `?schema=public`):",
-      "replace": "(e.g. `?schema=public`). With a driver adapter (Prisma 7) these parameters are ignored: set the pool size on the adapter instead."
-    },
-    {
-      "find": "# .env — preferred: embed params in the URL",
-      "replace": "# .env — Prisma 6 and earlier: embed params in the URL"
-    },
-    {
-      "find": "// cap pool to 1 per instance; connection_limit and pool_timeout controlled via DATABASE_URL",
-      "replace": "// cap pool to 1 per instance"
-    },
-    {
-      "find": "  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),\n});\n\n// Direct setup (if your Prisma install does not require an adapter):",
-      "replace": "  // pg's pool defaults to max 10 and ignores connection_limit in the URL\n  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 20_000 }),\n});\n\n// Direct setup (if your Prisma install does not require an adapter; limits come from DATABASE_URL):"
-    },
-    {
-      "find": "# Check drift without applying\n",
-      "replace": "# Check drift without applying (Prisma 7; the shadow database URL comes from prisma.config.ts.\n# Up to Prisma 6: --to-schema-datamodel and --shadow-database-url)\n"
-    },
-    {
-      "find": "  --to-schema-datamodel ./prisma/schema.prisma \\\n  --shadow-database-url \"$SHADOW_DATABASE_URL\"",
-      "replace": "  --to-schema ./prisma/schema.prisma"
-    },
-    {
-      "find": "### Manually editing a migration file breaks future deploys\n\nPrisma checksums every migration file. Editing after apply causes `P3006 checksum mismatch` on every environment where the original already ran. Create a new migration instead.",
-      "replace": "### Never edit a migration file after it was applied\n\nPrisma checksums every migration file. After an edit, `migrate dev` reports that the migration was modified after it was applied and wants to reset the database, while `migrate deploy` ignores the edit, so environments silently drift apart. Create a new migration instead."
-    },
-    {
-      "find": "### `@updatedAt` does not fire on `updateMany`\n\n`@updatedAt` is set automatically only on `update` and `upsert`. Bulk writes leave it stale.\n\n```ts\n// BAD: updatedAt stays at its old value\nawait prisma.post.updateMany({ where: { authorId }, data: { published: true } });\n\n// GOOD\nawait prisma.post.updateMany({\n  where: { authorId },\n  data: { published: true, updatedAt: new Date() },\n});\n```",
-      "replace": "### `@updatedAt` does not fire on raw SQL\n\nPrisma Client sets `@updatedAt`, not the database. `update`, `upsert` and `updateMany` all set it; raw SQL and other writers leave it stale.\n\n```ts\n// BAD: updatedAt stays at its old value\nawait prisma.$executeRaw`UPDATE \"Post\" SET \"published\" = true WHERE \"authorId\" = ${authorId}`;\n\n// GOOD\nawait prisma.$executeRaw`UPDATE \"Post\" SET \"published\" = true, \"updatedAt\" = now() WHERE \"authorId\" = ${authorId}`;\n```"
-    },
-    {
-      "find": "`findUniqueOrThrow` requires a unique constraint field in `where` — adding `deletedAt: null` alongside `id` breaks the type because `{ id, deletedAt }` is not a compound unique constraint. Use `findFirstOrThrow` instead.",
-      "replace": "Since Prisma 5, `findUniqueOrThrow` accepts extra filters next to the unique field, so add `deletedAt: null`. On Prisma 4 and earlier that is a type error: use `findFirstOrThrow` there."
-    },
-    {
-      "find": "// BAD: Prisma type error — { id, deletedAt } is not a unique constraint\n",
-      "replace": "// GOOD (Prisma 5+)\n"
-    },
-    {
-      "find": "// GOOD: findFirstOrThrow supports",
-      "replace": "// GOOD on every version: findFirstOrThrow supports"
-    },
-    {
-      "find": "| `connection_limit=1` + external pooler in serverless |",
-      "replace": "| Pool size 1 (`max: 1` on the adapter, `connection_limit=1` up to Prisma 6) + external pooler in serverless |"
-    },
-    {
-      "find": "| Set `updatedAt: new Date()` manually in `updateMany` | `@updatedAt` skips bulk writes |",
-      "replace": "| Set `updatedAt` yourself in raw SQL | `@updatedAt` is applied by Prisma Client, not the database |"
-    }
-  ],
   "ecc/skills/motion-foundations/SKILL.md": [
     {
       "find": "2. **`initial` must match server output.** If the server renders `opacity: 1`, the `initial` prop must also be `opacity: 1`. No exceptions.",
@@ -1541,24 +2373,6 @@
     {
       "find": "            dragConstraints={{ top: 0 }}\n            style={{ y, opacity }}\n            onDragEnd={(_, info) => {\n              if (info.offset.y > 120 || info.velocity.y > 500) onClose()",
       "replace": "            dragConstraints={{ top: 0 }}\n            dragSnapToOrigin\n            style={{ y, opacity }}\n            onDragEnd={(_, info) => {\n              if (info.offset.y > 120 || (info.offset.y > 20 && info.velocity.y > 500)) onClose()"
-    }
-  ],
-  "ecc/skills/android-clean-architecture/SKILL.md": [
-    {
-      "find": "            localDataSource.getItemsByCategory(category).map { it.toDomain() }\n        }\n",
-      "replace": "            localDataSource.getItemsByCategory(category).map { it.toDomain() }\n        }.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation\n"
-    },
-    {
-      "find": "            localDataSource.insertItems(listOf(item.toEntity()))\n        }\n",
-      "replace": "            localDataSource.insertItems(listOf(item.toEntity()))\n        }.onFailure { if (it is CancellationException) throw it }\n"
-    },
-    {
-      "find": "    tags = tags.split(\"|\"),",
-      "replace": "    tags = tags.split(\"|\").filter { it.isNotEmpty() }, // \"\".split(\"|\") is [\"\"], not []"
-    },
-    {
-      "find": "    id(\"org.jetbrains.kotlin.multiplatform\")\n}\n\nkotlin {\n    androidTarget()\n",
-      "replace": "    id(\"org.jetbrains.kotlin.multiplatform\")\n    id(\"com.android.kotlin.multiplatform.library\") // Google's plugin; replaces androidTarget() on AGP 9\n}\n\nkotlin {\n    android { /* namespace, compileSdk, minSdk */ }\n"
     }
   ],
   "ecc/skills/compose-multiplatform-patterns/SKILL.md": [
@@ -1781,58 +2595,6 @@
     {
       "find": "    init {\n        test(\"getUser returns user\") {",
       "replace": "    init {\n        extension(KoinExtension(testModule)) // extensions() is final since Kotest 6\n\n        test(\"getUser returns user\") {"
-    }
-  ],
-  "ecc/rules/arkts/patterns.md": [
-    {
-      "find": "V1 decorators are deprecated and must not be used.",
-      "replace": "ArkUI recommends V2 for new development; V1 still works, but don't use its decorators here."
-    },
-    {
-      "find": "param: { id: '123' } })",
-      "replace": "param: '123' }) // an object literal has no inferable type here; pass a class instance instead"
-    },
-    {
-      "find": "- Use `animateTo` for explicit animation control",
-      "replace": "- Use `this.getUIContext().animateTo()` for explicit animation control (the global `animateTo` is deprecated since API 18)"
-    }
-  ],
-  "ecc/rules/arkts/security.md": [
-    {
-      "find": "import { abilityAccessCtrl, bundleManager, Permissions } from",
-      "replace": "import { abilityAccessCtrl, bundleManager, common, Permissions } from"
-    },
-    {
-      "find": "async function checkAndRequestPermission(permission: Permissions): Promise<boolean> {",
-      "replace": "// Pass this.getUIContext().getHostContext() as common.UIAbilityContext; the global getContext() is deprecated since API 18\nasync function checkAndRequestPermission(context: common.UIAbilityContext, permission: Permissions): Promise<boolean> {"
-    },
-    {
-      "find": "requestPermissionsFromUser(getContext(), [permission])",
-      "replace": "requestPermissionsFromUser(context, [permission])"
-    },
-    {
-      "find": "  const options: huks.HuksOptions = {\n    properties: [\n      { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },\n",
-      "replace": "  // GCM encryption appends the 16-byte authentication tag; decryption needs it as a separate parameter\n  const tagStart = cipherData.length - 16;\n  const options: huks.HuksOptions = {\n    properties: [\n      { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },\n      { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 }, // as generated\n"
-    },
-    {
-      "find": "HUKS_TAG_ASSOCIATED_DATA, value: aad }\n    ],\n    inData: cipherData\n",
-      "replace": "HUKS_TAG_ASSOCIATED_DATA, value: aad },\n      { tag: huks.HuksTag.HUKS_TAG_AE_TAG, value: cipherData.slice(tagStart) }\n    ],\n    inData: cipherData.slice(0, tagStart)\n"
-    },
-    {
-      "find": "  return result.outData;",
-      "replace": "  return result.outData as Uint8Array;"
-    },
-    {
-      "find": "// Validate before navigation\n",
-      "replace": "// Validate before navigation\nimport { url } from '@kit.ArkTS';\n\n"
-    },
-    {
-      "find": "const parsed = new URL(uri);",
-      "replace": "const parsed = url.URL.parseURL(uri);"
-    },
-    {
-      "find": "- Use encrypted preferences for sensitive local data",
-      "replace": "- Use Asset Store Kit for short secrets and an encrypted RDB or KV store for other sensitive local data (Preferences has no encryption)"
     }
   ],
   "ecc/rules/arkts/testing.md": [

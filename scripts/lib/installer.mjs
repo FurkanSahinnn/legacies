@@ -201,7 +201,8 @@ function uvInstallStep(platform) {
       const res = win
         ? await run({ cmd: 'powershell', pre: [], shell: false }, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `irm ${url} | iex`])
         : await run({ cmd: 'sh', pre: [], shell: false }, ['-c', `curl -LsSf ${url} | sh`]);
-      if (res.code !== 0) throw new Error(lastLines(res));
+      // `curl | sh` succeeds even when curl got nothing, so the result is checked too.
+      if (res.code !== 0 || !uvCommand()) throw new Error(lastLines(res) || 'uv kurulamadı');
       return UV_VERSION;
     },
   };
@@ -242,9 +243,10 @@ function skillNames(root) {
   }
 }
 
-// One of the two lists setup plans from. Output that is not a list of entries carrying `key` is an error:
-// read as an empty list it would look like nothing is installed, and the plan would register the
-// marketplace and install the plugin again over whatever is already there.
+// One of the two lists setup and uninstall plan from. Output that is not a list of entries carrying `key`
+// is an error: read as an empty list it would look like nothing is installed. Setup would then register the
+// marketplace and install the plugin again over whatever is there, and uninstall would delete the records
+// and leave the plugin behind.
 async function claudeList(args, key, opts) {
   const shown = `claude ${args.join(' ')}`;
   let res;
@@ -310,7 +312,7 @@ export async function analyzeClaude({ pluginRoot, cwd = os.homedir(), timeout })
   const ours = new Set(skillNames(pluginRoot));
   const seen = new Set();
   for (const p of listed) {
-    if (p.id === PLUGIN_ID || !(p.enabled || p.projectEnabled) || seen.has(p.id)) continue;
+    if (p.id === PLUGIN_ID || !p.enabled || seen.has(p.id)) continue;
     const root = p.readFromFolder || p.installPath;
     // Claude Code lists the plugins built into it too; they have no folder, and nothing to compare.
     if (!root) continue;
@@ -392,12 +394,15 @@ function multiagentStep({ target, change }, projectRoot) {
   };
 }
 
+// Whether legacies runs from a copy Claude Code made itself, of a marketplace it already knows.
+export const inPluginCache = (pluginRoot) => ['cache', 'marketplaces'].some((dir) => pluginRoot.startsWith(path.join(claudeConfigDir(), 'plugins', dir) + path.sep));
+
 // Install steps in order. `change: false` steps are shown but do nothing.
 export function planInstall({ pluginRoot, env, report, options }) {
   const scriptPath = path.join(pluginRoot, 'scripts', 'legacies.mjs');
   const { scope, projectRoot } = options;
   const cwd = projectRoot || os.homedir();
-  const inCache = pluginRoot.startsWith(path.join(claudeConfigDir(), 'plugins'));
+  const inCache = inPluginCache(pluginRoot);
   const market = report.marketplace;
   const marketPath = market && (market.path || market.installLocation);
   const registeredHere = Boolean(market) && samePath(marketPath, pluginRoot);
@@ -421,7 +426,9 @@ export function planInstall({ pluginRoot, env, report, options }) {
   }
 
   const existing = env.claude && report.legacies.find((e) => e.scope === scope && samePath(e.projectPath, projectRoot));
-  const active = Boolean(existing && (existing.enabled || existing.projectEnabled));
+  // `enabled` is what holds in this folder; `projectEnabled` only repeats the team's .claude/settings.json. On
+  // there and off here means this user turned it off, which only the local scope takes back.
+  const active = Boolean(existing && existing.enabled);
   // `none` only prepares the machine (marketplace, launcher, adapters); each project is set up later.
   if (env.claude && scope !== 'none') steps.push({
     id: 'plugin',
@@ -432,7 +439,7 @@ export function planInstall({ pluginRoot, env, report, options }) {
     run: async () => {
       if (active) return { skipped: 'zaten kurulu ve etkin' };
       if (existing) {
-        await claude(['plugin', 'enable', PLUGIN_ID, '--scope', scope], { cwd });
+        await claude(['plugin', 'enable', PLUGIN_ID, '--scope', existing.projectEnabled ? 'local' : scope], { cwd });
         return 'etkinleştirildi';
       }
       await claude(['plugin', 'install', PLUGIN_ID, '--scope', scope], { cwd });
@@ -447,7 +454,8 @@ export function planInstall({ pluginRoot, env, report, options }) {
       detail: `${w.fix} (kaldırılmaz; tek komutla geri açılır)`,
       change: true,
       run: async () => {
-        await claude(['plugin', 'disable', w.id], { cwd: os.homedir() });
+        // From the project: Claude Code reaches an ECC installed only there from nowhere else.
+        await claude(['plugin', 'disable', w.id], { cwd });
         return 'kapatıldı';
       },
     });
@@ -538,7 +546,7 @@ export function planInstall({ pluginRoot, env, report, options }) {
     change: false,
     run: async () => {
       const listed = parseJsonOutput((await claude(['plugin', 'list', '--json'], { cwd })).stdout, []);
-      const ok = listed.some((p) => p.id === PLUGIN_ID && p.scope === scope && (p.enabled || p.projectEnabled));
+      const ok = listed.some((p) => p.id === PLUGIN_ID && p.scope === scope && p.enabled);
       if (!ok) throw new Error('legacies plugin listesinde etkin görünmüyor');
       return 'legacies etkin';
     },
@@ -565,12 +573,17 @@ export async function detectInstalled({ pluginRoot }) {
   const manifest = readManifest();
   let listed = [];
   let markets = [];
-  if (claudeCommand()) {
-    listed = parseJsonOutput((await claude(['plugin', 'list', '--json'], { cwd: os.homedir() })).stdout, []);
-    markets = parseJsonOutput((await claude(['plugin', 'marketplace', 'list', '--json'], { cwd: os.homedir() })).stdout, []);
+  // A command that is on PATH but does not run counts as missing, as in detectEnvironment, unless Claude
+  // Code has legacies registered: then the failing list call below stops the uninstall.
+  const registered = (readJson(path.join(claudeConfigDir(), 'plugins', 'known_marketplaces.json'), {}) || {})[MARKETPLACE];
+  if (claudeCommand() && (registered || versionOf(claudeCommand()))) {
+    listed = await claudeList(['plugin', 'list', '--json'], 'id', { cwd: os.homedir() });
+    markets = await claudeList(['plugin', 'marketplace', 'list', '--json'], 'name', { cwd: os.homedir() });
   }
   const roots = new Set([...registeredProjects(), ...((manifest.scopes || []).map((s) => s.projectRoot).filter(Boolean))]);
-  for (const p of listed) if (p.id === PLUGIN_ID && p.projectPath) roots.add(p.projectPath);
+  // The core and the packs: every plugin of this marketplace.
+  const plugins = listed.filter((p) => p.id.endsWith(`@${MARKETPLACE}`));
+  for (const p of plugins) if (p.projectPath) roots.add(p.projectPath);
   const projects = [...roots]
     .map((root) => ({
       root,
@@ -584,7 +597,7 @@ export async function detectInstalled({ pluginRoot }) {
   const codex = codexStatus();
   return {
     manifest,
-    plugins: listed.filter((p) => p.id === PLUGIN_ID),
+    plugins,
     marketplace: markets.find((m) => m.name === MARKETPLACE) || null,
     userRules: installedRules(userRulesDir()),
     projects,
@@ -592,7 +605,8 @@ export async function detectInstalled({ pluginRoot }) {
     codex: codex.ourHooks || codex.agentsBlock ? codex : null,
     dataDir: exists(pluginDataDir()) ? pluginDataDir() : null,
     graphify: exists(graphifyHome()) ? graphifyHome() : null,
-    eccDisabled: manifest.eccDisabledByUs || [],
+    // { id, projectRoot }, or only the id in a manifest of an earlier version. One uninstalled since is left out.
+    eccDisabled: (manifest.eccDisabledByUs || []).map((e) => (typeof e === 'string' ? { id: e } : e)).filter((e) => listed.some((p) => p.id === e.id)),
   };
 }
 
@@ -600,14 +614,28 @@ export function nothingInstalled(found) {
   return !found.plugins.length && !found.marketplace && !found.userRules.length && !found.projects.length && !found.launchers.length && !found.codex && !found.dataDir;
 }
 
+// After a failed step the next uninstall must still find every project. The registry may be gone by then:
+// Claude Code deletes the plugin data together with the marketplace.
+export function keepRecords(found) {
+  const scopes = found.manifest.scopes || [];
+  const missing = found.projects.filter((p) => !scopes.some((s) => samePath(s.projectRoot, p.root)));
+  writeManifest({ scopes: [...scopes, ...missing.map((p) => ({ projectRoot: p.root }))] });
+}
+
+export const pluginLabel = (p) => (p.id === PLUGIN_ID ? "legacies plugin'i" : `${p.id.split('@')[0]} paketi`);
+
 export function planUninstall({ pluginRoot, found, options }) {
   const scriptPath = path.join(pluginRoot, 'scripts', 'legacies.mjs');
   const steps = [];
+  // Removing the marketplace would drop the packs too, but leave them switched on in the projects' settings,
+  // where no claude command reaches them any more.
   for (const p of found.plugins) {
     steps.push({
-      title: `legacies plugin'i (${SCOPE_LABEL[p.scope] || p.scope}${p.projectPath ? `: ${p.projectPath}` : ''})`,
+      title: `${pluginLabel(p)} (${SCOPE_LABEL[p.scope] || p.scope}${p.projectPath ? `: ${p.projectPath}` : ''})`,
       run: async () => {
-        await claude(['plugin', 'uninstall', PLUGIN_ID, '--scope', p.scope, '-y'], { cwd: p.projectPath || os.homedir() });
+        // The CLI uninstalls a project's plugin only from that folder; removing the marketplace drops the entry.
+        if (p.projectPath && !exists(p.projectPath)) return { skipped: 'proje klasörü artık yok' };
+        await claude(['plugin', 'uninstall', p.id, '--scope', p.scope, '-y'], { cwd: p.projectPath || os.homedir() });
         return 'kaldırıldı';
       },
     });
@@ -625,7 +653,7 @@ export function planUninstall({ pluginRoot, found, options }) {
   for (const p of found.projects.filter((x) => x.rules)) {
     steps.push({ title: `Proje kuralları: ${p.root}`, run: async () => `${uninstallRules(projectRulesDir(p.root), { projectRoot: p.root })} dosya` });
   }
-  // Removing the marketplace uninstalls the pack plugins; the rule files they copied go here.
+  // The rule files the packs copied.
   for (const p of found.projects.filter((x) => x.packRules)) {
     steps.push({ title: `Paket kuralları: ${p.root}`, run: async () => `${syncPackRules(pluginRoot, p.root, [], { exclude: false }).removed} dosya` });
   }
@@ -647,11 +675,24 @@ export function planUninstall({ pluginRoot, found, options }) {
       },
     });
   }
-  for (const id of options.restoreEcc ? found.eccDisabled : []) {
-    steps.push({ title: `${id} yeniden etkin`, run: async () => (await claude(['plugin', 'enable', id], { cwd: os.homedir() }), 'açıldı') });
+  for (const { id, projectRoot } of options.restoreEcc ? found.eccDisabled : []) {
+    steps.push({
+      title: `${id} yeniden etkin`,
+      restores: true,
+      run: async () => {
+        try {
+          await claude(['plugin', 'enable', id], { cwd: projectRoot && exists(projectRoot) ? projectRoot : os.homedir() });
+        } catch (err) {
+          if (/already enabled/i.test(err.message)) return { skipped: 'zaten açık' };
+          throw err;
+        }
+        return 'açıldı';
+      },
+    });
   }
   // legacies' own graphify lives in the plugin data, so it leaves here too; one the user installed stays.
   steps.push({
+    records: true,
     title: found.graphify ? 'Kayıt ve veri dosyaları (legacies\'in graphify kopyası dahil)' : 'Kayıt ve veri dosyaları',
     run: async () => {
       fs.rmSync(pluginDataDir(), { recursive: true, force: true });

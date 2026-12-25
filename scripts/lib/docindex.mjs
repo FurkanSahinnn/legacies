@@ -107,7 +107,7 @@ export function docIndex(paths) {
     return null;
   }
   const key = `${DOC_INDEX_VERSION}-${stat.size}-${stat.mtimeMs}`;
-  const cacheFile = path.join(paths.runtime, 'doc-index.json');
+  const cacheFile = path.join(paths.cache, 'doc-index.json');
   const cached = readJson(cacheFile);
   if (cached && cached.key === key) return cached;
   const graph = readJson(graphPath(paths));
@@ -138,7 +138,7 @@ export function docIndex(paths) {
   }
   const index = { key, entries, words, averageLength: entries.length ? totalLength / entries.length : 0 };
   try {
-    fs.mkdirSync(paths.runtime, { recursive: true });
+    fs.mkdirSync(paths.cache, { recursive: true });
     writeAtomic(cacheFile, JSON.stringify(index));
   } catch {
     // Still usable for this call.

@@ -22,7 +22,6 @@ You are an expert performance specialist focused on identifying bottlenecks and 
 
 ```bash
 # Bundle analysis
-npx bundle-analyzer
 npx source-map-explorer build/static/js/*.js
 
 # Lighthouse performance audit
@@ -38,8 +37,8 @@ node --inspect your-app.js  # Then use Chrome DevTools
 # React profiling (in browser)
 # React DevTools > Profiler tab
 
-# Network analysis
-npx webpack-bundle-analyzer
+# Bundle treemap (webpack)
+npx webpack --profile --json=stats.json && npx webpack-bundle-analyzer stats.json
 ```
 
 ## Performance Review Workflow
@@ -51,8 +50,8 @@ npx webpack-bundle-analyzer
 | Metric | Target | Action if Exceeded |
 |--------|--------|-------------------|
 | First Contentful Paint | < 1.8s | Optimize critical path, inline critical CSS |
-| Largest Contentful Paint | < 2.5s | Lazy load images, optimize server response |
-| Time to Interactive | < 3.8s | Code splitting, reduce JavaScript |
+| Largest Contentful Paint | < 2.5s | Preload the LCP image and give it `fetchpriority="high"` (never lazy load it), optimize server response |
+| Interaction to Next Paint | < 200ms | Shorten event handlers, code splitting, reduce JavaScript |
 | Cumulative Layout Shift | < 0.1 | Reserve space for images, avoid layout thrashing |
 | Total Blocking Time | < 200ms | Break up long tasks, use web workers |
 | Bundle Size (gzipped) | < 200KB | Tree shaking, lazy loading, code splitting |
@@ -91,6 +90,8 @@ for (const post of allPosts) {
 **Common React Anti-patterns:**
 
 ```tsx
+// The next two matter only when the child is wrapped in React.memo or uses the prop as a hook
+// dependency; with the React Compiler, leave both to the compiler
 // BAD: Inline function creation in render
 <Button onClick={() => handleClick(id)}>Submit</Button>
 
@@ -137,10 +138,10 @@ const sortedItems = useMemo(
 
 ```bash
 # Analyze bundle composition
-npx webpack-bundle-analyzer build/static/js/*.js
+npx webpack-bundle-analyzer stats.json
 
 # Check for duplicate dependencies
-npx duplicate-package-checker-analyzer
+npm find-dupes
 
 # Find largest files
 du -sh node_modules/* | sort -hr | head -20
@@ -341,19 +342,21 @@ npx lighthouse https://your-app.com --only-categories=performance
 ```json
 // package.json
 {
-  "bundlesize": [
+  "size-limit": [
     {
-      "path": "./build/static/js/*.js",
-      "maxSize": "200 kB"
+      "path": "build/static/js/*.js",
+      "limit": "200 kB"
     }
   ]
 }
 ```
 
+Install `size-limit` with `@size-limit/preset-app` and run `npx size-limit` in CI.
+
 ### Web Vitals Monitoring
 
 ```typescript
-// Track Core Web Vitals (web-vitals v4 API)
+// Track Core Web Vitals (web-vitals package)
 import { onCLS, onINP, onLCP, onFCP, onTTFB } from 'web-vitals';
 
 onCLS(console.log);  // Cumulative Layout Shift
@@ -413,7 +416,7 @@ const fastCode = ...;
 ## Estimated Impact
 - Bundle size reduction: XX KB (XX%)
 - LCP improvement: XXms
-- Time to Interactive improvement: XXms
+- INP improvement: XXms
 ````
 
 ## When to Run
