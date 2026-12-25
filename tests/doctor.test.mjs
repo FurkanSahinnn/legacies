@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { instructionLines } from '../scripts/lib/instructions.mjs';
 import { cli, commit, gitRepo, run, tempDir, write } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -115,4 +116,70 @@ test('doctor says when legacies has no marketplace entry, and when Claude Code i
   const noClaude = cli(gitRepo(), ['doctor'], { env: { ...loadedFrom(null), LEGACIES_CLAUDE_BIN: '__none__' } });
   assert.equal(noClaude.status, 0, noClaude.stderr);
   assert.match(noClaude.stdout, /Claude Code'un yüklediği kopya: Claude Code bulunamadı/);
+});
+
+const UNREAD = /AGENTS\.md dosyasını okumuyor/;
+const lines = (n) => 'Kural.\n'.repeat(n);
+
+test('doctor names an instruction file over 200 lines and what shortens it, and leaves the file alone', () => {
+  const root = gitRepo();
+  const file = write(root, 'CLAUDE.md', lines(201));
+  const res = cli(root, ['doctor']);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /⚠ CLAUDE\.md 201 satır.*\/legacies:instructions.*\/doctor prompt-audit/);
+  assert.equal(fs.readFileSync(file, 'utf8'), lines(201));
+
+  write(root, 'CLAUDE.md', lines(200));
+  assert.deepEqual(instructionLines(root), []);
+  write(root, 'AGENTS.md', lines(250));
+  write(root, 'CLAUDE.md', '@AGENTS.md\n');
+  assert.match(instructionLines(root).join('\n'), /^⚠ AGENTS\.md 250 satır[^\n]*$/, 'one line, for the long file only');
+});
+
+test('doctor says when Claude Code does not read the AGENTS.md beside a CLAUDE.md, and the line that fixes it', () => {
+  const root = gitRepo();
+  write(root, 'AGENTS.md', '# Rules\n');
+  assert.deepEqual(instructionLines(root), [], 'alone, AGENTS.md is read');
+  write(root, 'CLAUDE.md', '# Demo\nSee AGENTS.md, or `@AGENTS.md`.\n\n```\n@AGENTS.md\n```\n');
+  assert.match(cli(root, ['doctor']).stdout, UNREAD, 'an import inside code does not count');
+  assert.match(instructionLines(root).join('\n'), /CLAUDE\.md dosyasına `@AGENTS\.md` satırını ekle/);
+});
+
+test('doctor stays quiet when a CLAUDE.md brings AGENTS.md in, whichever file and form it uses', () => {
+  const cases = [
+    { 'CLAUDE.md': '@AGENTS.md\n' },
+    { 'CLAUDE.md': '# Demo\n- Shared rules: @./AGENTS.md\n' },
+    { 'CLAUDE.md': 'Read @AGENTS.md.\n' },
+    { 'CLAUDE.md': '# Demo\n', 'CLAUDE.local.md': '@AGENTS.md\n' },
+    { '.claude/CLAUDE.md': '@../AGENTS.md\n' },
+    { 'CLAUDE.md': '@docs/ai.md\n', 'docs/ai.md': '@../AGENTS.md\n@../CLAUDE.md\n' },
+  ];
+  for (const files of cases) {
+    const root = gitRepo();
+    write(root, 'AGENTS.md', '# Rules\n');
+    for (const [rel, text] of Object.entries(files)) write(root, rel, text);
+    assert.deepEqual(instructionLines(root), [], JSON.stringify(files));
+  }
+});
+
+test('doctor reads an import from the folder of the file that holds it, as Claude Code does', () => {
+  const root = gitRepo();
+  write(root, 'AGENTS.md', '# Rules\n');
+  write(root, '.claude/CLAUDE.md', '@AGENTS.md\n');
+  assert.match(instructionLines(root).join('\n'), /\.claude\/CLAUDE\.md dosyasına `@\.\.\/AGENTS\.md` satırını ekle/);
+});
+
+test('doctor counts a link between CLAUDE.md and AGENTS.md as one file', (t) => {
+  const root = gitRepo();
+  write(root, 'AGENTS.md', lines(250));
+  try {
+    fs.symlinkSync('AGENTS.md', path.join(root, 'CLAUDE.md'), 'file');
+  } catch (err) {
+    if (err.code !== 'EPERM') throw err;
+    t.skip('this Windows account may not create links');
+    return;
+  }
+  const found = instructionLines(root);
+  assert.equal(found.length, 1, found.join('\n'));
+  assert.match(found[0], /250 satır/);
 });
