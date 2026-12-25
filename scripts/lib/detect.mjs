@@ -144,7 +144,7 @@ function pyprojectNames(text) {
       inArray = !closesArray(line);
       continue;
     }
-    const header = /^\[([^\]]+)\]$/.exec(line);
+    const header = /^\[([^\]]+)\]\s*(#.*)?$/.exec(line);
     if (header) {
       table = header[1].trim();
       continue;

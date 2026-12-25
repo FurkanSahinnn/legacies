@@ -146,3 +146,8 @@ test('scanProject reads manifests that start with a byte order mark', () => {
   assert.deepEqual([...deps.npm], ['react']);
   assert.deepEqual([...deps.pypi].sort(), ['celery', 'django']);
 });
+
+test('scanProject reads a pyproject.toml whose table headers carry a comment', () => {
+  const facts = scanProject(project({ 'pyproject.toml': '[project] # PEP 621\nname = "api"\ndependencies = ["fastapi"]\n[tool.poetry.dependencies]  # runtime\ncelery = "^5"\n[tool.ruff] # lint\nline-length = 100\n' }));
+  assert.deepEqual([...facts.deps.pypi].sort(), ['celery', 'fastapi']);
+});
