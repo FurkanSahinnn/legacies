@@ -85,8 +85,17 @@ export function importToPersonal(source, { dir = personalDir(), name = null } = 
     const manifestName = readJson(path.join(src, '.claude-plugin', 'plugin.json'), {})?.name;
     const plugin = slugify(name || manifestName || path.basename(fromGit ? source.replace(/\.git$/, '') : src));
     const target = path.join(pluginsDir(dir), plugin);
-    fs.rmSync(target, { recursive: true, force: true });
-    const skills = writePlugin(src, target, plugin);
+    // Copied beside the old version and swapped in at the end: the source may be that old version, and a copy
+    // that fails halfway must not take it along.
+    const fresh = `${target}.${process.pid}.tmp`;
+    let skills;
+    try {
+      skills = writePlugin(src, fresh, plugin);
+      fs.rmSync(target, { recursive: true, force: true });
+      fs.renameSync(fresh, target);
+    } finally {
+      fs.rmSync(fresh, { recursive: true, force: true });
+    }
     const catalog = readJson(catalogFile(dir), { plugins: {} }) || { plugins: {} };
     catalog.plugins[plugin] = { source: fromGit ? source : src, ...(cloned ? { commit: cloned.commit } : {}), importedAt: new Date().toISOString() };
     ensureDir(dir);

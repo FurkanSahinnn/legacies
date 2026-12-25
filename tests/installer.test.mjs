@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION } from '../scripts/lib/graphify.mjs';
+import { importToPersonal } from '../scripts/lib/personal.mjs';
 import { installRules, projectRulesDir, syncPackRules, uninstallRules } from '../scripts/lib/rules.mjs';
 import { commit, gitRepo, run, tempDir, write } from './helpers.mjs';
 
@@ -775,4 +776,24 @@ test('taking the core rules away keeps the pack rules hidden from git, and the l
   assert.equal(run(project, 'git', ['status', '--porcelain']), '');
   syncPackRules(ROOT, project, [], { exclude: false });
   assert.doesNotMatch(exclude(), /legacies/);
+});
+
+test('catalog add of a plugin from the catalog itself, or one that cannot be copied, never loses the kept copy', () => {
+  const dir = path.join(tempDir(), 'catalog');
+  const skill = path.join(tempDir(), 'deploy');
+  write(skill, 'SKILL.md', '---\nname: deploy\ndescription: Steps.\n---\nSteps\n');
+  importToPersonal(skill, { dir });
+  const kept = path.join(dir, 'plugins', 'deploy', 'skills', 'deploy', 'SKILL.md');
+  // Edited in place, then added again so that the catalog takes it over.
+  fs.appendFileSync(kept, 'edited\n');
+  assert.deepEqual(importToPersonal(path.join(dir, 'plugins', 'deploy'), { dir }), { name: 'deploy', skills: ['deploy'] });
+  assert.match(fs.readFileSync(kept, 'utf8'), /edited/);
+  // Node refuses to copy a folder into itself, here in the middle of the import.
+  const around = path.join(dir, '..', 'around');
+  write(around, 'skills/x/SKILL.md', '---\nname: x\n---\n');
+  fs.renameSync(dir, path.join(around, 'skills', 'catalog'));
+  const inside = path.join(around, 'skills', 'catalog');
+  assert.throws(() => importToPersonal(around, { dir: inside, name: 'deploy' }));
+  assert.ok(fs.existsSync(path.join(inside, 'plugins', 'deploy', 'skills', 'deploy', 'SKILL.md')));
+  assert.deepEqual(fs.readdirSync(path.join(inside, 'plugins')), ['deploy'], 'no half-made copy stays');
 });
