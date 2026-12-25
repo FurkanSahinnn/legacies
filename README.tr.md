@@ -293,6 +293,8 @@ Kapsamı kurulum programı sorar. Elle yapmak istersen önce marketplace'i bir k
 
 Repodaki hiçbir dosya değişmez: `.legacies/` klasörü, commit'lenen `.gitignore` yerine `.git/info/exclude` dosyasıyla gizlenir.
 
+**Git worktree'leri:** `git worktree add` ile açılan klasörler (`claude --worktree` dahil) ana çalışma klasörünün hafızasını kullanır. Notlar ve devir kartları oraya yazılır, yani worktree silinince kaybolmaz. Notların güncelliği ise worktree'nin kendi dalına göre hesaplanır. Kendi `.legacies/` klasörü olan bir worktree onu kullanmayı sürdürür. Kod grafı ortaktır ve ana klasörün kodundan kurulur. Codex ve OpenCode adaptörleri klasör başına kurulur; bir worktree'de kullanmak için kurulum komutunu orada da çalıştır.
+
 Hangi cümlenin hangi skill'i açtığı, kendiliğinden olanlar ve tüm skill'ler: [Kullanım rehberi](docs/KULLANIM.md), 3. ve 4. bölümler.
 
 ## Kendi CLAUDE.md ve AGENTS.md dosyan

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { appendLine, claudeConfigDir, ensureDir, readJson, readText, samePath, writeAtomic } from './util.mjs';
+import { appendLine, claudeConfigDir, ensureDir, exists, readJson, readText, samePath, writeAtomic } from './util.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -164,10 +164,20 @@ export function logError(err, where = '') {
   }
 }
 
+// The caches of linked worktrees git no longer has. Without the repository's list of them, none is removed.
+function pruneWorktreeCaches(paths) {
+  const dir = path.join(paths.runtime, 'worktrees');
+  if (!exists(dir) || !exists(path.join(paths.home, '.git'))) return;
+  for (const name of fs.readdirSync(dir)) {
+    if (!exists(path.join(paths.home, '.git', 'worktrees', name))) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+  }
+}
+
 // Deletes per-session runtime files older than maxAgeDays; cards and notes are never touched here.
 export function pruneRuntime(paths, maxAgeDays = 14) {
   const cutoff = Date.now() - maxAgeDays * DAY_MS;
   let removed = 0;
+  pruneWorktreeCaches(paths);
   for (const dir of [path.join(paths.runtime, 'sessions'), path.join(paths.runtime, 'checkpoints')]) {
     let entries = [];
     try {

@@ -21,7 +21,7 @@ import { contentIndex, lookupContent } from './content.mjs';
 import { docIndex, lookupDocs } from './docindex.mjs';
 import { effectiveSettings, policyText } from './multiagent.mjs';
 import { findStale } from './notes.mjs';
-import { findProjectRoot, gitHead, hasMemory, isGitRepo, loadConfig, logSince, MEMORY_DIRNAME, memoryPaths, statusShort } from './project.mjs';
+import { findProjectRoot, gitHead, hasMemory, isGitRepo, loadConfig, logSince, MEMORY_DIRNAME, memoryPaths, projectHome, sameMemory, statusShort } from './project.mjs';
 import {
   activeProjects,
   addActiveProject,
@@ -44,7 +44,7 @@ import { searchMemory, tokenize } from './search.mjs';
 import { archiveOldCards, findCard, writeCard } from './sessions.mjs';
 import { readTranscriptTail, summarizeTranscript } from './transcript.mjs';
 import { clip, exists, foldTurkish, mtimeMs, oneLine, readJson, readText, samePath, toPosix, writeAtomic } from './util.mjs';
-import { readWorkspace, WORKSPACE_ENV, workspacePaths, workspacesOf } from './workspace.mjs';
+import { isMember, readWorkspace, WORKSPACE_ENV, workspacePaths, workspacesOf } from './workspace.mjs';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const MINUTE = 60 * 1000;
@@ -96,8 +96,9 @@ function setupHint(root, source, harness) {
   if (!root || source !== 'startup' || !isGitRepo(root) || process.env.LEGACIES_HINT === 'off') return null;
   const file = path.join(pluginDataDir(), 'hints.json');
   const hints = readJson(file, {}) || {};
-  if (Date.now() - (hints[root] || 0) < HINT_INTERVAL) return null;
-  hints[root] = Date.now();
+  const key = projectHome(root);
+  if (Date.now() - (hints[key] || 0) < HINT_INTERVAL) return null;
+  hints[key] = Date.now();
   try {
     writeAtomic(file, JSON.stringify(hints));
   } catch {
@@ -121,7 +122,7 @@ function startGraphUpdate(paths, sid) {
 // A project with memory but no code graph gets one built in the background; nobody has to ask for it.
 // The marker keeps the next sessions from starting a second build while the first one runs.
 function maybeStartGraphBuild(paths, sid) {
-  if (exists(graphPath(paths)) || !isGitRepo(paths.root)) return false;
+  if (exists(graphPath(paths)) || !isGitRepo(paths.home)) return false;
   const marker = path.join(graphDir(paths), '.build-started');
   if (Date.now() - mtimeMs(marker) < GRAPH_BUILD_RETRY) return false;
   if (!startGraphify(paths, BUILD_ARGS)) return false;
@@ -131,9 +132,9 @@ function maybeStartGraphBuild(paths, sid) {
 }
 
 function graphBehindHead(paths) {
-  if (!exists(graphPath(paths)) || !isGitRepo(paths.root)) return false;
+  if (!exists(graphPath(paths)) || !isGitRepo(paths.home)) return false;
   const index = graphIndex(paths);
-  const head = gitHead(paths.root);
+  const head = gitHead(paths.home);
   return Boolean(index && index.builtAt && head && !String(index.builtAt).startsWith(head) && !head.startsWith(String(index.builtAt)));
 }
 
@@ -147,7 +148,7 @@ function workspaceContext(root, sid) {
   if (!all.length) return '';
   const parts = all.map((w) => workspaceBrief(w, { currentRoot: root }));
   for (const m of opened ? opened.members : []) {
-    if (samePath(m.path, root)) continue;
+    if (root && isMember(m, root)) continue;
     addActiveProject(sid, m.path, 'workspace');
     if (hasMemory(m.path)) parts.push(projectBrief(memoryPaths(m.path), { reason: `"${opened.name}" çalışma alanıyla açıldı`, budget: MEMBER_BRIEF_BUDGET }));
   }
@@ -157,7 +158,9 @@ function workspaceContext(root, sid) {
 // The lead gets shared delegation rules. Claude Code also gets its own model table.
 function multiAgentRules(root, harness = 'claude') {
   if (harness !== 'claude' && harness !== 'codex') return '';
-  const { settings } = effectiveSettings(root);
+  // A linked worktree follows its project's settings unless it was given its own.
+  const own = effectiveSettings(root);
+  const { settings } = own.fromProject.size ? own : effectiveSettings(projectHome(root));
   return settings.on ? policyText(settings, harness) : '';
 }
 
@@ -169,7 +172,7 @@ export function onSessionStart(input) {
   markSessionStart(sid, root || input.cwd);
   const extra = [workspaceContext(root, sid), multiAgentRules(root, input.harness)].filter(Boolean).join('\n\n');
   if (!paths) return extra ? additional('SessionStart', extra) : setupHint(root, source, input.harness);
-  registerProject(root, { memory: true });
+  registerProject(paths.home, { memory: true });
   if (sid) {
     record(paths, sid, { kind: 'start', source, harness: input.harness });
     writeCurrentSession(paths, { session: sid, source, harness: input.harness, at: new Date().toISOString() });
@@ -183,14 +186,17 @@ export function onSessionStart(input) {
 export function onDirectoryAdded(input) {
   if (!input.directory) return null;
   const root = findProjectRoot(input.directory) || path.resolve(input.directory);
-  addActiveProject(input.session_id, root, 'add-dir');
   const main = findProjectRoot(input.cwd || process.cwd());
+  if (hasMemory(root) && sameMemory(root, main)) {
+    return { systemMessage: `[legacies] Eklenen klasör (${root}) bu projenin başka bir çalışma kopyası (git worktree). İkisi aynı legacies hafızasını kullanır.` };
+  }
+  addActiveProject(input.session_id, root, 'add-dir');
   const parts = [
     hasMemory(root)
       ? projectBrief(memoryPaths(root), { reason: 'eklendi (/add-dir)' })
       : `[legacies] Eklenen klasörün (${root}) legacies hafızası yok. Oradaki düzenlemeler bu oturumun kartında proje dışı dosyalar olarak listelenir; kullanıcı isterse o projede /legacies:onboard ile hafıza kurulur.`,
   ];
-  for (const w of workspacesOf(root).filter((ws) => main && ws.members.some((m) => samePath(m.path, main)))) {
+  for (const w of workspacesOf(root).filter((ws) => main && ws.members.some((m) => isMember(m, main)))) {
     parts.push(`[legacies] İki proje de "${w.name}" çalışma alanında; projeler arası notlar için: legacies search "<terimler>" --workspace ${w.name}`);
   }
   return { systemMessage: clip(parts.join('\n\n'), DIRECTORY_BUDGET) };
@@ -252,7 +258,7 @@ function renderPromptContext({ paths, notes, foreign, symbols, files, budget }) 
   for (const note of [...notes, ...foreign]) {
     const label = [note.label, note.kind, note.stale && '⚠ doğrulanmalı'].filter(Boolean).join(' · ');
     const code = note.paths.length ? ` · kod: ${note.paths.slice(0, 3).join(', ')}` : '';
-    const file = note.file || `${MEMORY_DIRNAME}/${note.rel}`;
+    const file = note.file || `${paths.shown}/${note.rel}`;
     if (!append(`- [${label}] ${note.title} — ${file}${code}`)) continue;
     remember(note.source || paths, noteKey(note));
     const detail = note.summary || note.snippet;
@@ -269,7 +275,7 @@ function otherSources(root, sid) {
   const sources = [];
   const roots = [root];
   for (const p of activeProjects(sid)) {
-    if ((root && samePath(p.root, root)) || !hasMemory(p.root)) continue;
+    if (!hasMemory(p.root) || roots.some((r) => r && sameMemory(p.root, r))) continue;
     roots.push(p.root);
     sources.push({ label: path.basename(p.root), paths: memoryPaths(p.root) });
   }
@@ -317,7 +323,7 @@ function movedContext(paths, sid, events, harness) {
   const start = sessionStartRoot(sid);
   if (!start || samePath(start, paths.root) || events.some((e) => e.kind === 'start')) return '';
   record(paths, sid, { kind: 'start', source: 'moved', harness });
-  registerProject(paths.root, { memory: true });
+  registerProject(paths.home, { memory: true });
   const text = buildContext({ paths, source: 'startup', sessionId: sid, harness, budget: MOVED_CONTEXT_BUDGET });
   return `[legacies] Oturum ${start} klasöründe başladı, şimdi bu projede: ${paths.root}.\n${text}`;
 }
@@ -409,7 +415,8 @@ const inside = (root, file) => {
 };
 
 // Each edit goes to the ledger of the project that owns the file, so its own cards list it. A file of
-// a project without memory is noted in this project's ledger as an edit outside it.
+// a project without memory is noted in this project's ledger as an edit outside it. One in another checkout
+// of this project belongs to the same ledger, under its full path.
 export function onPostToolUse(input) {
   const isPatch = input.tool_name === 'apply_patch';
   const sid = input.session_id;
@@ -422,7 +429,10 @@ export function onPostToolUse(input) {
   for (const target of targets) {
     const file = path.resolve(input.cwd || root || process.cwd(), target);
     const owner = findProjectRoot(path.dirname(file));
-    if (owner && !samePath(owner, root) && hasMemory(owner)) {
+    if (paths && owner && !samePath(owner, root) && sameMemory(owner, root)) {
+      const rel = toPosix(path.relative(owner, file));
+      recordEdit(paths, sid, rel.startsWith(`${MEMORY_DIRNAME}/`) ? rel : toPosix(file));
+    } else if (owner && !samePath(owner, root) && hasMemory(owner)) {
       recordEdit(memoryPaths(owner), sid, toPosix(path.relative(owner, file)));
       addActiveProject(sid, owner, 'edit');
     } else if (inside(root, file)) {
@@ -489,6 +499,8 @@ function pendingCard(paths, sid, config, now) {
 }
 
 function maybeUpdateGraph(paths, sid) {
+  // The graph describes the project's own checkout, which an edit in a linked worktree does not change.
+  if (paths.home !== paths.root) return;
   const ledger = summarizeLedger(readLedger(paths, sid));
   const lastGraphUpdate = Math.max(0, ...ledger.graphUpdates);
   if (exists(graphPath(paths)) && Date.now() - lastGraphUpdate > GRAPH_UPDATE_INTERVAL && ledger.edits.some((e) => e.t > lastGraphUpdate)) {
@@ -496,7 +508,13 @@ function maybeUpdateGraph(paths, sid) {
   }
 }
 
-const otherMemories = (root, sid) => activeProjects(sid).filter((p) => !samePath(p.root, root) && hasMemory(p.root)).map((p) => memoryPaths(p.root));
+function otherMemories(root, sid) {
+  const roots = [];
+  for (const p of activeProjects(sid)) {
+    if (hasMemory(p.root) && ![root, ...roots].some((r) => r && sameMemory(p.root, r))) roots.push(p.root);
+  }
+  return roots.map(memoryPaths);
+}
 
 // Continues once per edit window, and only when enough changed; never twice in a row. Claude can
 // continue from non-error feedback, while Codex and OpenCode use their native continuation path.

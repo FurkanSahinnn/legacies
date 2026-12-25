@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { codexHome, codexHooksEnabled, codexStatus, hasProjectCodex, installProjectCodex, launcherDir, onPath, PROJECT_CODEX_HOOKS, uninstallProjectCodex } from './lib/codex.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, PROJECT_OPENCODE_LOADER, uninstallProjectOpenCode } from './lib/opencode.mjs';
 import {
-  GRAPH_FILE,
   graphIndex,
   graphPath,
   lookupSymbols,
@@ -28,7 +27,7 @@ import { contentIndex, lookupContent, projectVocabulary } from './lib/content.mj
 import { docIndex, lookupDocs } from './lib/docindex.mjs';
 import { HANDLERS } from './lib/hooks.mjs';
 import { COMMIT_GONE, findStale, listMarkdown, loadNotes, NOTE_TYPES, writeIndex } from './lib/notes.mjs';
-import { commitsSince, excludePattern, findProjectRoot, git, gitHead, hasMemory, isGitRepo, MEMORY_DIRNAME, memoryPaths } from './lib/project.mjs';
+import { commitsSince, excludePattern, findProjectRoot, git, gitHead, hasMemory, isGitRepo, MEMORY_DIRNAME, memoryPaths, projectHome } from './lib/project.mjs';
 import { bundledRules, installedRuleName, installRules, projectRulesDir, uninstallRules, unscopedBytes } from './lib/rules.mjs';
 import { currentSessionFile, logError, pluginDataDir, record, registerProject } from './lib/runtime.mjs';
 import { listCards, writeCard } from './lib/sessions.mjs';
@@ -114,10 +113,10 @@ function requireMemory(args) {
   return memoryPaths(root);
 }
 
-// Where a memory file is, for messages: relative inside a project, prefixed for a workspace.
+// Where a memory file is, for messages: relative inside a project, a full path from a linked worktree, prefixed for a workspace.
 function shownPath(paths, file) {
   const rel = toPosix(path.relative(paths.base, file));
-  return paths.workspace ? `[çalışma alanı ${paths.workspace}] ${rel}` : `${MEMORY_DIRNAME}/${rel}`;
+  return paths.workspace ? `[çalışma alanı ${paths.workspace}] ${rel}` : `${paths.shown}/${rel}`;
 }
 
 function stamp(root) {
@@ -181,11 +180,11 @@ function cmdInit(args) {
   for (const dir of [paths.base, paths.memory, ...NOTE_TYPES.map((t) => path.join(paths.memory, t)), paths.sessions, paths.runtime]) {
     if (!exists(dir)) {
       ensureDir(dir);
-      created.push(`${toPosix(path.relative(root, dir))}/`);
+      created.push(`${toPosix(path.relative(paths.home, dir))}/`);
     }
   }
   if (!exists(paths.project)) {
-    writeAtomic(paths.project, projectTemplate(root));
+    writeAtomic(paths.project, projectTemplate(paths.home));
     created.push(`${MEMORY_DIRNAME}/PROJECT.md`);
   }
   if (!exists(paths.state)) {
@@ -193,10 +192,11 @@ function cmdInit(args) {
     created.push(`${MEMORY_DIRNAME}/STATE.md`);
   }
   writeIndex(paths);
-  registerProject(root, { memory: true });
+  registerProject(paths.home, { memory: true });
   out(`Proje kökü: ${root}`);
+  if (paths.home !== root) out(`Bu klasör bir git worktree'si; hafıza ana çalışma klasöründe ve ortak: ${paths.base}`);
   out(created.length ? `Oluşturulanlar: ${created.join(', ')}` : 'Yapı zaten vardı; eksik bir şey yok.');
-  out(`Git: ${isGitRepo(root) ? ensureExcluded(root) : 'git reposu değil, gizleme gerekmiyor'}`);
+  out(`Git: ${isGitRepo(paths.home) ? ensureExcluded(paths.home) : 'git reposu değil, gizleme gerekmiyor'}`);
 }
 
 // The installer and pack screens live in scripts/setup.mjs and scripts/packs.mjs; these commands open them from any shell.
@@ -243,7 +243,7 @@ function cmdSearch(args) {
   const labelled = sources.length > 1 || Boolean(sources[0].paths.workspace) || typeof args.project === 'string';
   results.forEach((r, i) => {
     const code = r.paths.length ? `  (kod: ${r.paths.join(', ')})` : '';
-    const where = labelled ? toPosix(path.join(r.base, r.rel)) : `${MEMORY_DIRNAME}/${r.rel}`;
+    const where = labelled ? toPosix(path.join(r.base, r.rel)) : `${sources[0].paths.shown}/${r.rel}`;
     out(`${i + 1}. [${labelled ? `${r.label} · ` : ''}${r.kind}] ${r.title} — ${where}${code}`);
     if (r.snippet) out(`   ${r.snippet}`);
   });
@@ -311,7 +311,7 @@ function cmdStale(args) {
   }
   for (const note of notes.filter((n) => stale.has(n.rel))) {
     const files = stale.get(note.rel);
-    out(`- ${note.title} — ${MEMORY_DIRNAME}/${note.rel} (doğrulandı: ${note.verified})`);
+    out(`- ${note.title} — ${shownPath(paths, note.file)} (doğrulandı: ${note.verified})`);
     out(files.length ? `  değişenler: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` +${files.length - 5}` : ''}` : `  ${COMMIT_GONE}`);
   }
   out('Notu kodla karşılaştır, gerekirse düzelt, sonra `legacies verify <dosya>` çalıştır.');
@@ -327,7 +327,7 @@ function cmdVerify(args) {
   data.verified = stamp(paths.root);
   writeAtomic(file, stringifyFrontmatter(data, body));
   if (file.startsWith(paths.memory)) writeIndex(paths);
-  out(`Doğrulandı: ${MEMORY_DIRNAME}/${toPosix(path.relative(paths.base, file))} → ${data.verified}`);
+  out(`Doğrulandı: ${shownPath(paths, file)} → ${data.verified}`);
 }
 
 const GRAPH_QUESTIONS = ['explain', 'path', 'affected', 'query'];
@@ -418,10 +418,10 @@ function cmdGraph(args) {
     out(`graphify: ${command ? 'kurulu' : `kurulu değil (${GRAPHIFY_MISSING.split('. ')[1]})`}`);
     const index = graphIndex(paths);
     if (!index) {
-      out(`Kod grafı: yok (${GRAPH_FILE})${command ? '. Oturum başında kendiliğinden kurulur; hemen kurmak için `legacies graph build`' : ''}`);
+      out(`Kod grafı: yok (${shownPath(paths, graphPath(paths))})${command ? '. Oturum başında kendiliğinden kurulur; hemen kurmak için `legacies graph build`' : ''}`);
       return;
     }
-    const behind = index.builtAt && isGitRepo(paths.root) ? commitsSince(paths.root, index.builtAt) : null;
+    const behind = index.builtAt && isGitRepo(paths.home) ? commitsSince(paths.home, index.builtAt) : null;
     out(`Kod grafı: ${index.nodes} düğüm, ${Object.keys(index.entries).length} sembol adı`);
     out(`Kurulduğu commit: ${index.builtAt || 'bilinmiyor'}${behind ? ` (${behind} commit geride; \`legacies graph update\`)` : ''}`);
     return;
@@ -446,7 +446,7 @@ function cmdGraph(args) {
     out(`graphify ${graphArgs.join(' ')} arka planda başladı; durum: legacies graph status`);
     return;
   }
-  out(`Çalıştırılıyor: graphify ${graphArgs.join(' ')} (yalnız AST, LLM yok)`);
+  out(`Çalıştırılıyor: graphify ${graphArgs.join(' ')} (yalnız AST, LLM yok${paths.home === paths.root ? '' : `; ana çalışma klasöründe: ${paths.home}`})`);
   const res = runGraphify(paths, graphArgs);
   // graphify ends with a next step (cluster-only, its site) that legacies never takes; only its progress is shown.
   const shown = `${res.stdout || ''}${res.stderr || ''}`.split(/\r?\n/).filter((line) => line.trim() && !GRAPHIFY_ADVICE.test(line));
@@ -596,7 +596,7 @@ function cmdWorkspace(args) {
 function cmdOpen(args) {
   const workspace = readWorkspace(args._[1]);
   if (!workspace) throw new UsageError('Kullanım: legacies open <çalışma-alanı> [--from <üye-klasörü>] (liste: legacies workspace list)');
-  const here = findProjectRoot(process.cwd());
+  const here = projectHome(findProjectRoot(process.cwd()));
   const from = typeof args.from === 'string' ? workspaceRoots([args.from])[0] : null;
   const primary = from || workspace.members.find((m) => here && samePath(m.path, here))?.path || workspace.members[0].path;
   const others = workspace.members.map((m) => m.path).filter((p) => !samePath(p, primary));
@@ -702,8 +702,11 @@ function cmdMigrate(args) {
 // computer's (.claude/settings.local.json), the shared one (.claude/settings.json), then the user's. The
 // first file that names the plugin decides. No `claude` call: it costs seconds and lists every project.
 function pluginLine(root) {
+  const home = projectHome(root);
   const sources = [
     ['.claude/settings.local.json', path.join(root, '.claude', 'settings.local.json')],
+    // Claude Code applies the main checkout's file in its linked worktrees too (checked with 2.1.358).
+    ...(home === root ? [] : [[toPosix(path.join(home, '.claude', 'settings.local.json')), path.join(home, '.claude', 'settings.local.json')]]),
     ['.claude/settings.json', path.join(root, '.claude', 'settings.json')],
     [null, path.join(claudeConfigDir(), 'settings.json')],
   ];
@@ -768,8 +771,8 @@ function cmdDoctor(args) {
     if (hasMemory(root)) {
       const paths = memoryPaths(root);
       const notes = loadNotes(paths);
-      out(`Hafıza: ${paths.base}`);
-      if (isGitRepo(root)) out(`Git'ten gizli: ${git(root, ['check-ignore', '-q', MEMORY_DIRNAME]) !== null ? 'evet' : 'HAYIR ⚠ `legacies init` çalıştır'}`);
+      out(`Hafıza: ${paths.base}${paths.home === root ? '' : ' (ana çalışma klasörünün; bu klasör bir git worktree\'si)'}`);
+      if (isGitRepo(root)) out(`Git'ten gizli: ${git(paths.home, ['check-ignore', '-q', MEMORY_DIRNAME]) !== null ? 'evet' : 'HAYIR ⚠ `legacies init` çalıştır'}`);
       out(`Notlar: ${notes.length} · devir kartları: ${listCards(paths).length} · arşiv: ${listMarkdown(paths.archive).length}`);
       out(`PROJECT.md: ${readText(paths.project, '').includes(TEMPLATE_MARKER) ? 'şablon (doldurulmamış)' : 'dolu'}`);
       if (isGitRepo(root)) out(`Bayat not: ${findStale(root, notes).size}`);
