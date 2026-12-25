@@ -509,6 +509,14 @@ test('packs on, off and remove with --dry-run show the plan and change nothing',
   assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
 });
 
+test('packs takes --scope=project like --scope project', () => {
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+  const project = reactProject();
+  const r = s.cli(['packs', 'on', 'react', '--scope=project', '--no-anim'], project);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').scope, 'project');
+});
+
 test('packs refuses user scope, because packs are per project', () => {
   const s = sandbox();
   const r = s.cli(['packs', 'add', 'react', '--scope', 'user'], reactProject());

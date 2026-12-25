@@ -34,10 +34,12 @@ legacies catalog — kendi skill'lerin
 
 function parseFlags(argv) {
   const flags = { _: [] };
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
+  // --scope=project is the same as --scope project.
+  const words = argv.flatMap((a) => (/^--(?:scope|name)=/.test(a) ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a]));
+  for (let i = 0; i < words.length; i += 1) {
+    const a = words[i];
     if (!a.startsWith('--')) flags._.push(a);
-    else if (a === '--scope' || a === '--name') flags[a.slice(2)] = argv[(i += 1)];
+    else if (a === '--scope' || a === '--name') flags[a.slice(2)] = words[(i += 1)];
     else if (a.startsWith('--no-')) flags[a.slice(5)] = false;
     else flags[a.slice(2)] = true;
   }
