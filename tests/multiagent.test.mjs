@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +43,27 @@ test('multiagent on gives the lead the balanced role table at session start', ()
   assert.match(text, /Çoklu ajan düzeni \(açık · Dengeli\)/);
   assert.match(text, /\| Uygulama \| [^|]+ \| Sonnet \| medium \|/);
   assert.match(text, /en fazla 4 ajan/);
+});
+
+test('multiagent settings hold for a project opened through a link to its folder', () => {
+  const m = machine();
+  const root = project();
+  const link = path.join(tempDir(), 'link');
+  fs.symlinkSync(root, link, 'junction');
+  m.run(root, ['on', 'kalite']);
+  assert.match(m.start(link), /Çoklu ajan düzeni \(açık · Kalite\)/);
+});
+
+test('multiagent settings saved under the path as it was typed still apply, and turning them off sticks', () => {
+  const m = machine();
+  const root = project();
+  const link = path.join(tempDir(), 'link');
+  fs.symlinkSync(root, link, 'junction');
+  const key = process.platform === 'win32' ? link.toLowerCase() : link;
+  fs.writeFileSync(path.join(m.env.CLAUDE_CONFIG_DIR, 'legacies-multiagent.json'), JSON.stringify({ projects: { [key]: { on: true, profile: 'maliyet' } } }));
+  assert.match(m.start(link), /Çoklu ajan düzeni \(açık · Maliyet\)/);
+  m.run(link, ['off']);
+  assert.doesNotMatch(m.start(link), /Çoklu ajan düzeni/);
 });
 
 test('multiagent off takes the rules away and keeps the chosen balance for next time', () => {

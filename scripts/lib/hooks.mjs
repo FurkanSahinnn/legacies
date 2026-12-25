@@ -15,6 +15,7 @@ import { buildContext, buildSubagentContext, renderAutoCard, renderCheckpoint, s
 import { projectBrief, workspaceBrief } from './crossproject.mjs';
 import { expandTerms, glossaryIndex } from './glossary.mjs';
 import { checkFileWrite, checkShellCommand } from './guards.mjs';
+import { patchedFiles } from './patch.mjs';
 import { BUILD_ARGS, startGraphify, startGraphUpdate as startGraphifyUpdate } from './graphify.mjs';
 import { contentIndex, lookupContent } from './content.mjs';
 import { docIndex, lookupDocs } from './docindex.mjs';
@@ -328,23 +329,35 @@ const FIX_REQUEST = /\b(?:fix|fixes|fixing|bugfix|duzelt\w*)\b/;
 const TEST_FIRST =
   "[legacies] Kodun davranışındaki bir hatayı düzeltiyorsan önce Skill aracıyla tdd-workflow'u aç (sebep belli değilse debugging'i). Koda dokunmadan önce hatayı yeniden üreten bir test yaz ve başarısız olduğunu gör, sonra düzelt; dosya yazamıyorsan cevapta da testi düzeltmeden önce ver. Yazım, metin ya da ayar düzeltmesinde gerekmez.";
 
+// A shorter version of a function often reads better and answers differently for some input. Told to say
+// so, the model checks for it. Claude Code's own /simplify skips this hook, as every slash command does.
+const SIMPLIFY_REQUEST = /\b(?:simplif(?:y|ies|ying)|refa[ck]tor\w*|sadelestir\w*|basitlestir\w*)\b/;
+const KEEP_BEHAVIOR =
+  '[legacies] Kodu davranışını değiştirmeden sadeleştireceksen önce neden böyle yazıldığına bak (git blame, varsa legacies notları). Küçük adımlarla ilerle ve her adımda mevcut testleri değiştirmeden çalıştır; test yoksa önce bugünkü davranışı sabitleyen bir test yaz. Cevapta, artık farklı sonuç veren her girdiyi açıkça yaz; testleri çalıştıramadıysan kullanıcıya kodu değiştirmeden önce çalıştırmasını söyle.';
+
+const REMINDERS = [
+  [FIX_REQUEST, TEST_FIRST],
+  [SIMPLIFY_REQUEST, KEEP_BEHAVIOR],
+];
+
 // Deliver code locations and relevant memory within the prompt budget.
 export function onUserPromptSubmit(input) {
   const prompt = String(input.prompt || '').trim();
   if (!prompt || prompt.startsWith('/') || prompt.startsWith('<') || prompt.startsWith('Another Claude session')) return null;
   if (process.env.LEGACIES_PROMPT_CONTEXT === 'off') return null;
-  const testFirst = FIX_REQUEST.test(foldTurkish(prompt).toLowerCase()) ? TEST_FIRST : '';
+  const folded = foldTurkish(prompt).toLowerCase();
+  const reminder = REMINDERS.filter(([request]) => request.test(folded)).map(([, text]) => text).join('\n');
   const { root, paths } = locate(input);
   const sid = input.session_id;
   const others = sid ? otherSources(root, sid) : [];
-  // The reminder is about how to work, not about this project's memory, so it comes without one too.
-  if (!paths && !others.length) return testFirst ? additional('UserPromptSubmit', testFirst) : null;
+  // A reminder is about how to work, not about this project's memory, so it comes without one too.
+  if (!paths && !others.length) return reminder ? additional('UserPromptSubmit', reminder) : null;
   const config = loadConfig(paths);
   if (config.promptContext === false) return null;
   const events = paths && sid ? readLedger(paths, sid) : [];
   const moved = paths && sid ? movedContext(paths, sid, events, input.harness) : '';
-  const wrap = (text) => additional('UserPromptSubmit', [moved, text, testFirst].filter(Boolean).join('\n\n'));
-  const nothingFound = () => (moved || testFirst ? wrap('') : null);
+  const wrap = (text) => additional('UserPromptSubmit', [moved, text, reminder].filter(Boolean).join('\n\n'));
+  const nothingFound = () => (moved || reminder ? wrap('') : null);
   if (tokenize(prompt).length < 2 && identifierCandidates(prompt).length === 0) return nothingFound();
 
   const local = paths ? localMatches(paths, prompt, sid ? deliveredSince(events) : new Set()) : { notes: [], symbols: [], files: [] };
@@ -362,12 +375,16 @@ export function onPreToolUse(input) {
   const toolInput = input.tool_input || {};
   let verdict = null;
   if (name === 'Bash' || name === 'PowerShell') {
-    const reason = process.env.LEGACIES_GUARD_NOVERIFY === 'off' ? null : checkShellCommand(toolInput.command);
+    // Codex calls every shell Bash; on Windows it runs PowerShell.
+    const powershell = name === 'PowerShell' || (input.harness === 'codex' && process.platform === 'win32');
+    const reason = process.env.LEGACIES_GUARD_NOVERIFY === 'off' ? null : checkShellCommand(toolInput.command, { powershell });
     if (reason) verdict = { decision: 'deny', reason };
-  } else if (EDIT_TOOLS.has(name)) {
+  } else if (EDIT_TOOLS.has(name) || name === 'apply_patch') {
     verdict = checkFileWrite(name, toolInput, input.cwd);
   }
   if (!verdict) return null;
+  // Codex cannot ask: it reports such an answer as a failed hook. The model gets the reason instead.
+  if (verdict.decision === 'ask' && input.harness === 'codex') return additional('PreToolUse', `[legacies] ${verdict.reason}`);
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
@@ -376,9 +393,6 @@ export function onPreToolUse(input) {
     },
   };
 }
-
-// Codex edits files through apply_patch; the touched paths sit in the patch headers.
-const PATCH_FILE = /\*\*\* (?:Update|Add|Delete) File: ([^\n\r\\"]+)/g;
 
 function recordEdit(paths, sid, file) {
   if (file.startsWith(`${MEMORY_DIRNAME}/sessions/`)) record(paths, sid, { kind: 'handoff', file });
@@ -399,7 +413,7 @@ export function onPostToolUse(input) {
   const { root, paths } = locate(input);
   const toolInput = input.tool_input || {};
   const targets = isPatch
-    ? [...JSON.stringify(toolInput).matchAll(PATCH_FILE)].map((m) => m[1].trim())
+    ? patchedFiles(toolInput).map((change) => change.file)
     : [toolInput.file_path || toolInput.notebook_path].filter(Boolean);
   for (const target of targets) {
     const file = path.resolve(input.cwd || root || process.cwd(), target);

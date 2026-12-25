@@ -13,7 +13,7 @@ Write a failing test before the code that makes it pass, and build in thin slice
 
 ## Before the first test
 
-1. **Find the project's commands.** The Komutlar section of `.legacies/PROJECT.md` lists the test, build, lint and type-check commands; confirm them against the repo. Without it, read the build files and checked-in wrappers (`package.json` scripts, `./gradlew`, `./mvnw`, `make test`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) and the CI config, which shows the commands that gate merges. Learn how to run one focused test and the full suite. Never assume `npm test`.
+1. **Find the project's commands.** The Komutlar section of `.legacies/PROJECT.md` lists the test, build, lint and type-check commands; confirm them against the repo. Without it, read the build files and checked-in wrappers (`package.json` scripts, `./gradlew`, `./mvnw`, `make test`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) and the CI config, which shows the commands that gate merges. Learn how to run one focused test and the full suite, and when the repo wants the full suite run: some leave it to CI (`CLAUDE.md`, `AGENTS.md`, CONTRIBUTING). Never assume `npm test`.
    - In JavaScript projects the lockfile names the package manager (`pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `package-lock.json`) and `scripts.test` names the runner. They can differ: Bun may install while Jest or Vitest runs the tests.
 2. **Follow the neighbors.** Use the location, file naming, framework and assertion style of the tests next to the code you change. `legacies search "<area> test"` may already record the conventions.
 3. **State your assumptions** about requirements and scope when they aren't certain, as a short list the user can correct, before writing code. If the request and the code contradict each other, stop and ask which one wins.
@@ -46,7 +46,7 @@ fails                that passes          the tests stay green
 
 1. Write a test that reproduces the bug and watch it fail; that confirms the bug.
 2. Fix the cause. When the cause isn't known yet, find it with `debugging` first.
-3. Watch the test pass, then run the full suite for regressions.
+3. Watch the test pass, then run the full suite for regressions, unless the repo leaves it to CI.
 
 For a tricky bug, a subagent can write the reproduction test from the bug description alone, without seeing your idea of the fix. Confirm that it fails, then fix.
 
@@ -72,6 +72,8 @@ For a tricky bug, a subagent can write the reproduction test from the bug descri
 **Test outcomes, not interactions.** Assert on results and visible state, not on which internal methods ran. Interaction-based tests break on every refactor even when behavior is unchanged.
 
 **Prefer real code to test doubles,** in this order: real implementation, fake (an in-memory version), stub (canned data), mock (verifies calls). Mock only at boundaries that are slow, non-deterministic or have side effects: network, clock, randomness, third-party services, email.
+
+**Test crashes and rollbacks at the real boundary.** A thrown exception is not a process that died, and a mocked transaction is not a database rollback: end a real process, roll back in a real database.
 
 **Arrange, act, assert,** with one concept per test:
 
@@ -127,7 +129,7 @@ TypeScript is shown; the shape is the same in any language.
 
 - [ ] Every new behavior has a test that was seen failing first
 - [ ] Every bug fix has a reproduction test that failed before the fix
-- [ ] The full suite passes with the repo's own command, run in this session
+- [ ] The full suite passes with the repo's own command, run in this session; where the repo leaves it to CI, the reply says so and lists the tests that did run
 - [ ] No test was skipped or disabled
 - [ ] The reply lists the tests added and their RED → GREEN results; at a milestone, the one-line result goes into the handoff card (`/legacies:handoff` in Claude Code, `$legacies:handoff` in Codex)
 

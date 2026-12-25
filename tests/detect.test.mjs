@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { detectCatalog, matchDetect, scanProject } from '../scripts/lib/detect.mjs';
 import { gitRepo, tempDir, write } from './helpers.mjs';
 
@@ -124,7 +125,7 @@ test('detectCatalog suggests a pack marked recommend: always in every project', 
 });
 
 test('the catalog does not suggest Cypress for a folder that is only named cypress', () => {
-  const registry = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'catalog', 'registry.json'), 'utf8'));
+  const registry = JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'catalog', 'registry.json'), 'utf8'));
   const facts = scanProject(project({ 'packs/cypress/skills/cypress-testing/SKILL.md': '# Cypress\n' }));
   assert.equal(detectCatalog(registry, facts).packs.some((p) => p.id === 'cypress'), false);
 });

@@ -169,3 +169,14 @@ test('hooks are silent and exit 0 on bad input, outside projects and when disabl
   assert.equal(disabled.json, null);
   assert.equal(cli(root, ['hook', 'unknown-event'], { input: '{}' }).status, 0);
 });
+
+test('an edit counts as the project\'s own when the session and the file reach the folder by different paths', () => {
+  const root = gitRepo();
+  initMemory(root);
+  const link = path.join(tempDir(), 'link');
+  fs.symlinkSync(root, link, 'junction');
+  hook(link, 'post-tool-use', { tool_name: 'Edit', tool_input: { file_path: path.join(root, 'src', 'one.ts') } });
+  hook(root, 'post-tool-use', { tool_name: 'Edit', tool_input: { file_path: path.join(link, 'src', 'two.ts') } });
+  const events = fs.readFileSync(path.join(root, '.legacies', 'state', 'sessions', 'test-session-0001.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(events.filter((e) => e.kind.startsWith('edit')).map((e) => [e.kind, e.file]), [['edit', 'src/one.ts'], ['edit', 'src/two.ts']]);
+});

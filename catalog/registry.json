@@ -30,7 +30,7 @@
       "url": "https://github.com/addyosmani/agent-skills",
       "license": "MIT",
       "copyright": "Copyright (c) 2025 Addy Osmani",
-      "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d"
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08"
     }
   },
   "builtIns": [

@@ -17,6 +17,7 @@ const EVENTS = [
   ['SessionStart', null, 10, 'session-start'],
   ['SubagentStart', null, 10, 'subagent-start'],
   ['UserPromptSubmit', null, 10, 'user-prompt-submit'],
+  ['PreToolUse', 'Bash|apply_patch', 5, 'pre-tool-use'],
   ['PostToolUse', 'apply_patch|Edit|Write|MultiEdit|NotebookEdit', 5, 'post-tool-use'],
   ['PreCompact', null, 15, 'pre-compact'],
   ['Stop', null, 10, 'stop'],

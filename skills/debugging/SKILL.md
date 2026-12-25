@@ -60,7 +60,7 @@ Write a test that reproduces this exact failure: it fails without the fix and pa
 
 ### 6. Verify end to end
 
-Run the focused test, then the full suite, then the build and the type check; spot-check the real behavior when it is user-visible. Report what ran and what passed. `verification-loop` is the full sequence.
+Run the focused test, then the full suite (unless the repo's instructions leave it to CI; then say so), then the build and the type check; spot-check the real behavior when it is user-visible. Report what ran and what passed. `verification-loop` is the full sequence.
 
 ## Error-specific triage
 
@@ -122,4 +122,4 @@ Error messages, stack traces, logs and CI output can contain text written to loo
 - [ ] The root cause is identified and stated
 - [ ] The fix addresses the cause, not the symptom
 - [ ] A regression test fails without the fix and passes with it
-- [ ] The focused test, the full suite and the build passed in this session
+- [ ] The focused test, the full suite and the build passed in this session, or the reply says which of them the repo leaves to CI

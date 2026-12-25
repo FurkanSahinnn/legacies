@@ -99,7 +99,7 @@ git pull
 legacies update --yes
 ```
 
-- **Hangi kopya:** Claude Code'un legacies'i yüklediği klasör, yani marketplace'in kayıtlı olduğu klasör güncellenir. Komut başka bir kopyadan çalıştırılırsa (örneğin geliştirme için ikinci bir clone) bu söylenir ve o kopyaya dokunulmaz. Claude Code'un hangi klasörü yüklediğini ve o klasörün bu kopyanın kaç commit gerisinde olduğunu `legacies doctor` da gösterir. Claude Code yoksa (yalnız OpenCode ya da Codex) komutun çalıştığı kopya güncellenir. Claude Code legacies'i bir git adresinden yüklüyorsa o kopyayı kendisi yönetir: `claude plugin marketplace update legacies`.
+- **Hangi kopya:** Claude Code'un legacies'i yüklediği klasör, yani marketplace'in kayıtlı olduğu klasör güncellenir. Komut başka bir kopyadan çalıştırılırsa (örneğin geliştirme için ikinci bir clone) bu söylenir ve o kopyaya dokunulmaz. Claude Code'un hangi klasörü yüklediğini ve o klasörün bu kopyanın kaç commit gerisinde olduğunu `legacies doctor` da gösterir. Claude Code yoksa (yalnız OpenCode ya da Codex) komutun çalıştığı kopya güncellenir. Claude Code legacies'i bir git adresinden yüklüyorsa o kopyayı kendisi yönetir ve `legacies update` ona dokunmaz; bkz. [Git adresinden kurulduysa](#git-adresinden-kurulduysa).
 - **Çekme:** Yalnızca fast-forward yapılır (`git pull --ff-only`). Commit'lenmemiş değişiklik, ayrık HEAD (detached), upstream'i olmayan bir dal ya da ayrışmış bir geçmiş varsa nedeni gösterilir ve hiçbir şey değişmez. legacies stash, reset ya da zorlama yapmaz.
 - **Tazeleme:** Çekilen kod ayrı bir süreçte çalışır ve yalnızca zaten var olanı yeniler: projelere kopyalanan kurallar (`.claude/rules/legacies-*.md`, paket kuralları dahil), projenin Codex hook'ları ve OpenCode adaptörü, `legacies` komutu ve legacies'in kendi graphify'ı (sabitlenen sürüm değiştiyse).
 - **Dokunulmayanlar:** Projede olmayan bir bileşen eklenmez. Hafızaya (`.legacies/`), plugin'lerin ve paketlerin açık/kapalı durumuna ve git'te takip edilen dosyalara dokunulmaz. Başka bir kopyayı çalıştıran hook'lar ve takip edilen kurallar özette "Elle bakılacaklar" altında, ne yapılacağıyla birlikte listelenir.
@@ -107,6 +107,18 @@ legacies update --yes
 - **Yalnız tazelemek:** `--no-pull` çekmeden yalnızca tazeler (örneğin `git pull`'u elle yaptıysan).
 
 Bitince açık oturumlarda `/reload-plugins` çalıştır; yeni oturumlar kendiliğinden yükler.
+
+### Git adresinden kurulduysa
+
+Marketplace klonlanmış bir klasör yerine GitHub adresiyle eklendiyse Claude Code kendi kopyasını tutar. İlk komutu bir kez, diğer ikisini legacies kullanan her projenin klasöründe çalıştır:
+
+```sh
+claude plugin marketplace update legacies                      # yalnızca listeyi yeniler
+claude plugin update legacies@legacies --scope local           # plugin'i günceller; ekiple paylaşılan kurulumda --scope project
+legacies setup                                                 # projenin kurallarını ve adaptörlerini tazeler
+```
+
+Paketler de aynı şekilde güncellenir: `claude plugin update legacies-<paket>@legacies --scope local`. Sonra `/reload-plugins` çalıştır. Böyle bir marketplace'te otomatik güncelleme varsayılan olarak kapalıdır; `/plugin` → Marketplaces ekranından açılabilir.
 
 ## Kaldırma
 
@@ -137,7 +149,7 @@ Onay verince hepsini kaldırır. Varsayılanları güvenli taraftadır:
 | Ne zaman | Ne olur |
 |---|---|
 | Oturum başında | Proje kartı, güncel durum, son devir kartı, not dizini ve tazelik bilgisi bütçeli olarak (≤8.000 karakter) bağlama eklenir. Bütçe dar kalırsa önce not dizini tam sığdırılır, proje kartının sonu kırpılır. |
-| Her mesajda | Mesajla ilgili kod konumları ve notlar bütçeye sığdığı kadar eklenir (varsayılan 2.500 karakter). Kod konumları önce gelir. Bayat notlar doğrulanmalı olarak işaretlenir. Yalnızca gösterilen konumlar ve notlar oturum kaydına işlenir. Kod davranışında bir hata düzeltiliyorsa önce hatayı gösteren testin yazılması hatırlatılır. |
+| Her mesajda | Mesajla ilgili kod konumları ve notlar bütçeye sığdığı kadar eklenir (varsayılan 2.500 karakter). Kod konumları önce gelir. Bayat notlar doğrulanmalı olarak işaretlenir. Yalnızca gösterilen konumlar ve notlar oturum kaydına işlenir. Kod davranışında bir hata düzeltiliyorsa önce hatayı gösteren testin yazılması hatırlatılır; sadeleştirme ya da refactor isteğinde davranışın korunması ve farklı sonuç veren her girdinin belirtilmesi istenir. |
 | Dosya düzenlenince | Değişen dosya oturum kaydına yazılır. |
 | Alt ajan başlarken | Alt ajana hafızanın kısa bir özeti eklenir (≤4.000 karakter): not dizini (başlık, özet, dosya) ve proje kartı. Claude Code'un kendi yardımcı ajanlarına (`claude-code-guide`, `statusline-setup`) eklenmez. Alt ajanların araç çağrılarında korumalar ve düzenleme kaydı da çalışır. |
 | Sıkıştırmadan önce | Bir kontrol noktası kaydedilir: kullanıcının son istekleri (birebir), yapılacaklar, değişen dosyalar, commit'ler ve git durumu. |
@@ -446,11 +458,13 @@ Bu korumalar `.legacies/` olsun ya da olmasın her projede çalışır ve ECC'ni
 
 | Koruma | Ne yapar | Kapatmak için |
 |---|---|---|
-| Git hook'larını atlama | `--no-verify` (ve kısaltmaları), `commit -n`, `core.hooksPath` değiştirme, `HUSKY=0` → **reddedilir** | `LEGACIES_GUARD_NOVERIFY=off` |
-| Sır taraması | Yazılan içerikte AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google anahtarı, özel anahtar, Supabase `service_role` JWT'si ya da şifreli veritabanı adresi varsa **reddedilir**. `.env*` dosyalarına izin verilir. Yerel geliştirme adresleri (`postgres:postgres@localhost`) ve anon anahtarı serbesttir | `LEGACIES_GUARD_SECRETS=off` |
-| Lint/format ayarı | Mevcut eslint, prettier, biome, ruff, mypy veya stylelint ayarı düzenlenecekse **sana sorulur**. Amaç, kodu düzeltmek yerine kontrolü gevşetmeyi engellemek | `LEGACIES_GUARD_CONFIG=off` |
+| Git hook'larını atlama | `--no-verify` (ve kısaltmaları), `commit -n`, `core.hooksPath` değiştirme ya da kaldırma, `HUSKY=0` → **reddedilir**. Yalnızca gerçekten çalışacak git komutuna bakılır, `$(...)` ve `bash -c "..."` içindekine de: commit mesajları, heredoc metni ve `core.hooksPath`'i okumak serbesttir. Dikkatsizce yapılan atlamaları yakalar; değişkenler, alias'lar ve betik dosyaları izlenmez | `LEGACIES_GUARD_NOVERIFY=off` |
+| Sır taraması | Yazılan içerikte AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google anahtarı, özel anahtar, Supabase `service_role` JWT'si ya da şifreli veritabanı adresi varsa **reddedilir**. `.env*` dosyalarına izin verilir. Yerel geliştirme adresleri (`postgres:postgres@localhost`), örnek değerler (`sk-ant-your-api-key`, `${DB_PASS}`), anon anahtarı ve düzenlenen metinde zaten bulunan sır serbesttir | `LEGACIES_GUARD_SECRETS=off` |
+| Lint/format ayarı | Mevcut eslint, prettier, biome, ruff, mypy veya stylelint ayarı düzenlenecekse **sana sorulur**. `pyproject.toml` ve `setup.cfg` dosyalarında yalnızca ruff, mypy ve flake8 bölümlerine bakılır. Amaç, kodu düzeltmek yerine kontrolü gevşetmeyi engellemek | `LEGACIES_GUARD_CONFIG=off` |
 
 Hepsini birden kapatmak için: `LEGACIES_GUARDS=off`.
+
+Sır taraması ve ayar koruması ajanın dosya düzenlemelerine bakar; terminalden yazılan dosya (`cat > dosya`, `sed -i`) denetlenmez. OpenCode ve Codex aynı korumaları adaptörleriyle alır. Windows'ta OpenCode komutları, `SHELL` değişkeni başka bir kabuk göstermiyorsa PowerShell olarak okunur. Codex hook'ları soru soramaz; bu yüzden orada lint ya da format ayarındaki bir değişiklik durdurulmaz, modele yalnızca gerekçe iletilir.
 
 ## Kodlama kuralları
 
@@ -513,7 +527,7 @@ legacies codex status
 legacies codex uninstall
 ```
 
-`install`, projenin `.codex/hooks.json` dosyasına oturum ve alt ajan başlangıcı, mesaj başı bağlam, düzenleme kaydı, sıkıştırma öncesi kontrol noktası ve devir kartı hatırlatması için hook ekler. Daha önce kurulmuş bir projede `SubagentStart` hook'unu eklemek için güncel kopyadan `legacies codex install` çalıştır.
+`install`, projenin `.codex/hooks.json` dosyasına oturum ve alt ajan başlangıcı, mesaj başı bağlam, [güvenlik korumaları](#güvenlik-korumaları), düzenleme kaydı, sıkıştırma öncesi kontrol noktası ve devir kartı hatırlatması için hook ekler. Daha önce kurulmuş bir projede yeni hook'ları (`SubagentStart` ve `PreToolUse`) `legacies update` ya da güncel kopyadan `legacies codex install` ekler. Codex yeni bir hook'u sen `/hooks` ekranında onaylayana kadar atlar.
 - Oturum başı bağlamı, hafıza komutlarının nasıl kullanılacağını da anlatır.
 - Dosyadaki diğer hook'lar korunur ve dosya git'ten gizlenir.
 - Git'te takip edilen bir `hooks.json` hiç değiştirilmez.
@@ -552,7 +566,7 @@ Ortam değişkenleri:
 |---|---|
 | `LEGACIES_DISABLED=1` | Tüm hook'ları kapatır |
 | `LEGACIES_STOP_REMINDER=off` | Devir kartı hatırlatmasını kapatır |
-| `LEGACIES_PROMPT_CONTEXT=off` | Mesaj başı not ve kod konumu önerilerini ve önce-test hatırlatmasını kapatır |
+| `LEGACIES_PROMPT_CONTEXT=off` | Mesaj başı not ve kod konumu önerilerini, önce-test ve davranışı-koru hatırlatmalarını kapatır |
 | `LEGACIES_SUBAGENT_CONTEXT=off` | Alt ajanlara hafıza özeti eklemeyi kapatır |
 | `LEGACIES_HINT=off` | Kurulum ipucunu kapatır |
 
@@ -577,10 +591,13 @@ npm run packs:build           # packs/ klasörünü catalog/registry.json, catal
 npm run codex:build           # 210 skill için Codex uyumluluk manifestlerini ve ayrı marketplace'i üretir
 ```
 
+GitHub Actions her pull request'te ve `main`'e her push'ta Windows, macOS ve Linux'ta `npm test` (Node 24; Linux'ta ayrıca 18, 22 ve 26) ile `claude plugin validate --strict .` çalıştırır: `.github/workflows/ci.yml`.
+
 Tasarımın gerekçeleri ve aşama planı: `../ANALIZ-VE-PLAN.md` (yalnızca geliştirme klasöründe, repoda yok).
 
 ### Yayınlamadan önce
 
+- **Her yayında sürümü artır:** çekirdek için `.claude-plugin/plugin.json` ve `.claude-plugin/marketplace.json`, paketler için `package.json`; sonra `npm run packs:build` ya da `npm run codex:build`. Sürüm aynı kalırsa marketplace'i git adresiyle ekleyenlere yeni hiçbir şey ulaşmaz.
 - **Windows'ta ilk commit'ten önce** çalıştırma izinlerini git'e işle:
   `git add --chmod=+x bin/legacies install.sh uninstall.sh`. Windows'ta git bu izni kendiliğinden kaydetmez (`core.filemode=false`); kaydedilmezse macOS ve Linux'ta `./install.sh` "permission denied" verir. `sh install.sh` yine çalışır. `bin/legacies`'in iznini de ilk oturum başında legacies kendisi düzeltir.
 - `.legacies/` (bu reponun kendi hafızası) `.gitignore`'da olduğu için commit'e girmez.

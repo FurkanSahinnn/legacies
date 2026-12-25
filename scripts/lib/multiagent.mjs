@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { claudeConfigDir, readJson, writeAtomic } from './util.mjs';
+import { claudeConfigDir, pathKey, readJson, writeAtomic, writtenPathKey } from './util.mjs';
 
 // The multi-agent setup: when it is on, the lead (the main session) is told which model and effort to
 // give each subagent by its role, how many may run at once and when to retry a stronger way. Users pick
@@ -37,10 +37,14 @@ const ROLE_MEMBERS = {
 // One file for this computer: the default every project follows, and what each project changed.
 export const settingsFile = () => path.join(claudeConfigDir(), 'legacies-multiagent.json');
 
-const projectKey = (root) => {
-  const resolved = path.resolve(root).replace(/[\\/]+$/, '');
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-};
+// Settings are kept per folder. Versions up to 0.6.5 kept them under the path as it was typed.
+const ownSettings = (store, root) => store.projects[pathKey(root)] || store.projects[writtenPathKey(root)] || {};
+
+function setOwnSettings(store, root, settings) {
+  delete store.projects[writtenPathKey(root)];
+  delete store.projects[pathKey(root)];
+  if (settings) store.projects[pathKey(root)] = settings;
+}
 
 function readStore() {
   const data = readJson(settingsFile(), null) || {};
@@ -51,7 +55,7 @@ function readStore() {
 // itself set.
 export function effectiveSettings(root = null) {
   const store = readStore();
-  const own = root ? store.projects[projectKey(root)] || {} : {};
+  const own = root ? ownSettings(store, root) : {};
   return { settings: { ...BUILTIN, ...store.default, ...own }, fromProject: new Set(Object.keys(own)) };
 }
 
@@ -59,14 +63,14 @@ export function effectiveSettings(root = null) {
 export function updateSettings({ root = null, target, change }) {
   const store = readStore();
   if (target === 'default') store.default = { ...store.default, ...change };
-  else store.projects[projectKey(root)] = { ...(store.projects[projectKey(root)] || {}), ...change };
+  else setOwnSettings(store, root, { ...ownSettings(store, root), ...change });
   writeAtomic(settingsFile(), JSON.stringify(store, null, 2));
 }
 
 export function resetSettings({ root = null, target }) {
   const store = readStore();
   if (target === 'default') store.default = {};
-  else delete store.projects[projectKey(root)];
+  else setOwnSettings(store, root, null);
   writeAtomic(settingsFile(), JSON.stringify(store, null, 2));
 }
 

@@ -40,7 +40,7 @@ Bunlar için bir şey yapman gerekmez:
 | Ne zaman | legacies ne yapar |
 |---|---|
 | Oturum başında | Proje kartını, güncel durumu, son devir kartını ve not dizinini bağlama ekler |
-| Her mesajda | Mesajla ilgili notları ve kod konumlarını ekler; ilgili bir şey yoksa sessiz kalır. Bir düzeltme istediğinde önce hatayı gösteren testin yazılmasını hatırlatır |
+| Her mesajda | Mesajla ilgili notları ve kod konumlarını ekler; ilgili bir şey yoksa sessiz kalır. Bir düzeltme istediğinde önce hatayı gösteren testin yazılmasını, sadeleştirme istediğinde davranışın korunmasını hatırlatır |
 | Araç çağrılarında | `--no-verify`'ı ve koda yazılan sırları engeller; lint ya da format ayarı değişecekse sana sorar |
 | Bir alt ajan başlarken | Ona hafızanın kısa bir özetini verir: notların başlıkları ve proje kartı. Alt ajan not ya da kart yazmaz; bulduklarını ana oturuma bildirir |
 | Konuşma sıkıştırılırken | Kontrol noktası kaydeder; sıkıştırmadan sonra son isteklerin birebir geri gelir |
@@ -118,7 +118,9 @@ Açıkken Claude Code ve Codex, alt ajanlara ayrı görevler vermek ve bulgular�
 
 Codex kuruluysa `legacies setup` projeye Codex hook'larını da ekler: `.codex/hooks.json`, git'e girmez. Hook'ların çalışması için iki adım gerekir:
 1. Codex'te projeye güven.
-2. `/hooks` ekranında legacies hook'larını onayla.
+2. `/hooks` ekranında legacies hook'larını onayla. Güncellemeden sonra yeni eklenen hook'lar için bunu tekrarla.
+
+Korumalar Codex'te de çalışır: `--no-verify` ve koda yazılan sırlar reddedilir. Codex hook'ları soru soramadığı için lint ya da format ayarı değişirken sana sorulmaz, yalnızca model uyarılır.
 
 Hook'u olmayan bir AI için oturum başında `legacies context` aynı bağlamı verir.
 
@@ -158,6 +160,7 @@ legacies help                    # tüm komutlar
   - Önce planı gösterir ve onay sorar. Yalnız planı görmek için: `legacies update --dry-run`.
   - Klasörde commit'lenmemiş değişiklik varsa ya da geçmiş ayrışmışsa hiçbir şeyi değiştirmeden nedenini söyler; stash, reset ya da zorlama yapmaz.
   - Komutu başka bir clone'dan çalıştırırsan Claude Code'un yüklediği klasör güncellenir, o clone değil; bunu planda söyler.
+  - Marketplace'i GitHub adresiyle eklediysen kopyayı Claude Code yönetir; komutlar README'de: [Git adresinden kurulduysa](../README.tr.md#git-adresinden-kurulduysa).
 - **Tekrar çalıştırmak güvenli:**
   - Yapılmış adımlar "zaten kurulu" diye atlanır.
   - Kurallar güncel sürümle yeniden yazılır; senin kendi kural dosyalarına dokunulmaz.

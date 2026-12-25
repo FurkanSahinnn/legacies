@@ -9,7 +9,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test \"tests/*.test.mjs\"",
+    "test": "node --test",
     "packs:build": "node scripts/build-packs.mjs && node scripts/build-codex-plugins.mjs",
     "codex:build": "node scripts/build-codex-plugins.mjs",
     "bench:hooks": "node scripts/bench-hooks.mjs"

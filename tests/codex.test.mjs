@@ -22,6 +22,8 @@ test('planCodexHooks keeps other hooks and is idempotent', () => {
   assert.equal(once.hooks.SessionStart[0].hooks[0].commandWindows, once.hooks.SessionStart[0].hooks[0].command);
   assert.equal(once.hooks.PostToolUse[0].matcher, 'apply_patch|Edit|Write|MultiEdit|NotebookEdit');
   assert.match(once.hooks.SubagentStart[0].hooks[0].command, /hook subagent-start --harness codex/);
+  assert.equal(once.hooks.PreToolUse.length, 2, "legacies' guards join the other tool's hook");
+  assert.equal(once.hooks.PreToolUse[1].matcher, 'Bash|apply_patch');
 
   const removed = removeCodexHooks(once);
   assert.deepEqual(Object.keys(removed.hooks), ['PreToolUse', 'Stop']);
@@ -134,6 +136,21 @@ test('codex harness: apply_patch edits are recorded and the context names CLI co
   const text = JSON.parse(start.stdout).hookSpecificOutput.additionalContext;
   assert.match(text, /legacies handoff --text/);
   assert.doesNotMatch(text, /\/legacies:remember/);
+});
+
+test('codex harness: the guards deny, and warn where Codex cannot ask', () => {
+  const root = gitRepo();
+  write(root, 'eslint.config.js', 'export default [strict]\n');
+  const guard = (tool_name, command) => {
+    const res = cli(root, ['hook', 'pre-tool-use', '--harness', 'codex'], { input: JSON.stringify({ cwd: root, session_id: 'codex-1', tool_name, tool_input: { command } }) });
+    return res.stdout.trim() ? JSON.parse(res.stdout).hookSpecificOutput : null;
+  };
+  assert.equal(guard('Bash', 'git commit --no-verify -m x').permissionDecision, 'deny');
+  assert.equal(guard('Bash', 'git status'), null);
+  assert.equal(guard('apply_patch', ['*** Begin Patch', '*** Add File: src/key.ts', `+const k = '${'ghp_' + 'a'.repeat(36)}'`, '*** End Patch'].join('\n')).permissionDecision, 'deny');
+  const config = guard('apply_patch', ['*** Begin Patch', '*** Update File: eslint.config.js', '@@', '-export default [strict]', '+export default []', '*** End Patch'].join('\n'));
+  assert.equal(config.permissionDecision, undefined, 'Codex does not support ask');
+  assert.match(config.additionalContext, /lint\/format\/tip/);
 });
 
 test('codex harness: the lead and its subagent get evidence guidance using native roles', () => {

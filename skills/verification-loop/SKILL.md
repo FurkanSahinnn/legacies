@@ -1,6 +1,6 @@
 ---
 name: verification-loop
-description: Six-phase check of the current work (build, type check, lint, tests with coverage, a secret and console.log scan, diff review) ending in a PASS/FAIL report. Use after finishing a feature or refactor, before a PR, or when the user says "verify" or "run all checks". Not a code review.
+description: Six-phase check of the current work (build, type check, lint, tests with coverage, a secret and debug-output scan, diff review) ending in a PASS/FAIL report. Use after finishing a feature or refactor, before a PR, or when the user says "verify" or "run all checks". Not a code review.
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): skills/verification-loop/SKILL.md -->
 
@@ -18,88 +18,75 @@ Invoke this skill:
 
 ## Before You Start
 
-- **Use the project's real commands.** If the project has `.legacies/PROJECT.md`, its commands section (Komutlar) lists the exact build, test and lint commands; prefer them over the generic ones below. Otherwise read the `package.json` scripts and detect the package manager from the lockfile (`pnpm-lock.yaml`, `yarn.lock`, `bun.lockb` / `bun.lock`, `package-lock.json`).
+- **Use the project's real commands.** If the project has `.legacies/PROJECT.md`, its commands section (Komutlar) lists the exact build, test and lint commands. Otherwise read the build files and checked-in wrappers (`package.json` scripts, `./gradlew`, `./mvnw`, `Makefile`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) and the CI config, which shows what gates a merge. Never assume `npm`; in JavaScript projects the lockfile names the package manager.
 - **Never truncate output.** Do not pipe a phase through `head`, `tail` or `sed -n`: a cut-off log can hide the one line that failed. Each phase below tees its full output to a log file outside the repo. When the output is long, or the tool result is truncated, read the full log file (the Read tool; in Git Bash, `cygpath -w <path>` prints the Windows path) and search it for the failures instead of guessing.
-- **One Bash call per phase.** Shell variables do not survive between Bash tool calls, so every snippet sets `LOG_DIR` again. If your environment gives you a session scratchpad directory, use it as `LOG_DIR` instead of the temp dir.
+- **One Bash call per phase.** Shell variables do not survive between Bash tool calls, so every snippet sets its variables again. If your environment gives you a session scratchpad directory, use it as `LOG_DIR` instead of the temp dir.
 
 ## Verification Phases
 
-### Phase 1: Build Verification
+### Phases 1 to 4: build, types, lint, tests
+
+Run each phase in its own call, with the project's command in place of `<command>` and the phase's name in the log file:
+
 ```bash
-set -o pipefail  # report the build's exit status, not tee's
+set -o pipefail  # report the command's exit status, not tee's
 LOG_DIR="${TMPDIR:-/tmp}/verification-loop"; mkdir -p "$LOG_DIR"
-# Check if project builds
-npm run build 2>&1 | tee "$LOG_DIR/build.log"
-# OR
-pnpm build 2>&1 | tee "$LOG_DIR/build.log"
+<command> 2>&1 | tee "$LOG_DIR/build.log"
 ```
 
-If build fails, STOP and fix before continuing. For a stubborn build or type error, the project's build resolver subagent can make the minimal fix when the active host and a language pack provide one (`legacies-typescript:build-error-resolver`, `legacies-go:go-build-resolver` and the like).
+| Phase | What runs | For example |
+|---|---|---|
+| 1. Build | the build a release or CI uses | `npm run build`, `./gradlew assemble`, `cargo build`, `go build ./...`, `dotnet build` |
+| 2. Types | the type checker, when the build doesn't already check types | `npx --no-install tsc --noEmit`, `pyright`, `mypy .` |
+| 3. Lint | the configured linter | `npm run lint`, `ruff check .`, `cargo clippy`, `golangci-lint run` |
+| 4. Tests | the full suite, with coverage when the project measures it | `npm test`, `pytest --cov`, `go test -cover ./...`, `dotnet test` |
 
-### Phase 2: Type Check
+- **Build:** if it fails, STOP and fix it before continuing. For a stubborn build or type error, the project's build resolver subagent can make the minimal fix when the active host and a language pack provide one (`legacies-typescript:build-error-resolver`, `legacies-go:go-build-resolver` and the like).
+- **Types:** report all errors. Fix critical ones before continuing.
+- **Tests:** report total, passed, failed and coverage, and hold the project's own threshold (its test config or CI) when it has one. The summary is at the end of a long log, but the failures can be anywhere: search the whole log for them. When the repository's instructions leave the full suite to CI, run the tests around the change, and report which ran and that the full suite is left to CI.
+- A phase the project has no tool for is `n/a` in the report, not a PASS.
+
+### The base for phases 5 and 6
+
+Find the commit this work started from: where the branch left the default branch or, on the default branch, the last pushed commit.
+
 ```bash
-set -o pipefail
-LOG_DIR="${TMPDIR:-/tmp}/verification-loop"; mkdir -p "$LOG_DIR"
-# TypeScript projects
-npx --no-install tsc --noEmit 2>&1 | tee "$LOG_DIR/types.log"
-
-# Python projects
-pyright . 2>&1 | tee "$LOG_DIR/types.log"
+BASE=HEAD; FROM="no default branch found: only uncommitted work is compared"
+for ref in origin/HEAD origin/main origin/master main master; do
+  if git rev-parse --verify --quiet "$ref" >/dev/null; then BASE=$(git merge-base HEAD "$ref"); FROM=$ref; break; fi
+done
+echo "base: $(git rev-parse --short "${BASE:-HEAD}") ($FROM)"
 ```
 
-Report all type errors. Fix critical ones before continuing.
+Put the hash it prints in place of `<base>` below. In a repository without commits, every file is new: read them all.
 
-### Phase 3: Lint Check
+### Phase 5: Secrets and debug output
+
 ```bash
-set -o pipefail
-LOG_DIR="${TMPDIR:-/tmp}/verification-loop"; mkdir -p "$LOG_DIR"
-# JavaScript/TypeScript
-npm run lint 2>&1 | tee "$LOG_DIR/lint.log"
-
-# Python
-ruff check . 2>&1 | tee "$LOG_DIR/lint.log"
+# Known key formats and addresses with a password, in every tracked or new text file; ignored paths such as node_modules are skipped
+git grep -nI --untracked -E '(AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22}|sk-[A-Za-z0-9_-]{20}|(sk|rk)_live_[0-9A-Za-z]{20}|xox[abprs]-[A-Za-z0-9-]{10}|AIza[0-9A-Za-z_-]{35}|BEGIN [A-Z ]*PRIVATE KEY|://[^:/@[:space:]]*:[^@/[:space:]]+@'
+# Quoted values given to a name that sounds like a secret, also with a type (apiKey: string = "...") or an arrow
+git grep -nIiE --untracked '(api_?key|secret|token|passwo?r?d)[a-z_]*["'\'']?[[:space:]]*(:[[:space:]]*[a-z]+[[:space:]]*)?(=>|[:=]+)[[:space:]]*["'\''][^"'\'' ]{8,}["'\'']'
+# Unquoted values in settings files
+git grep -nIiE --untracked '(api_?key|secret|token|passwo?r?d)[a-z0-9_.-]*[[:space:]]*[:=][[:space:]]*[^][:space:]"'\''$<{[#][^[:space:]]{7,}' -- '*.yml' '*.yaml' '*.properties' '*.ini' '*.toml' '*.conf' '*.env' '*.env.*'
 ```
 
-### Phase 4: Test Suite
 ```bash
-set -o pipefail
-LOG_DIR="${TMPDIR:-/tmp}/verification-loop"; mkdir -p "$LOG_DIR"
-# Run tests with coverage
-npm run test -- --coverage 2>&1 | tee "$LOG_DIR/test.log"
-
-# Coverage: hold the project's own threshold (its test config or CI) when it has one
+# Debug output left in the lines this work added, committed or not
+git diff <base> | grep -nE '^\+.*(console\.(log|debug)|debugger|breakpoint\(\)|set_trace|var_dump\(|binding\.pry|dbg!\(|System\.out\.print)'
 ```
 
-In a long test log, the summary and coverage table are at the end, but the failures can be anywhere: search the whole log for them rather than reading only the tail.
-
-Report:
-- Total tests: X
-- Passed: X
-- Failed: X
-- Coverage: X%
-
-### Phase 5: Security Scan
-```bash
-# git grep searches tracked and new files and skips ignored paths such as node_modules and .next
-# Check for secrets
-git grep -n --untracked -E 'sk-[A-Za-z0-9_-]{20,}' -- '*.ts' '*.tsx' '*.js'
-git grep -n --untracked 'api_key' -- '*.ts' '*.tsx' '*.js'
-
-# Check for console.log (whole repo, not just src/: Next.js apps often keep code in app/, components/, lib/)
-git grep -n --untracked 'console.log' -- '*.ts' '*.tsx' ':(exclude)*.test.*' ':(exclude)*.spec.*'
-```
-
-Look at every hit: a literal key is a FAIL, while a read from `process.env` is fine. `git grep` exits with status 1 when nothing matches, which here is the good outcome.
+Look at every hit: a literal key is a FAIL, while a read from the environment, a placeholder or a test's fake value is fine. A command-line tool prints on purpose. New files that git doesn't track yet are not in `git diff`: read them. `grep` and `git grep` exit with status 1 when nothing matches. That is the good outcome, not proof: these patterns find common forms, so watch for secrets while reading the diff too.
 
 ### Phase 6: Diff Review
+
 ```bash
-# Show what changed (git status also lists new files, which git diff does not)
-git status --short
-git diff --stat
-git diff HEAD~1 --name-only
+git log --oneline <base>..HEAD
+git diff --stat <base>  # committed or not
+git status --short      # also lists new files, which git diff does not
 ```
 
-Review each changed file for:
+Read the diff of each changed file (`git diff <base> -- <file>`) for:
 - Unintended changes
 - Missing error handling
 - Potential edge cases
@@ -114,9 +101,9 @@ After running all phases, produce a verification report. Write it in the user's 
 VERIFICATION REPORT
 ==================
 
-Build:     [PASS/FAIL]
-Types:     [PASS/FAIL] (X errors)
-Lint:      [PASS/FAIL] (X warnings)
+Build:     [PASS/FAIL/n/a]
+Types:     [PASS/FAIL/n/a] (X errors)
+Lint:      [PASS/FAIL/n/a] (X warnings)
 Tests:     [PASS/FAIL] (X/Y passed, Z% coverage)
 Security:  [PASS/FAIL] (X issues)
 Diff:      [X files changed]
@@ -128,15 +115,9 @@ Issues to Fix:
 2. ...
 ```
 
-## Continuous Mode
+## During Long Sessions
 
-For long sessions, run verification every 15 minutes or after major changes. Set a mental checkpoint:
-
-- After completing each function
-- After finishing a component
-- Before moving to the next task
-
-Then run this skill again (`/legacies:verification-loop` in Claude Code, `$legacies:verification-loop` in Codex). Between full runs, the cheap phases (type check, lint, the affected tests) are enough; run all six before a PR.
+Between full runs the cheap phases are enough: type check, lint and the affected tests, after each finished function or component and before moving to the next task. Run all six before a PR (`/legacies:verification-loop` in Claude Code, `$legacies:verification-loop` in Codex). Don't repeat a check when nothing changed since its last run; it adds nothing.
 
 ## Integration with Hooks
 

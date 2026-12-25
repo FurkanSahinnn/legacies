@@ -104,6 +104,8 @@ test('doctor names a git source and how Claude Code updates its own copy', () =>
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /Claude Code'un yüklediği kopya: https:\/\/example\.com\/legacies\.git kaynağından/);
   assert.match(res.stdout, /claude plugin marketplace update legacies/);
+  // The first command only refreshes the listing; the installed plugin needs the second.
+  assert.match(res.stdout, /claude plugin update legacies@legacies --scope local/);
 });
 
 test('doctor says when legacies has no marketplace entry, and when Claude Code is not installed at all', () => {

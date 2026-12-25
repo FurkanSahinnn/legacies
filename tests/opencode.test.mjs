@@ -173,6 +173,53 @@ test('OpenCode permission hook applies the shared shell and config guards', asyn
   assert.match(config.message, /lint\/format\/tip/);
 });
 
+test('OpenCode permission hook checks every resource and never softens a denial', async () => {
+  const root = gitRepo();
+  write(root, 'eslint.config.js', 'export default []\n');
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const config = path.join(root, 'eslint.config.js');
+
+  const denied = { sessionID: 'open-guard', action: 'write', resources: [config], effect: 'deny', message: 'host rule' };
+  await registered.permission.evaluate(denied);
+  assert.deepEqual([denied.effect, denied.message], ['deny', 'host rule']);
+
+  const second = { sessionID: 'open-guard', action: 'edit', resources: [path.join(root, 'src', 'a.ts'), config], effect: 'allow' };
+  await registered.permission.evaluate(second);
+  assert.equal(second.effect, 'ask');
+});
+
+test('OpenCode permission hook judges the text of an edit, not a whole-file write', async () => {
+  const root = gitRepo();
+  const file = write(root, 'pyproject.toml', '[project]\nversion = "1.0"\n\n[tool.ruff]\nline-length = 88\n');
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const effect = async (action, input) => {
+    const event = { sessionID: 'open-guard', action, resources: [file], metadata: { input }, effect: 'allow' };
+    await registered.permission.evaluate(event);
+    return event.effect;
+  };
+  const patch = (...lines) => ({ patchText: ['*** Begin Patch', '*** Update File: pyproject.toml', '@@', ...lines, '*** End Patch'].join('\n') });
+
+  assert.equal(await effect('edit', { filePath: file, oldString: '"1.0"', newString: '"1.1"' }), 'allow');
+  assert.equal(await effect('edit', { filePath: file, oldString: '88', newString: '200' }), 'ask');
+  assert.equal(await effect('patch', patch('-version = "1.0"', '+version = "1.1"')), 'allow');
+  assert.equal(await effect('patch', patch('-line-length = 88', '+line-length = 200')), 'ask');
+  assert.equal(await effect('write', {}), 'allow', 'without the new text there is nothing to compare');
+});
+
+test('OpenCode checks patches and PowerShell commands before they run', async () => {
+  const root = gitRepo();
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const before = (tool, input) => registered.tool['execute.before']({ sessionID: 'open-guard', tool, input });
+
+  const patchText = ['*** Begin Patch', '*** Add File: src/key.ts', `+export const k = '${'sk-proj-' + 'a'.repeat(40)}'`, '*** End Patch'].join('\n');
+  await assert.rejects(before('apply_patch', { patchText }), /OpenAI API anahtarı/);
+  await assert.rejects(before('patch', { patchText }), /OpenAI API anahtarı/);
+  await assert.rejects(before('powershell', { command: "git commit -m @'\nit's; b\n'@ --no-verify" }), /--no-verify engellendi/);
+});
+
 test('OpenCode blocks a secret-bearing write before the tool executes', async () => {
   const root = gitRepo();
   const { ctx, registered } = fakeContext(root);
@@ -209,4 +256,42 @@ test('OpenCode idle hook requests one handoff after an edit window', async () =>
 
   assert.equal(registered.synthetic.length, 1);
   assert.match(registered.synthetic[0].text, /devir kartı/);
+});
+
+// The permission requests as OpenCode's own tools send them: one resource per command of a shell line, and a
+// unified diff per file for an edit.
+test('OpenCode permission hook reads the commands of a shell line one by one', async () => {
+  const root = gitRepo();
+  const effect = async (resources, powershell) => {
+    const { ctx, registered } = fakeContext(root);
+    await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime'), powershell }).setup(ctx);
+    const event = { sessionID: 'open-guard', action: 'shell', resources, effect: 'allow' };
+    await registered.permission.evaluate(event);
+    return event.effect;
+  };
+  assert.equal(await effect(['git commit -m "x"', 'git log -n 1 --oneline'], false), 'allow');
+  assert.equal(await effect(['git commit -m "x"', 'tail -n 5'], false), 'allow');
+  assert.equal(await effect(['git add -A', 'git commit --no-verify -m "x"'], false), 'deny');
+  assert.equal(await effect(["git commit -m @'\nit's -n here\n'@"], true), 'allow');
+  assert.equal(await effect(["git commit -m @'\nit's\n'@ --no-verify"], true), 'deny');
+});
+
+test('OpenCode permission hook reads the diff of an edit', async () => {
+  const root = gitRepo();
+  write(root, 'pyproject.toml', '[project]\nversion = "1.0"\n\n[tool.ruff]\nselect = ["E", "F"]\n');
+  write(root, 'eslint.config.js', 'export default []\n');
+  const { ctx, registered } = fakeContext(root);
+  await createOpenCodePlugin({ pluginRoot: ROOT, dataDir: path.join(root, '.test-runtime') }).setup(ctx);
+  const effect = async (file, lines, resources = [file]) => {
+    const patch = [`Index: ${file}`, '='.repeat(67), `--- ${file}`, `+++ ${file}`, '@@ -1,5 +1,5 @@', ...lines, ''].join('\n');
+    const event = { sessionID: 'open-guard', action: 'edit', resources, metadata: { files: [{ file, patch, status: 'modified' }] }, effect: 'allow' };
+    await registered.permission.evaluate(event);
+    return event.effect;
+  };
+  const project = [' [project]', '-version = "1.0"', '+version = "1.1"', ' ', ' [tool.ruff]', ' select = ["E", "F"]'];
+  const ruff = [' [project]', ' version = "1.0"', ' ', ' [tool.ruff]', '-select = ["E", "F"]', '+select = []'];
+  assert.equal(await effect('pyproject.toml', project), 'allow');
+  assert.equal(await effect('pyproject.toml', ruff), 'ask');
+  assert.equal(await effect('src/key.ts', [`+export const k = '${'sk-proj-' + 'a'.repeat(40)}'`]), 'deny');
+  assert.equal(await effect('old/eslint.txt', ['-export default []', '+x'], ['eslint.config.js', 'old/eslint.txt']), 'ask', 'a moved config is gone');
 });

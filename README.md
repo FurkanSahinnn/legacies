@@ -101,7 +101,7 @@ git pull
 legacies update --yes
 ```
 
-- **Which copy:** the folder Claude Code loads legacies from, that is, the folder the marketplace is registered from, is updated. If the command runs from another copy (for example a second clone for development), it says so and leaves that copy alone. `legacies doctor` also shows which folder Claude Code loads and how many commits that folder is behind this copy. Without Claude Code (OpenCode or Codex only), the copy the command runs from is updated. If Claude Code loads legacies from a git address, it manages that copy itself: `claude plugin marketplace update legacies`.
+- **Which copy:** the folder Claude Code loads legacies from, that is, the folder the marketplace is registered from, is updated. If the command runs from another copy (for example a second clone for development), it says so and leaves that copy alone. `legacies doctor` also shows which folder Claude Code loads and how many commits that folder is behind this copy. Without Claude Code (OpenCode or Codex only), the copy the command runs from is updated. If Claude Code loads legacies from a git address, it manages that copy itself, and `legacies update` leaves it alone; see [Installed from a git address](#installed-from-a-git-address).
 - **Pulling:** only a fast-forward is done (`git pull --ff-only`). If there are uncommitted changes, a detached HEAD, a branch without an upstream or a diverged history, the reason is shown and nothing changes. legacies does not stash, reset or force anything.
 - **Refreshing:** the pulled code runs in a separate process and renews only what is already there: the rules copied into the projects (`.claude/rules/legacies-*.md`, pack rules included), the project's Codex hooks and OpenCode adapter, the `legacies` command, and legacies' own graphify (if the pinned version changed).
 - **What is not touched:** a component a project does not have is not added. The memory (`.legacies/`), whether plugins and packs are on or off, and files tracked in git are not touched. Hooks that run another copy and tracked rules are listed in the summary under "Elle bakılacaklar" ("to check by hand"), together with what to do.
@@ -109,6 +109,18 @@ legacies update --yes
 - **Refresh only:** `--no-pull` only refreshes, without pulling (for example if you ran `git pull` by hand).
 
 When it finishes, run `/reload-plugins` in open sessions; new sessions load it on their own.
+
+### Installed from a git address
+
+If the marketplace was added with a GitHub address instead of a cloned folder, Claude Code keeps its own copy. Run the first command once, and the other two in the folder of each project that uses legacies:
+
+```sh
+claude plugin marketplace update legacies                      # refreshes the listing only
+claude plugin update legacies@legacies --scope local           # updates the plugin; --scope project if it is shared with the team
+legacies setup                                                 # refreshes the project's rules and adapters
+```
+
+Packs are updated the same way: `claude plugin update legacies-<pack>@legacies --scope local`. Then run `/reload-plugins`. Automatic updates are off by default for such a marketplace; they can be turned on in `/plugin` → Marketplaces.
 
 ## Uninstalling
 
@@ -139,7 +151,7 @@ Once you confirm, it removes them all. Its defaults are on the safe side:
 | When | What happens |
 |---|---|
 | At session start | The project card, current state, last handoff card, note index and freshness information are added to the context within a budget (≤8,000 characters). If the budget is tight, the note index is fitted in full first and the end of the project card is cut. |
-| On every message | Code locations and notes related to the message are added, as many as fit the budget (2,500 characters by default). Code locations come first. Stale notes are marked as needing verification. Only the locations and notes actually shown are written to the session record. If a bug in the code's behavior is being fixed, a reminder asks for a test that shows the bug first. |
+| On every message | Code locations and notes related to the message are added, as many as fit the budget (2,500 characters by default). Code locations come first. Stale notes are marked as needing verification. Only the locations and notes actually shown are written to the session record. If a bug in the code's behavior is being fixed, a reminder asks for a test that shows the bug first; for a request to simplify or refactor, one asks to keep the behavior and to name every input that now answers differently. |
 | When a file is edited | The changed file is written to the session record. |
 | When a subagent starts | A short summary of the memory is added to the subagent (≤4,000 characters): the note index (title, summary, file) and the project card. It is not added to Claude Code's own helper agents (`claude-code-guide`, `statusline-setup`). The guards and the edit record also run on subagents' tool calls. |
 | Before compaction | A checkpoint is saved: the user's latest requests (verbatim), the to-dos, changed files, commits and git status. |
@@ -448,11 +460,13 @@ These guards run in every project, with or without `.legacies/`, and take the pl
 
 | Guard | What it does | To turn off |
 |---|---|---|
-| Skipping git hooks | `--no-verify` (and its short forms), `commit -n`, changing `core.hooksPath`, `HUSKY=0` → **denied** | `LEGACIES_GUARD_NOVERIFY=off` |
-| Secret scan | If the content being written holds an AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google key, a private key, a Supabase `service_role` JWT or a database URL with a password, it is **denied**. `.env*` files are allowed. Local development URLs (`postgres:postgres@localhost`) and the anon key are allowed | `LEGACIES_GUARD_SECRETS=off` |
-| Lint/format config | If an existing eslint, prettier, biome, ruff, mypy or stylelint config is about to be edited, **you are asked**. The aim is to prevent loosening the check instead of fixing the code | `LEGACIES_GUARD_CONFIG=off` |
+| Skipping git hooks | `--no-verify` (and its short forms), `commit -n`, changing or unsetting `core.hooksPath`, `HUSKY=0` → **denied**. Only a git command that would run counts, also inside `$(...)` or `bash -c "..."`: commit messages, heredoc text and reading `core.hooksPath` are left alone. It catches careless shortcuts; variables, aliases and script files are not followed | `LEGACIES_GUARD_NOVERIFY=off` |
+| Secret scan | If the content being written holds an AWS/GitHub/OpenAI/Anthropic/Stripe/Slack/Google key, a private key, a Supabase `service_role` JWT or a database URL with a password, it is **denied**. `.env*` files are allowed. Local development URLs (`postgres:postgres@localhost`), placeholders (`sk-ant-your-api-key`, `${DB_PASS}`), the anon key and a secret the edited text already held are allowed | `LEGACIES_GUARD_SECRETS=off` |
+| Lint/format config | If an existing eslint, prettier, biome, ruff, mypy or stylelint config is about to be edited, **you are asked**. In `pyproject.toml` and `setup.cfg` only the ruff, mypy and flake8 sections count. The aim is to prevent loosening the check instead of fixing the code | `LEGACIES_GUARD_CONFIG=off` |
 
 To turn them all off at once: `LEGACIES_GUARDS=off`.
+
+The secret scan and the config guard look at the agent's file edits; a file written from the shell (`cat > file`, `sed -i`) is not checked. OpenCode and Codex get the same guards through their adapters. On Windows, OpenCode's commands are read as PowerShell unless the `SHELL` variable names another shell. Codex hooks cannot ask, so there a change to a lint or format config is not stopped; the model is only given the reason.
 
 ## Coding rules
 
@@ -515,7 +529,7 @@ legacies codex status
 legacies codex uninstall
 ```
 
-`install` adds hooks to the project's `.codex/hooks.json` for session and subagent start, per-message context, the edit record, the pre-compaction checkpoint and the handoff card reminder. In a project set up earlier, run `legacies codex install` from the current copy to add the `SubagentStart` hook.
+`install` adds hooks to the project's `.codex/hooks.json` for session and subagent start, per-message context, the [safety guards](#safety-guards), the edit record, the pre-compaction checkpoint and the handoff card reminder. In a project set up earlier, `legacies update` (or `legacies codex install` from the current copy) adds the newer hooks: `SubagentStart` and `PreToolUse`. Codex skips a new hook until you approve it on the `/hooks` screen.
 - The session-start context also explains how to use the memory commands.
 - Other hooks in the file are kept, and the file is hidden from git.
 - A `hooks.json` tracked in git is never changed.
@@ -554,7 +568,7 @@ Environment variables:
 |---|---|
 | `LEGACIES_DISABLED=1` | Turns off all hooks |
 | `LEGACIES_STOP_REMINDER=off` | Turns off the handoff card reminder |
-| `LEGACIES_PROMPT_CONTEXT=off` | Turns off the per-message note and code location suggestions and the test-first reminder |
+| `LEGACIES_PROMPT_CONTEXT=off` | Turns off the per-message note and code location suggestions and the test-first and keep-the-behavior reminders |
 | `LEGACIES_SUBAGENT_CONTEXT=off` | Turns off adding the memory summary to subagents |
 | `LEGACIES_HINT=off` | Turns off the setup hint |
 
@@ -581,10 +595,13 @@ npm run codex:build           # generates the Codex compatibility manifests for 
                               # separate marketplace
 ```
 
+GitHub Actions runs `npm test` on Windows, macOS and Linux (Node 24, and on Linux also 18, 22 and 26) and `claude plugin validate --strict .` for every pull request and every push to `main`: `.github/workflows/ci.yml`.
+
 The reasoning behind the design and the phase plan: `../ANALIZ-VE-PLAN.md` (in the development folder only, not in the repository).
 
 ### Before publishing
 
+- **Raise the version in every release:** `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` for the core, `package.json` for the packs, then `npm run packs:build` or `npm run codex:build`. Users who added the marketplace with a git address get nothing new while the version stays the same.
 - **Before the first commit on Windows**, record the executable bits in git:
   `git add --chmod=+x bin/legacies install.sh uninstall.sh`. On Windows git does not record this bit by itself (`core.filemode=false`); if it is not recorded, `./install.sh` gives "permission denied" on macOS and Linux. `sh install.sh` still works. legacies also fixes the permission of `bin/legacies` itself at the first session start.
 - `.legacies/` (this repository's own memory) is in `.gitignore`, so it does not go into commits.

@@ -4,6 +4,7 @@ description: Multi-agent review of a GitHub PR (number or URL, via gh) or, with 
 disable-model-invocation: true
 argument-hint: "[PR number or URL] [--focus=code,ts,react,db,security,errors,types,python,csharp]"
 ---
+<!-- Adapted from agent-skills (MIT, Copyright (c) 2025 Addy Osmani): skills/code-review-and-quality/SKILL.md -->
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): commands/review-pr.md -->
 
 # Review PR: specialist reviewers in parallel, one deduplicated report
@@ -22,7 +23,7 @@ gh pr diff <pr>
 ```
 
 - If `gh` fails, run `gh auth status` and report the problem instead of guessing.
-- Agents read surrounding code from disk. If the PR head isn't checked out (`git rev-parse HEAD` differs from `headRefOid`), run `git fetch origin pull/<number>/head`, which doesn't touch the working tree, and tell the agents to read PR versions of files with `git show <headRefOid>:<path>`. If that fetch fails, review from the diff and say that context may differ. Don't run `gh pr checkout` without asking: it changes the user's working tree.
+- Agents read surrounding code from disk, so it counts only when the disk holds the PR's code. If the PR head isn't checked out (`git rev-parse HEAD` differs from `headRefOid`) or the working tree has other edits (`git status --short` isn't empty), run `git fetch origin pull/<number>/head`, which doesn't touch the working tree, and tell the agents to read PR versions of files with `git show <headRefOid>:<path>`. If that fetch fails, review from the diff and say that context may differ. Don't run `gh pr checkout` without asking: it changes the user's working tree.
 - Note failing or pending checks and merge conflicts for the report header, and tell the agents that merge readiness is already checked, so they don't stop for it.
 
 **Local mode.** No PR is given:
