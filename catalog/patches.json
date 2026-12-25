@@ -1653,12 +1653,28 @@
     {
       "find": "open FH, $filename;                     # NEVER",
       "replace": "open FH, $filename;                     # Global handle, mode taken from the name"
+    },
+    {
+      "find": "# Good: Moo class\npackage User;\nuse Moo;",
+      "replace": "# Good: Moo class\npackage User;\nuse v5.36;\nuse Moo;"
+    },
+    {
+      "find": "package Role::Serializable;\nuse Moo::Role;",
+      "replace": "package Role::Serializable;\nuse v5.36;\nuse Moo::Role;"
+    },
+    {
+      "find": "use feature 'for_list';\n",
+      "replace": ""
     }
   ],
   "ecc/skills/perl-testing/SKILL.md": [
     {
       "find": "# NEVER — leaks across tests",
       "replace": "# Leaks across tests"
+    },
+    {
+      "find": "cover -report text -select '^lib/'",
+      "replace": "cover -report text -select_re '^lib/'"
     }
   ],
   "ecc/skills/healthcare-cdss-patterns/SKILL.md": [
@@ -2367,6 +2383,26 @@
     {
       "find": "- **Catch2**: header-only, expressive matchers",
       "replace": "- **Catch2**: expressive matchers (v3 is a compiled library, v2 was header-only)"
+    }
+  ],
+  "ecc/rules/perl/patterns.md": [
+    {
+      "find": "package MyApp::Repo::User;\nuse Moo;",
+      "replace": "package MyApp::Repo::User;\nuse v5.36;\nuse Moo;"
+    }
+  ],
+  "ecc/skills/perl-security/SKILL.md": [
+    {
+      "find": "    system(@cmd) == 0\n",
+      "replace": "    # Plain system(@cmd) still goes through a shell when @cmd has a single element\n    (system { $cmd[0] } @cmd) == 0\n"
+    },
+    {
+      "find": "# Require three-arg open\n[InputOutput::RequireThreeArgOpen]\nseverity = 5\n\n",
+      "replace": ""
+    },
+    {
+      "find": "# Require taint checking in CGI\n[Modules::RequireTaintChecking]\nseverity = 5\n\n",
+      "replace": ""
     }
   ]
 }

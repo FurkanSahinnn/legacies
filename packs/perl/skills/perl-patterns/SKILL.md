@@ -180,6 +180,7 @@ Prefer Moo for lightweight, modern OO. Use Moose only when its metaprotocol is n
 ```perl
 # Good: Moo class
 package User;
+use v5.36;
 use Moo;
 use Types::Standard qw(Str Int ArrayRef);
 use namespace::autoclean;
@@ -220,6 +221,7 @@ sub name { return $_[0]->{name} }
 
 ```perl
 package Role::Serializable;
+use v5.36;
 use Moo::Role;
 use JSON::MaybeXS qw(encode_json);
 requires 'TO_HASH';
@@ -318,7 +320,6 @@ my %subset;
 my @first_two = $config->{database}{options}->@[0, 1];
 
 # Multi-variable for loop (experimental in 5.36, stable in 5.40)
-use feature 'for_list';
 no warnings 'experimental::for_list';
 for my ($key, $val) (%$config) {
     say "$key => $val";

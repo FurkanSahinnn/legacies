@@ -369,7 +369,7 @@ open cover_db/coverage.html
 cover -test -report text | grep 'Total'
 
 # CI-friendly: fail under threshold
-cover -test && cover -report text -select '^lib/' \
+cover -test && cover -report text -select_re '^lib/' \
   | perl -ne 'if (/Total.*?(\d+\.\d+)/) { exit 1 if \$1 < 80 }'
 ```
 
