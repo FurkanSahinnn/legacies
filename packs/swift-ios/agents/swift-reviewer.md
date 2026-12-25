@@ -1,6 +1,6 @@
 ---
 name: swift-reviewer
-description: Expert Swift code reviewer specializing in protocol-oriented design, value semantics, ARC memory management, Swift Concurrency, and idiomatic patterns. Use for all Swift code changes. MUST BE USED for Swift projects.
+description: Expert Swift code reviewer specializing in protocol-oriented design, value semantics, ARC memory management, Swift Concurrency, and idiomatic patterns. Use to review Swift changes larger than a few lines, or when asked for a Swift review.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/swift-reviewer.md -->

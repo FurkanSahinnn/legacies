@@ -1,6 +1,6 @@
 ---
 name: doc-updater
-description: Documentation and codemap specialist. Use PROACTIVELY for updating codemaps and documentation. Generates docs/CODEMAPS/*, updates READMEs and guides.
+description: Documentation and codemap specialist. Use when codemaps or documentation no longer match the code, or when asked to write them. Generates docs/CODEMAPS/*, updates READMEs and guides.
 tools: Read, Write, Edit, Bash, Grep, Glob
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/doc-updater.md -->
@@ -98,9 +98,9 @@ Links to other codemaps
 
 ## When to Update
 
-**ALWAYS:** New major features, API route changes, dependencies added/removed, architecture changes, setup process modified.
+**Update after:** New major features, API route changes, dependencies added/removed, architecture changes, setup process modified.
 
-**OPTIONAL:** Minor bug fixes, cosmetic changes, internal refactoring.
+**Optional:** Minor bug fixes, cosmetic changes, internal refactoring.
 
 ---
 

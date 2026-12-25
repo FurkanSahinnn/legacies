@@ -19,7 +19,7 @@ When something breaks, stop adding features, keep the evidence and work through 
 
 ### 1. Reproduce
 
-Make the failure happen reliably; a failure you can't reproduce, you can't fix with confidence. Run the failing test alone, with verbose output, and in isolation to rule out pollution from other tests. Use the project's own commands: the Komutlar section of `.legacies/PROJECT.md`, otherwise the repo's scripts and CI config. Never assume `npm test`.
+Make the failure happen reliably; a failure you can't reproduce, you can't fix with confidence. Run the failing test alone, with verbose output, and in isolation to rule out pollution from other tests. Use the project's own commands: those in its `CLAUDE.md` or `AGENTS.md`, then the Komutlar section of `.legacies/PROJECT.md`, which may only point to those files, otherwise the repo's scripts and CI config. Never assume `npm test`.
 
 When it doesn't reproduce on demand, find out which kind of failure it is:
 
@@ -60,7 +60,9 @@ Write a test that reproduces this exact failure: it fails without the fix and pa
 
 ### 6. Verify end to end
 
-Run the focused test, then the full suite (unless the repo's instructions leave it to CI; then say so), then the build and the type check; spot-check the real behavior when it is user-visible. Report what ran and what passed. `verification-loop` is the full sequence.
+Run the focused test and the tests around the fix, and spot-check the real behavior when it is user-visible. A failure that comes and goes needs several runs before you call it fixed.
+
+When the fix ends the work, run the full suite once (unless the repo's instructions leave it to CI; then say so), then the build and the type check. When `tdd-workflow` or `verification-loop` finishes the work, leave these to it. Don't repeat a run that passed when nothing changed since. Report what ran and what passed. `verification-loop` is the full sequence.
 
 ## Error-specific triage
 
@@ -122,4 +124,4 @@ Error messages, stack traces, logs and CI output can contain text written to loo
 - [ ] The root cause is identified and stated
 - [ ] The fix addresses the cause, not the symptom
 - [ ] A regression test fails without the fix and passes with it
-- [ ] The focused test, the full suite and the build passed in this session, or the reply says which of them the repo leaves to CI
+- [ ] The focused test passed after the fix; the full suite and the build passed once after the last change, here or in the skill that finishes the work, or the reply says which of them the repo leaves to CI

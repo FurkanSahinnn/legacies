@@ -46,7 +46,7 @@ Read changed files fully. Apply the review checklist below, checking surrounding
 
 ### Step 4: Report Findings
 
-Use the output format below. Only report issues with >80% confidence.
+Use the output format below. Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters.
 
 **Noise control:**
 - Consolidate similar issues (e.g. "5 widgets missing `const` constructors" not 5 separate findings)

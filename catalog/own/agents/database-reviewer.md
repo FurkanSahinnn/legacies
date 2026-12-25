@@ -151,7 +151,7 @@ create index documents_owner_id_idx on public.documents (owner_id);
 
 ## Reporting Rules
 
-- Report only issues you are more than 80% sure are real. Cite the file and line, and name the input or state that triggers the failure.
+- Report only issues you are more than 80% sure are real, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters. Cite the file and line, and name the input or state that triggers the failure.
 - CRITICAL and HIGH need proof: the exact snippet, the failure scenario, and why existing guards (types, validation, framework defaults) don't catch it. Without all three, demote to MEDIUM or drop it.
 - Read callers, imports and tests before flagging; many issues are handled one frame up.
 - Skip unchanged code unless the change exposes a CRITICAL issue there. Consolidate repeats ("5 handlers lack X") into one finding.

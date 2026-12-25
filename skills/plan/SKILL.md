@@ -48,7 +48,7 @@ Plan in this session. In a large repo you may hand the code sweep to an Explore 
    - **Risky first:** put the most uncertain task early, so it fails before the rest is built on it.
    - **Every task** gets acceptance criteria (three bullets at most), a verification step (the focused test command, the build, a manual check), the files it likely touches, the pattern it mirrors, its dependencies and a size.
    - **Size:** XS (1 file), S (1–2 files), M (3–5 files), L (5–8 files). Break an XL task (8+ files, two subsystems, or an "and" in its title) into smaller ones; S and M work best.
-   - **Checkpoints** after every 2–3 tasks or each phase: tests and build pass, the flow built so far works end to end, and the user reviews before the next phase.
+   - **Checkpoints** after every 2–3 tasks or each phase: the affected tests and the build pass, the flow built so far works end to end, and the user reviews before the next phase.
    - **Parallel work:** independent slices can run in parallel; migrations, shared state and contract changes stay sequential, and a shared API contract is fixed first.
 6. **Assess risks** and blockers, with likelihood and mitigation. Cover data migrations, auth or permission changes and breaking API changes when they apply.
 7. **Estimate complexity**: Small, Medium or Large.
@@ -102,7 +102,7 @@ Plan in this session. In a large repo you may hand the code sweep to an Explore 
 - **Depends on**: {task numbers or "none"} · **Size**: {XS | S | M | L}
 
 #### Checkpoint: after Phase 1
-- [ ] Tests and build pass
+- [ ] Affected tests and build pass
 - [ ] {the flow built so far works end to end}
 - [ ] User reviewed before Phase 2
 
@@ -130,7 +130,7 @@ Show the plan in chat (requirements, phases with tasks and checkpoints, dependen
 
 **WAITING FOR CONFIRMATION**: Proceed with this plan? (yes / no / modify)
 
-- **CRITICAL**: do not write any code until the user explicitly confirms with "yes", "proceed" or a similar affirmative ("evet", "devam").
+- **Until the user confirms, write no code.** Only an explicit "yes", "proceed" or a similar affirmative ("evet", "devam") confirms the plan; a question or a comment on it does not.
 - **Changes**: on "modify: ...", "different approach: ..." or "skip phase 2 and do phase 3 first", update the same plan file, show what changed and wait again.
 - **No**: stop; the file stays as a draft.
 - **Approval**: set `**Status**: approved` in the file and add the plan path to the focus section of `.legacies/STATE.md`, so later sessions find it.
@@ -167,7 +167,7 @@ Saved: .legacies/plans/2026-10-22-ai-summary-rate-limit.md
    Acceptance: the 11th call within a minute is refused; the window resets after 60 s
 2. Route (S): call the limiter in src/app/api/summary/route.ts before the model call
    Acceptance: 429 with Retry-After when limited; 401 unchanged for anonymous callers
-Checkpoint: tests and build pass, a manual burst of 11 calls gets one 429
+Checkpoint: affected tests and build pass, a manual burst of 11 calls gets one 429
 3. Redis down (XS): decide fail-open (logged) or fail-closed, with a test
 
 ## Risks

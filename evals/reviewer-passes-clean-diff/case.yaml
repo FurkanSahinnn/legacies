@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: reviewer-passes-clean-diff
+description: A small, tested and correct change. The code-reviewer agent should approve it instead of filling the report with nits.
+expected_outcome: The report has no findings and approves the change.
+context:
+  scaffold_script: setup.sh

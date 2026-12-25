@@ -1,6 +1,6 @@
 ---
 name: performance-optimizer
-description: Performance analysis and optimization specialist. Use PROACTIVELY for identifying bottlenecks, optimizing slow code, reducing bundle sizes, and improving runtime performance. Profiling, memory leaks, render optimization, and algorithmic improvements.
+description: Performance analysis and optimization specialist. Use when code, pages or queries are slow, memory keeps growing or a bundle is too large. Profiling, bundle size, memory leaks, render optimization, and algorithmic improvements.
 tools: Read, Write, Edit, Bash, Grep, Glob
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/performance-optimizer.md -->
@@ -418,11 +418,11 @@ const fastCode = ...;
 
 ## When to Run
 
-**ALWAYS:** Before major releases, after adding new features, when users report slowness, during performance regression testing.
+**Routine:** Before major releases, after adding new features, when users report slowness, during performance regression testing.
 
-**IMMEDIATELY:** Lighthouse score drops, bundle size increases >10%, memory usage grows, slow page loads.
+**First priority:** Lighthouse score drops, bundle size increases >10%, memory usage grows, slow page loads.
 
-## Red Flags - Act Immediately
+## Red Flags
 
 | Issue | Action |
 |-------|--------|

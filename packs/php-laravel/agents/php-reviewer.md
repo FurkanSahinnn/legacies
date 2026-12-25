@@ -1,6 +1,6 @@
 ---
 name: php-reviewer
-description: Expert PHP code reviewer specializing in PSR-12 compliance, PHP type system, Eloquent ORM patterns, security, and performance. Use for all PHP code changes. MUST BE USED for PHP projects.
+description: Expert PHP code reviewer specializing in PSR-12 compliance, PHP type system, Eloquent ORM patterns, security, and performance. Use to review PHP changes larger than a few lines, or when asked for a PHP review.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/php-reviewer.md -->

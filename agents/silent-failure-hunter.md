@@ -65,7 +65,7 @@ Use the scope the caller gives. Otherwise review `git diff --staged`, `git diff`
 
 ## Reporting Rules
 
-- Report only failures you are more than 80% sure are real, with the file and line and the condition that triggers them.
+- Report only failures you are more than 80% sure are real, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters. Give the file and line and the condition that triggers each one.
 - Severity: CRITICAL when the hidden failure loses or corrupts data or skips a security check; HIGH when users get wrong results with no error; MEDIUM when behavior is correct but diagnosis is harder.
 - CRITICAL and HIGH need proof: the snippet, the failing condition, and what the user or operator sees (or doesn't).
 - Zero findings is a valid result.

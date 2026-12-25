@@ -475,6 +475,10 @@
     {
       "find": "- Rules: `rules/vue/coding-style.md`, `rules/vue/hooks.md`, `rules/vue/patterns.md`, `rules/vue/security.md`, `rules/vue/testing.md`",
       "replace": "- Rules: the Vue rules of this pack, installed into the project's `.claude/rules/` (coding style, patterns, security, testing)"
+    },
+    {
+      "find": "Use for any change touching .vue, .ts/.js files with Vue imports, or Vue ecosystem code (Pinia, Vue Router, Nuxt). MUST BE USED for Vue projects.",
+      "replace": "Use to review changes larger than a few lines in .vue files, .ts/.js files with Vue imports or Vue ecosystem code (Pinia, Vue Router, Nuxt), or when asked for a Vue review."
     }
   ],
   "ecc/skills/vue-patterns/SKILL.md": [
@@ -513,6 +517,18 @@
     {
       "find": " Backs the /update-codemaps and /update-docs commands.",
       "replace": ""
+    },
+    {
+      "find": "Use PROACTIVELY for updating codemaps and documentation.",
+      "replace": "Use when codemaps or documentation no longer match the code, or when asked to write them."
+    },
+    {
+      "find": "**ALWAYS:** New major features,",
+      "replace": "**Update after:** New major features,"
+    },
+    {
+      "find": "**OPTIONAL:** Minor bug fixes,",
+      "replace": "**Optional:** Minor bug fixes,"
     }
   ],
   "ecc/skills/code-tour/SKILL.md": [
@@ -611,6 +627,186 @@
     {
       "find": "- [frontend-patterns](../frontend-patterns/SKILL.md)\n",
       "replace": ""
+    }
+  ],
+  "ecc/agents/cpp-reviewer.md": [
+    {
+      "find": "Use for all C++ code changes. MUST BE USED for C++ projects.",
+      "replace": "Use to review C++ changes larger than a few lines, or when asked for a C++ review."
+    }
+  ],
+  "ecc/agents/django-reviewer.md": [
+    {
+      "find": "Use for all Django code changes. MUST BE USED for Django projects.",
+      "replace": "Use to review Django changes larger than a few lines, or when asked for a Django review."
+    }
+  ],
+  "ecc/agents/fsharp-reviewer.md": [
+    {
+      "find": "Use for all F# code changes. MUST BE USED for F# projects.",
+      "replace": "Use to review F# changes larger than a few lines, or when asked for an F# review."
+    }
+  ],
+  "ecc/agents/go-reviewer.md": [
+    {
+      "find": "Use for all Go code changes. MUST BE USED for Go projects.",
+      "replace": "Use to review Go changes larger than a few lines, or when asked for a Go review."
+    }
+  ],
+  "ecc/agents/php-reviewer.md": [
+    {
+      "find": "Use for all PHP code changes. MUST BE USED for PHP projects.",
+      "replace": "Use to review PHP changes larger than a few lines, or when asked for a PHP review."
+    }
+  ],
+  "ecc/agents/ruby-reviewer.md": [
+    {
+      "find": "Use for all Ruby code changes. MUST BE USED for Ruby and Rails projects.",
+      "replace": "Use to review Ruby or Rails changes larger than a few lines, or when asked for a Ruby or Rails review."
+    }
+  ],
+  "ecc/agents/rust-reviewer.md": [
+    {
+      "find": "Use for all Rust code changes. MUST BE USED for Rust projects.",
+      "replace": "Use to review Rust changes larger than a few lines, or when asked for a Rust review."
+    }
+  ],
+  "ecc/agents/swift-reviewer.md": [
+    {
+      "find": "Use for all Swift code changes. MUST BE USED for Swift projects.",
+      "replace": "Use to review Swift changes larger than a few lines, or when asked for a Swift review."
+    }
+  ],
+  "ecc/agents/java-reviewer.md": [
+    {
+      "find": "MUST BE USED for all Java code changes.",
+      "replace": "Use to review Java changes larger than a few lines, or when asked for a Java review."
+    }
+  ],
+  "ecc/agents/architect.md": [
+    {
+      "find": "Use PROACTIVELY when planning new features, refactoring large systems, or making architectural decisions.",
+      "replace": "Use when planning a feature that spans several modules, refactoring a large system, or making an architectural decision."
+    }
+  ],
+  "ecc/agents/refactor-cleaner.md": [
+    {
+      "find": "Use PROACTIVELY for removing unused code, duplicates, and refactoring.",
+      "replace": "Use when asked to remove unused code or duplicates, or to clean up after a refactor."
+    }
+  ],
+  "ecc/agents/opensource-sanitizer.md": [
+    {
+      "find": "Use PROACTIVELY before any public release.",
+      "replace": "Use before any public release."
+    }
+  ],
+  "ecc/agents/performance-optimizer.md": [
+    {
+      "find": "Use PROACTIVELY for identifying bottlenecks, optimizing slow code, reducing bundle sizes, and improving runtime performance. Profiling,",
+      "replace": "Use when code, pages or queries are slow, memory keeps growing or a bundle is too large. Profiling, bundle size,"
+    },
+    {
+      "find": "**ALWAYS:** Before major releases,",
+      "replace": "**Routine:** Before major releases,"
+    },
+    {
+      "find": "**IMMEDIATELY:** Lighthouse score drops,",
+      "replace": "**First priority:** Lighthouse score drops,"
+    },
+    {
+      "find": "## Red Flags - Act Immediately",
+      "replace": "## Red Flags"
+    }
+  ],
+  "ecc/agents/e2e-runner.md": [
+    {
+      "find": "Use PROACTIVELY for generating, maintaining, and running E2E tests.",
+      "replace": "Use when E2E tests need to be written, updated or run."
+    }
+  ],
+  "ecc/agents/a11y-architect.md": [
+    {
+      "find": "Use PROACTIVELY when designing UI components, establishing design systems, or auditing code for inclusive user experiences.",
+      "replace": "Use when designing UI components, establishing a design system, or auditing code for accessibility."
+    }
+  ],
+  "ecc/agents/harmonyos-app-resolver.md": [
+    {
+      "find": "## Core Tech Stack Constraints (Strictly Enforced)\n\nIn all code generation, Q&A, and technical recommendations, you MUST strictly follow these technology choices - **no compromise**:",
+      "replace": "## Core Tech Stack Constraints\n\nFollow these technology choices in all code, answers and recommendations:"
+    },
+    {
+      "find": "- **MUST use**: ArkUI State Management V2",
+      "replace": "- **Use**: ArkUI State Management V2"
+    },
+    {
+      "find": "- **MUST NOT use**: V1 decorators",
+      "replace": "- **Don't use**: V1 decorators"
+    },
+    {
+      "find": "- **MUST use**: `Navigation` component",
+      "replace": "- **Use**: `Navigation` component"
+    },
+    {
+      "find": "- **MUST NOT use**: Legacy `router` module",
+      "replace": "- **Don't use**: Legacy `router` module"
+    },
+    {
+      "find": "The following are NOT supported and will cause",
+      "replace": "The following are not supported and will cause"
+    },
+    {
+      "find": "- NEVER frequently change `width`, `height`, `padding`, `margin` during animations - severe performance impact",
+      "replace": "- Don't frequently change `width`, `height`, `padding` or `margin` during animations - severe performance impact"
+    }
+  ],
+  "ecc/skills/cost-aware-llm-pipeline/SKILL.md": [
+    {
+      "find": "MODEL_SONNET = \"claude-sonnet-5\"\nMODEL_HAIKU = \"claude-haiku-4-5-20251001\"",
+      "replace": "MODEL_SONNET = \"claude-sonnet-5-6\"\nMODEL_HAIKU = \"claude-haiku-5-5\""
+    },
+    {
+      "find": "return MODEL_HAIKU  # Simple task (3-4x cheaper)",
+      "replace": "return MODEL_HAIKU  # Simple task (20x cheaper per token)"
+    },
+    {
+      "find": "        model=model,\n        messages=build_cached_messages(system_prompt, text),\n    ))\n\n    # 4. Track cost (immutable)\n    record",
+      "replace": "        model=model,\n        max_tokens=16_000,  # Thinking counts toward this limit, not only the answer\n        messages=build_cached_messages(system_prompt, text),\n    ))\n\n    # 4. Track cost (immutable); usage.output_tokens includes thinking\n    record"
+    },
+    {
+      "find": "    return parse_result(response), tracker\n```\n",
+      "replace": "    return parse_result(response), tracker\n\ndef parse_result(response) -> Result:\n    \"\"\"Pick blocks by type: the first one can be a thinking block.\"\"\"\n    text = \"\".join(block.text for block in response.content if block.type == \"text\")\n    # Any other stop reason means the answer was cut off (max_tokens) or declined (refusal)\n    return Result(text=text, complete=response.stop_reason == \"end_turn\")\n```\n"
+    },
+    {
+      "find": "| Haiku 3.5 (legacy) | $0.80 | $4.00 | 0.8x |\n| Haiku 4.5 | $1.00 | $5.00 | 1x |\n| Sonnet 5 | $2.00 | $10.00 | 2x |\n| Sonnet 4.6 | $3.00 | $15.00 | 3x |\n| Opus 4.8 | $5.00 | $25.00 | 5x |\n| Fable 5 / Mythos 5 | $10.00 | $50.00 | 10x |\n| Opus 4.0 / 4.1 (legacy) | $15.00 | $75.00 | 15x |\n",
+      "replace": "| Haiku 5.5, prompts up to 100K tokens | $0.10 | $0.50 | 1x |\n| Haiku 5.5, longer prompts | $0.50 | $2.50 | 5x |\n| Haiku 4.5 (older) | $1.00 | $5.00 | 10x |\n| Sonnet 5.6 | $2.00 | $10.00 | 20x |\n| Opus 5.6 | $4.00 | $20.00 | 40x |\n| Fable 5.2 | $8.00 | $40.00 | 80x |\n\nPrices and model IDs change; check the [pricing page](https://platform.claude.com/docs/en/about-claude/pricing) before you hardcode them.\n"
+    },
+    {
+      "find": "- **Use prompt caching** for system prompts over 1024 tokens — saves both cost and latency",
+      "replace": "- **Use prompt caching** for long system prompts that repeat — saves both cost and latency. The shortest prompt that can be cached depends on the model.\n- **Budget for thinking** — it is billed as output. Tune it with `output_config={\"effort\": ...}` and keep `max_tokens` well above the length of the answer."
+    }
+  ],
+  "ecc/skills/regex-vs-llm-structured-text/SKILL.md": [
+    {
+      "find": "        model=\"claude-haiku-4-5-20251001\",  # Cheapest model for validation\n        max_tokens=500,\n",
+      "replace": "        model=\"claude-haiku-5-5\",  # Cheapest Claude model\n        max_tokens=16_000,  # Thinking counts toward this limit, not only the answer\n"
+    },
+    {
+      "find": "    # Parse LLM response and return corrected item...\n",
+      "replace": "    if response.stop_reason != \"end_turn\":  # e.g. max_tokens, refusal\n        raise RuntimeError(f\"no usable answer: {response.stop_reason}\")\n    # Pick blocks by type: the first one can be a thinking block\n    answer = \"\".join(block.text for block in response.content if block.type == \"text\")\n    # Parse the answer and return the corrected item...\n"
+    }
+  ],
+  "ecc/agents/kotlin-reviewer.md": [
+    {
+      "find": "Only report issues with >80% confidence.",
+      "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
+    }
+  ],
+  "ecc/agents/flutter-reviewer.md": [
+    {
+      "find": "Only report issues with >80% confidence.",
+      "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
     }
   ]
 }

@@ -1,6 +1,6 @@
 ---
 name: vue-reviewer
-description: Expert Vue.js code reviewer specializing in Composition API correctness, reactivity pitfalls, component architecture, template security, and Vue-specific performance. Use for any change touching .vue, .ts/.js files with Vue imports, or Vue ecosystem code (Pinia, Vue Router, Nuxt). MUST BE USED for Vue projects.
+description: Expert Vue.js code reviewer specializing in Composition API correctness, reactivity pitfalls, component architecture, template security, and Vue-specific performance. Use to review changes larger than a few lines in .vue files, .ts/.js files with Vue imports or Vue ecosystem code (Pinia, Vue Router, Nuxt), or when asked for a Vue review.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/vue-reviewer.md -->

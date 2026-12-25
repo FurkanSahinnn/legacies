@@ -135,8 +135,8 @@ def validate_with_llm(
 ) -> ParsedItem:
     """Use LLM to fix low-confidence extractions."""
     response = client.messages.create(
-        model="claude-haiku-4-5-20251001",  # Cheapest model for validation
-        max_tokens=500,
+        model="claude-haiku-5-5",  # Cheapest Claude model
+        max_tokens=16_000,  # Thinking counts toward this limit, not only the answer
         messages=[{
             "role": "user",
             "content": (
@@ -147,7 +147,11 @@ def validate_with_llm(
             ),
         }],
     )
-    # Parse LLM response and return corrected item...
+    if response.stop_reason != "end_turn":  # e.g. max_tokens, refusal
+        raise RuntimeError(f"no usable answer: {response.stop_reason}")
+    # Pick blocks by type: the first one can be a thinking block
+    answer = "".join(block.text for block in response.content if block.type == "text")
+    # Parse the answer and return the corrected item...
     return corrected_item
 ```
 

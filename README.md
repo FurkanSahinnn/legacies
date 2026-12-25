@@ -438,7 +438,7 @@ Effort is how much the model thinks before answering (low, medium, high, xhigh, 
   | Review (`inceleme`) | your model · high | your model · high | Sonnet · high |
   | Design and diagnosis (`tasarim`) | your model · high | your model · high | Sonnet · high |
   | Implementation (`uygulama`) | Sonnet · medium | your model · high | Sonnet · low |
-  | Search (`arama`) | Haiku · low | Haiku · low | Haiku · low |
+  | Search (`arama`) | Haiku · medium | Haiku · medium | Haiku · medium |
 
 - **Roles:**
   - Review: agents whose name ends in `-reviewer` or `-analyzer`, and `silent-failure-hunter`.

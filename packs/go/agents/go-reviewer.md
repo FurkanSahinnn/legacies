@@ -1,6 +1,6 @@
 ---
 name: go-reviewer
-description: Expert Go code reviewer specializing in idiomatic Go, concurrency patterns, error handling, and performance. Use for all Go code changes. MUST BE USED for Go projects.
+description: Expert Go code reviewer specializing in idiomatic Go, concurrency patterns, error handling, and performance. Use to review Go changes larger than a few lines, or when asked for a Go review.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/go-reviewer.md -->
