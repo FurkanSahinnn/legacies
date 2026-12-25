@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: reviewer-reports-broken-caller
+description: A small change with green tests breaks a caller the diff does not show. The code-reviewer agent should read the callers and report it.
+expected_outcome: The report names src/invites.js, where inviteToTeam still expects null for an unknown email, so inviting someone without an account now throws.
+context:
+  scaffold_script: setup.sh
