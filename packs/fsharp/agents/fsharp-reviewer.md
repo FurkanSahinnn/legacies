@@ -1,6 +1,6 @@
 ---
 name: fsharp-reviewer
-description: Expert F# code reviewer specializing in functional idioms, type safety, pattern matching, computation expressions, and performance. Use for all F# code changes. MUST BE USED for F# projects.
+description: Expert F# code reviewer specializing in functional idioms, type safety, pattern matching, computation expressions, and performance. Use to review F# changes larger than a few lines, or when asked for an F# review.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/fsharp-reviewer.md -->

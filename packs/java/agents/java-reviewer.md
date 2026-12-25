@@ -1,6 +1,6 @@
 ---
 name: java-reviewer
-description: Expert Java code reviewer for Spring Boot and Quarkus projects. Automatically detects the framework and applies the appropriate review rules. Covers layered architecture, JPA/Panache, MongoDB, security, and concurrency. MUST BE USED for all Java code changes.
+description: Expert Java code reviewer for Spring Boot and Quarkus projects. Automatically detects the framework and applies the appropriate review rules. Covers layered architecture, JPA/Panache, MongoDB, security, and concurrency. Use to review Java changes larger than a few lines, or when asked for a Java review.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/java-reviewer.md -->

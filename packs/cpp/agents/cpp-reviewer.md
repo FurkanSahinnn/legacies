@@ -1,6 +1,6 @@
 ---
 name: cpp-reviewer
-description: Expert C++ code reviewer specializing in memory safety, modern C++ idioms, concurrency, and performance. Use for all C++ code changes. MUST BE USED for C++ projects.
+description: Expert C++ code reviewer specializing in memory safety, modern C++ idioms, concurrency, and performance. Use to review C++ changes larger than a few lines, or when asked for a C++ review.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/cpp-reviewer.md -->

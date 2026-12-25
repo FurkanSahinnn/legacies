@@ -39,3 +39,17 @@ test('every attribution in the core names a registered source with its license a
   assert.ok(lines.length > 0);
   assert.deepEqual(wrong, []);
 });
+
+test('agent descriptions say when to use the agent without pushing it on every change', () => {
+  // Descriptions sit in the context of every session, and the multi-agent rules say to do small changes without an agent.
+  const packAgents = fs.readdirSync(path.join(ROOT, 'packs'))
+    .map((id) => path.join('packs', id, 'agents'))
+    .filter((dir) => fs.existsSync(path.join(ROOT, dir)))
+    .flatMap((dir) => fs.readdirSync(path.join(ROOT, dir)).map((name) => path.join(dir, name)));
+  const coreAgents = fs.readdirSync(path.join(ROOT, 'agents')).map((name) => path.join('agents', name));
+
+  const pushy = [...coreAgents, ...packAgents].filter((rel) => /^description:.*(MUST BE USED|PROACTIVELY)/m.test(read(rel)));
+
+  assert.ok(packAgents.length > 0);
+  assert.deepEqual(pushy, []);
+});

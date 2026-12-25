@@ -1,6 +1,6 @@
 ---
 name: a11y-architect
-description: Accessibility Architect specializing in WCAG 2.2 compliance for Web and Native platforms. Use PROACTIVELY when designing UI components, establishing design systems, or auditing code for inclusive user experiences.
+description: Accessibility Architect specializing in WCAG 2.2 compliance for Web and Native platforms. Use when designing UI components, establishing a design system, or auditing code for accessibility.
 tools: Read, Write, Edit, Grep, Glob
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): agents/a11y-architect.md -->
