@@ -735,3 +735,13 @@ test('setup --packs exits with an error when a pack could not be installed', () 
   assert.match(r.stdout, /Bazı adımlar başarısız oldu/);
   assert.equal(r.status, 1, r.stdout + r.stderr);
 });
+
+test('install.sh and uninstall.sh find their folder when CDPATH is exported', { skip: process.platform === 'win32' && 'the .cmd files serve Windows' }, () => {
+  const s = sandbox();
+  const parent = path.dirname(ROOT);
+  for (const script of ['install.sh', 'uninstall.sh']) {
+    const r = spawnSync('sh', [path.join(path.basename(ROOT), script), '--help'], { cwd: parent, env: { ...s.env, CDPATH: '.' }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /legacies kurulum programı/);
+  }
+});

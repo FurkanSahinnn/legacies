@@ -1,7 +1,7 @@
 #!/bin/sh
 # legacies installer for macOS and Linux. It only needs Node 18+; the installer checks everything else.
 set -e
-DIR="$(cd "$(dirname "$0")" && pwd)"
+DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 if ! command -v node >/dev/null 2>&1; then
   echo "legacies: Node.js 18+ gerekli ama bulunamadı."
   if [ "$(uname)" = "Darwin" ]; then
