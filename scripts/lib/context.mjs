@@ -53,9 +53,9 @@ export function packSections(sections, budget) {
   return out.join('\n\n');
 }
 
-// The project's own files load with the same priority as legacies' rules, and a model then picks either side
+// The user's and the project's own files load with the same priority as legacies' rules, and a model then picks either side
 // of a contradiction. So the order is said out loud; `first` is the request this session works on.
-const precedence = (first) => `- Çelişkide önce ${first}, sonra projenin kendi CLAUDE.md, AGENTS.md ve kuralları, en son legacies'in kural, skill ve hatırlatmaları gelir.`;
+const precedence = (first) => `- Çelişkide önce ${first}, sonra kullanıcının ve projenin kendi CLAUDE.md, AGENTS.md ve kuralları, en son legacies'in kural, skill ve hatırlatmaları gelir.`;
 
 function header(source, projectFilled, harness, answerStyle) {
   // Only Claude Code has the plugin's skills; Codex and any other CLI get the command form of each action.

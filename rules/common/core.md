@@ -1,7 +1,7 @@
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): rules/common/development-workflow.md, rules/common/git-workflow.md, rules/common/code-review.md, rules/common/security.md, rules/common/testing.md -->
 # Core rules
 
-When instructions disagree, the user's request comes first, then this project's own CLAUDE.md, AGENTS.md and rules, and last these rules and legacies' skills and reminders.
+When instructions disagree, the user's request comes first, then the user's and this project's own CLAUDE.md, AGENTS.md and rules, and last these rules and legacies' skills and reminders.
 
 - **Verify before claiming done.** Check what you changed with the project's own typecheck, lint, tests and build. Run the full suite once, at the end, and not again when nothing changed; where the project leaves it to CI, so do you. Risky work, such as a migration, gets as much checking as it needs. Read your diff, then report what ran, what failed and what you skipped; never call unrun code done or fixed. Full sequence: `verification-loop` skill.
 - **No secrets in code.** Real API keys, tokens, passwords and connection strings come from env vars or a secret manager, never from source, tests, fixtures, logs or committed config. Fail fast when a required one is missing. If a secret was exposed, say so and recommend rotating it.

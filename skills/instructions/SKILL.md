@@ -15,7 +15,7 @@ These files go into git and steer everyone's sessions, so the user decides what 
 
 - **The project's files:** CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md and AGENTS.md, also in subfolders, the files they import with `@path`, and `.claude/rules/`. The `legacies-*.md` rules there and `.legacies/PROJECT.md` belong to legacies.
 - **Above the project, only to report conflicts:** the user's own files (`~/.claude/CLAUDE.md`, `~/.claude/rules/`, `~/.codex/AGENTS.md`) and the organization's managed CLAUDE.md (`/Library/Application Support/ClaudeCode/` on macOS, `/etc/claude-code/` on Linux, `C:\Program Files\ClaudeCode\` on Windows). Never edit these.
-- **Who reads what:** Claude Code reads AGENTS.md by itself only where there is no CLAUDE.md or CLAUDE.local.md; next to one, that file needs the line `@AGENTS.md`. Codex and OpenCode read AGENTS.md. Codex does not read CLAUDE.md or `.claude/rules/`.
+- **Who reads what:** Claude Code reads AGENTS.md by itself only when neither that folder nor one above it has a CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md; otherwise one of those needs the line `@AGENTS.md` (`@../AGENTS.md` from `.claude/`, always with forward slashes). Codex and OpenCode read AGENTS.md. Codex does not read CLAUDE.md or `.claude/rules/`.
 
 With files, go to step 2; without, to step 3.
 
@@ -31,7 +31,7 @@ List every item with its place (`file:line`), a verdict and the reason. First ch
 | outdated | What it names is gone or works differently now |
 | contradicts | Another item says the opposite: quote both |
 
-The user decides every contradiction; don't pick a side. If one side is a user-level or managed file, only the project's side can change here. A conflict with a `legacies-*.md` rule needs no fix, because the project's own rule wins.
+The user decides every contradiction; don't pick a side. If one side is a user-level or managed file, only the project's side can change here. A conflict with a `legacies-*.md` rule needs no fix, because the user's and the project's own rules win.
 
 Then ask which verdicts to apply.
 

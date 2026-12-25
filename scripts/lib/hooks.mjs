@@ -324,7 +324,7 @@ function movedContext(paths, sid, events, harness) {
 
 // Both reminders below end with this: a project may have said the opposite, for example that another team
 // writes the tests.
-const OWN_RULES_FIRST = 'Kullanıcı ya da projenin kendi kuralları (CLAUDE.md, AGENTS.md) başka diyorsa onlara uy.';
+const OWN_RULES_FIRST = 'Kullanıcının isteği ya da kullanıcının veya projenin kendi kuralları (CLAUDE.md, AGENTS.md) başka diyorsa ona uy.';
 
 // Asked to fix something, models change the code first and add a test after (3 runs of 3 in a project with
 // a test suite), and no wording of the tdd-workflow description changed that. A "what broke?" question is

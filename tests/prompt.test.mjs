@@ -256,6 +256,6 @@ test('a prompt that asks for a fix and a refactor gets both reminders, also with
 test("both reminders give way to the user and to the project's own rules", () => {
   const root = gitRepo();
   for (const prompt of ['please fix the rounding bug in splitCents', 'refactor the session module']) {
-    assert.match(context(hook(root, 'user-prompt-submit', { prompt })), /projenin kendi kuralları \(CLAUDE\.md, AGENTS\.md\) başka diyorsa onlara uy/, prompt);
+    assert.match(context(hook(root, 'user-prompt-submit', { prompt })), /Kullanıcının isteği ya da kullanıcının veya projenin kendi kuralları \(CLAUDE\.md, AGENTS\.md\) başka diyorsa ona uy/, prompt);
   }
 });

@@ -71,7 +71,7 @@ test("session-start puts the project's own instruction files before legacies, fo
   initMemory(root);
   for (const harness of ['claude', 'codex', 'opencode']) {
     const res = cli(root, ['hook', 'session-start', '--harness', harness], { input: JSON.stringify({ cwd: root, session_id: 's-1', source: 'startup' }) });
-    assert.match(context({ json: JSON.parse(res.stdout) }), /Çelişkide önce kullanıcının isteği, sonra projenin kendi CLAUDE\.md, AGENTS\.md ve kuralları, en son legacies/, harness);
+    assert.match(context({ json: JSON.parse(res.stdout) }), /Çelişkide önce kullanıcının isteği, sonra kullanıcının ve projenin kendi CLAUDE\.md, AGENTS\.md ve kuralları, en son legacies/, harness);
   }
 });
 
