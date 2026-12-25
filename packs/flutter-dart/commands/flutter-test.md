@@ -142,4 +142,4 @@ Test Status: PASS ✓
 - Agent: `agents/flutter-reviewer.md`
 - Agent: `agents/dart-build-resolver.md`
 - Skill: `skills/flutter-dart-code-review/`
-- Rules: `rules/dart/testing.md`
+- Rules: `rules/dart-testing.md`

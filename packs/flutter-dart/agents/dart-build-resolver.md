@@ -63,7 +63,7 @@ flutter build web 2>&1           # Web
 | `The class 'X' doesn't implement 'Y'` | Missing `implements` or missing method | Add method or fix class signature |
 | `Because X depends on Y >=A and Z depends on Y <B, version solving failed` | Pub version conflict | Adjust version constraints or add `dependency_overrides` |
 | `Could not find a file named "pubspec.yaml"` | Wrong working directory | Run from project root |
-| `build_runner: No actions were run` | No changes to build_runner inputs | Force rebuild with `--delete-conflicting-outputs` |
+| `build_runner: No actions were run` | No changes to build_runner inputs | Force rebuild with `dart run build_runner clean`, then build |
 | `Part of directive found, but 'X' expected` | Stale generated file | Delete `.g.dart` file and re-run build_runner |
 
 ## Pub Dependency Troubleshooting

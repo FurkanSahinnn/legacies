@@ -119,7 +119,7 @@ class UserState {
 }
 
 // GOOD (immutable approach) — sealed types make impossible states unrepresentable
-sealed class UserState {}
+sealed class UserState { const UserState(); }
 class UserInitial extends UserState {}
 class UserLoading extends UserState {}
 class UserLoaded extends UserState {
@@ -264,12 +264,12 @@ class UserError extends UserState {
 ## 9. Security
 
 ### Secure storage:
-- [ ] Sensitive data (tokens, credentials) stored using platform-secure storage (Keychain on iOS, EncryptedSharedPreferences on Android)
+- [ ] Sensitive data (tokens, credentials) stored using platform-secure storage (Keychain on iOS, Keystore-backed encryption on Android)
 - [ ] Never store secrets in plaintext storage
 - [ ] Biometric authentication gating considered for sensitive operations
 
 ### API key handling:
-- [ ] API keys NOT hardcoded in Dart source — use `--dart-define`, `.env` files excluded from VCS, or compile-time configuration
+- [ ] API keys NOT hardcoded in Dart source — use `--dart-define` or `.env` files excluded from VCS (both end up in the app binary, so public keys only)
 - [ ] Secrets not committed to git — check `.gitignore`
 - [ ] Backend proxy used for truly secret keys (client should never hold server secrets)
 
@@ -291,7 +291,7 @@ class UserError extends UserState {
 
 ### Evaluating pub.dev packages:
 - [ ] Check **pub points score** (aim for 130+/160)
-- [ ] Check **likes** and **popularity** as community signals
+- [ ] Check **likes** and **download counts** as community signals
 - [ ] Verify the publisher is **verified** on pub.dev
 - [ ] Check last publish date — stale packages (>1 year) are a risk
 - [ ] Review open issues and response time from maintainers

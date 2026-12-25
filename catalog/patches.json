@@ -643,6 +643,10 @@
     {
       "find": "## Related Commands\n\n- `/flutter-build` — Fix build errors before running tests\n- `/flutter-review` — Review code after tests pass",
       "replace": "## Related Agents and Skills\n\n- `dart-build-resolver` agent — Fix build errors before running tests\n- `flutter-reviewer` agent — Review code after tests pass"
+    },
+    {
+      "find": "- Rules: `rules/dart/testing.md`",
+      "replace": "- Rules: `rules/dart-testing.md`"
     }
   ],
   "ecc/rules/react-native/testing.md": [
@@ -959,6 +963,14 @@
     {
       "find": "Only report issues with >80% confidence.",
       "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
+    },
+    {
+      "find": "Prefer `?.`, `??`, `case var v?`, or `requireNotNull`",
+      "replace": "Prefer `?.`, `??`, or `case var v?`"
+    },
+    {
+      "find": "instead of Keychain/EncryptedSharedPreferences",
+      "replace": "instead of Keychain/Keystore-backed storage"
     }
   ],
   "ecc/skills/nextjs-turbopack/SKILL.md": [
@@ -1109,6 +1121,132 @@
     {
       "find": "- Use `InteractionManager.runAfterInteractions` for work that can wait until animations finish.",
       "replace": "- Use `requestIdleCallback` for work that can wait, and split long tasks. `InteractionManager` has been removed from React Native core."
+    }
+  ],
+  "ecc/rules/dart/coding-style.md": [
+    {
+      "find": "- `camelCase` for variables, parameters, and named constructors",
+      "replace": "- `camelCase` for variables, constants, parameters, and named constructors"
+    },
+    {
+      "find": "- `SCREAMING_SNAKE_CASE` for constants declared with `const` at top level\n",
+      "replace": ""
+    }
+  ],
+  "ecc/rules/dart/patterns.md": [
+    {
+      "find": "class CartState {\n  const CartState({this.items = const []});\n  final List<Item> items;\n",
+      "replace": "class CartState extends Equatable {\n  const CartState({this.items = const []});\n  final List<Item> items;\n  @override\n  List<Object?> get props => [items]; // value equality: bloc and bloc_test compare states\n"
+    },
+    {
+      "find": "    final items = ref.watch(cartNotifierProvider);",
+      "replace": "    // riverpod_generator 3+ strips the Notifier suffix (2.x: cartNotifierProvider)\n    final items = ref.watch(cartProvider);"
+    },
+    {
+      "find": "class UserState with _$UserState {",
+      "replace": "abstract class UserState with _$UserState { // freezed 3+ needs abstract or sealed"
+    },
+    {
+      "find": "    UserRepositoryImpl(di<ApiClient>(), di<LocalDatabase>()),\n",
+      "replace": "    UserRepositoryImpl(UserRemoteDataSource(di<ApiClient>()), UserLocalDataSource()),\n"
+    },
+    {
+      "find": "      return '/login';\n    }\n    return null;\n  },\n);\n",
+      "replace": "      return '/login';\n    }\n    return null;\n  },\n);\n\n// go_router removed GoRouterRefreshStream in 5.0 — define the adapter yourself\nclass GoRouterRefreshStream extends ChangeNotifier {\n  GoRouterRefreshStream(Stream<dynamic> stream) {\n    _subscription = stream.listen((_) => notifyListeners());\n  }\n  late final StreamSubscription<dynamic> _subscription;\n\n  @override\n  void dispose() {\n    _subscription.cancel();\n    super.dispose();\n  }\n}\n"
+    },
+    {
+      "find": "See skill: `compose-multiplatform-patterns` for Kotlin Multiplatform/Flutter interop patterns.\n",
+      "replace": ""
+    }
+  ],
+  "ecc/rules/dart/security.md": [
+    {
+      "find": "- Use `flutter_dotenv` or equivalent, with `.env` files listed in `.gitignore`",
+      "replace": "- `flutter_dotenv` ships the `.env` file inside the app as an asset: use it for public config only, and list `.env` files in `.gitignore`"
+    },
+    {
+      "find": "(Keychain on iOS, EncryptedSharedPreferences on Android)",
+      "replace": "(Keychain on iOS, Keystore-backed encryption on Android)"
+    }
+  ],
+  "ecc/rules/dart/testing.md": [
+    {
+      "find": "        cartNotifierProvider.overrideWith(() => FakeCartNotifier([testItem])),",
+      "replace": "        cartProvider.overrideWith(() => FakeCartNotifier([testItem])),"
+    },
+    {
+      "find": "[cartNotifierProvider.overrideWith(() => FakeCartNotifier([]))]",
+      "replace": "[cartProvider.overrideWith(() => FakeCartNotifier([]))]"
+    }
+  ],
+  "ecc/agents/dart-build-resolver.md": [
+    {
+      "find": "Force rebuild with `--delete-conflicting-outputs`",
+      "replace": "Force rebuild with `dart run build_runner clean`, then build"
+    }
+  ],
+  "ecc/skills/flutter-dart-code-review/SKILL.md": [
+    {
+      "find": "(Keychain on iOS, EncryptedSharedPreferences on Android)",
+      "replace": "(Keychain on iOS, Keystore-backed encryption on Android)"
+    },
+    {
+      "find": "- [ ] API keys NOT hardcoded in Dart source — use `--dart-define`, `.env` files excluded from VCS, or compile-time configuration",
+      "replace": "- [ ] API keys NOT hardcoded in Dart source — use `--dart-define` or `.env` files excluded from VCS (both end up in the app binary, so public keys only)"
+    },
+    {
+      "find": "- [ ] Check **likes** and **popularity** as community signals",
+      "replace": "- [ ] Check **likes** and **download counts** as community signals"
+    },
+    {
+      "find": "sealed class UserState {}\nclass UserInitial",
+      "replace": "sealed class UserState { const UserState(); }\nclass UserInitial"
+    }
+  ],
+  "ecc/skills/dart-flutter-patterns/SKILL.md": [
+    {
+      "find": "sealed class AsyncState<T> {}\n",
+      "replace": "sealed class AsyncState<T> { const AsyncState(); }\n"
+    },
+    {
+      "find": "  final cart = ref.watch(cartNotifierProvider);\n  final products = ref.watch(productsProvider).valueOrNull ?? [];\n  return cart.fold(0.0, (total, item) {\n    final product",
+      "replace": "  final cart = ref.watch(cartProvider);\n  final products = ref.watch(productsProvider).value ?? [];\n  return cart.fold(0.0, (total, item) {\n    final product"
+    },
+    {
+      "find": "  final cart = ref.watch(cartNotifierProvider);\n  final products = ref.watch(productsProvider).valueOrNull ?? [];\n  return cart.fold(0.0, (total, item) {\n    // first",
+      "replace": "  final cart = ref.watch(cartProvider);\n  final products = ref.watch(productsProvider).value ?? []; // 2.x: valueOrNull\n  return cart.fold(0.0, (total, item) {\n    // first"
+    },
+    {
+      "find": "int cartCount(Ref ref) => ref.watch(cartNotifierProvider).length;",
+      "replace": "int cartCount(Ref ref) => ref.watch(cartProvider).length; // riverpod_generator 2.x: cartNotifierProvider"
+    },
+    {
+      "find": "[cartNotifierProvider.overrideWith(",
+      "replace": "[cartProvider.overrideWith("
+    },
+    {
+      "find": "sealed class UserState {}\n",
+      "replace": "sealed class UserState {\n  const UserState();\n}\n"
+    },
+    {
+      "find": "@freezed\nclass User with _$User {",
+      "replace": "@freezed\nabstract class User with _$User { // freezed 3+ needs abstract or sealed"
+    },
+    {
+      "find": "        const ExpensiveHeader(), // unnecessarily rebuilt\n        Text('$count'),\n        const ExpensiveFooter(), // unnecessarily rebuilt",
+      "replace": "        ExpensiveHeader(), // not const: unnecessarily rebuilt\n        Text('$count'),\n        ExpensiveFooter(), // not const: unnecessarily rebuilt"
+    },
+    {
+      "find": "class App extends StatelessWidget {\n",
+      "replace": "class App extends StatelessWidget {\n  const App({super.key});\n\n"
+    },
+    {
+      "find": "              ProductDetailPage(id: state.pathParameters['id']!),\n        ),\n      ],\n    ),\n  ],\n);\n",
+      "replace": "              ProductDetailPage(id: state.pathParameters['id']!),\n        ),\n      ],\n    ),\n  ],\n);\n\n// go_router removed GoRouterRefreshStream in 5.0 — define the adapter yourself\nclass GoRouterRefreshStream extends ChangeNotifier {\n  GoRouterRefreshStream(Stream<dynamic> stream) {\n    _subscription = stream.listen((_) => notifyListeners());\n  }\n  late final StreamSubscription<dynamic> _subscription;\n\n  @override\n  void dispose() {\n    _subscription.cancel();\n    super.dispose();\n  }\n}\n"
+    },
+    {
+      "find": "- Rules: `rules/dart/` — coding style, patterns, security, testing, hooks",
+      "replace": "- Rules: `rules/dart-*.md` — coding style, patterns, security, testing"
     }
   ]
 }
