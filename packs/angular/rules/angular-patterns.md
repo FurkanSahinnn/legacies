@@ -50,12 +50,13 @@ Use `resource()` for reactive async fetching. Prefer over manual RxJS pipelines 
 
 ```typescript
 export class UserDetailComponent {
+  private userService = inject(UserService); // inject() is not allowed inside the loader
   userId = input.required<string>();
 
   userResource = resource({
-    request: () => ({ id: this.userId() }),
-    loader: ({ request }) =>
-      firstValueFrom(inject(UserService).getUser(request.id)),
+    params: () => ({ id: this.userId() }),
+    loader: ({ params }) =>
+      firstValueFrom(this.userService.getUser(params.id)),
   });
 }
 ```
@@ -239,7 +240,7 @@ When using SSR, avoid `window`, `document`, `localStorage` directly — use `isP
 
 ## Accessibility
 
-Use Angular CDK for headless, accessible components (Accordion, Listbox, Combobox, Menu, Tabs, Toolbar, Tree, Grid). Style ARIA attributes rather than managing them manually:
+Use Angular Aria (`@angular/aria`) for headless, accessible components (Accordion, Listbox, Combobox, Menu, Tabs, Toolbar, Tree, Grid). Style ARIA attributes rather than managing them manually:
 
 ```css
 [aria-selected="true"] { background: var(--color-selected); }

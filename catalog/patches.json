@@ -1032,5 +1032,49 @@
       "find": "Use the `npx ui-to-vue-converter@1.0.2` form or install the package globally. |",
       "replace": "Use the `npx ui-to-vue-converter@1.2.4` form or install the package globally. |\n| `Syntax error: \"(\" unexpected` | Versions before 1.2.1 have no shebang line; use 1.2.4. |"
     }
+  ],
+  "ecc/rules/angular/coding-style.md": [
+    {
+      "find": "  request: () => ({ id: this.userId() }),\n  loader: ({ request }) => fetch(`/api/users/${request.id}`)",
+      "replace": "  params: () => ({ id: this.userId() }),\n  loader: ({ params }) => fetch(`/api/users/${params.id}`)"
+    },
+    {
+      "find": "Follow Angular CLI conventions — one artifact per file:\n",
+      "replace": "One artifact per file. Since v20 the Angular CLI generates files without a type suffix (`user-profile.ts`, class `UserProfile`); projects created earlier use the suffixes below. Match the project:\n"
+    }
+  ],
+  "ecc/rules/angular/patterns.md": [
+    {
+      "find": "  userId = input.required<string>();\n\n  userResource = resource({\n    request: () => ({ id: this.userId() }),\n    loader: ({ request }) =>\n      firstValueFrom(inject(UserService).getUser(request.id)),\n  });",
+      "replace": "  private userService = inject(UserService); // inject() is not allowed inside the loader\n  userId = input.required<string>();\n\n  userResource = resource({\n    params: () => ({ id: this.userId() }),\n    loader: ({ params }) =>\n      firstValueFrom(this.userService.getUser(params.id)),\n  });"
+    },
+    {
+      "find": "Use Angular CDK for headless, accessible components",
+      "replace": "Use Angular Aria (`@angular/aria`) for headless, accessible components"
+    }
+  ],
+  "ecc/rules/angular/testing.md": [
+    {
+      "find": "Use `fakeAsync` + `tick` for controlled async. Use `waitForAsync` for real async with `fixture.whenStable()`.\n\n```typescript\nit('loads user after delay', fakeAsync(() => {\n  const service = TestBed.inject(UserService);\n  vi.spyOn(service, 'getUser').mockReturnValue(of(mockUser));\n\n  fixture.detectChanges();\n  tick();\n  fixture.detectChanges();\n\n  expect(fixture.nativeElement.querySelector('.name').textContent).toBe(mockUser.name);\n}));",
+      "replace": "Use native `async` tests with `await fixture.whenStable()`, and the runner's fake timers for controlled time. `fakeAsync`, `tick` and `waitForAsync` need `zone.js` (with Vitest also the `zone.js/plugins/vitest-patch` polyfill) and are no longer recommended.\n\n```typescript\nit('loads user', async () => {\n  const service = TestBed.inject(UserService);\n  vi.spyOn(service, 'getUser').mockReturnValue(of(mockUser));\n\n  fixture = TestBed.createComponent(UserCardComponent);\n  await fixture.whenStable();\n\n  expect(fixture.nativeElement.querySelector('.name').textContent).toBe(mockUser.name);\n});"
+    },
+    {
+      "find": "import { provideHttpClientTesting } from",
+      "replace": "import { provideHttpClient } from '@angular/common/http';\nimport { provideHttpClientTesting } from"
+    }
+  ],
+  "ecc/rules/angular/security.md": [
+    {
+      "find": "// CORRECT: Injected via environment\nimport { environment } from '../environments/environment';\nconst apiKey = environment.apiKey;",
+      "replace": "// CORRECT: Call your own backend, which holds the secret\nconst report$ = this.http.get<Report>('/api/report');"
+    },
+    {
+      "find": "- Treat `environment.ts` as a config shape — never store real secrets in source-controlled environment files\n- Inject production secrets via CI/CD (environment variables, secret managers)",
+      "replace": "- Everything in `environment.ts` is compiled into the browser bundle — put only public configuration there, whatever injects it\n- Give production secrets to the backend via CI/CD (environment variables, secret managers)"
+    },
+    {
+      "find": "Use **security-reviewer** skill for",
+      "replace": "Use the **security-reviewer** agent for"
+    }
   ]
 }

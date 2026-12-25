@@ -22,7 +22,7 @@ After generating or modifying Angular code, always run `ng build` to catch error
 
 ## File Naming
 
-Follow Angular CLI conventions — one artifact per file:
+One artifact per file. Since v20 the Angular CLI generates files without a type suffix (`user-profile.ts`, class `UserProfile`); projects created earlier use the suffixes below. Match the project:
 
 - `user-profile.component.ts` + `user-profile.component.html` + `user-profile.component.spec.ts`
 - `user.service.ts`, `auth.guard.ts`, `date-format.pipe.ts`
@@ -103,8 +103,8 @@ Use `resource()` to fetch async data reactively without manual subscriptions:
 
 ```typescript
 userResource = resource({
-  request: () => ({ id: this.userId() }),
-  loader: ({ request }) => fetch(`/api/users/${request.id}`).then(r => r.json()),
+  params: () => ({ id: this.userId() }),
+  loader: ({ params }) => fetch(`/api/users/${params.id}`).then(r => r.json()),
 });
 
 // Access: userResource.value(), userResource.isLoading(), userResource.error()
