@@ -59,7 +59,8 @@ export function uninstallRules(dir, { projectRoot = null } = {}) {
   const names = installedRules(dir);
   for (const name of names) fs.rmSync(path.join(dir, name), { force: true });
   fs.rmSync(path.join(dir, MANIFEST), { force: true });
-  if (projectRoot && isGitRepo(projectRoot)) removeExcludePattern(projectRoot, RULES_EXCLUDE);
+  // One line hides the core and the pack rules; it leaves with the last of them.
+  if (projectRoot && isGitRepo(projectRoot) && !packRuleFiles(projectRoot).length) removeExcludePattern(projectRoot, RULES_EXCLUDE);
   return names.length;
 }
 
@@ -84,6 +85,7 @@ export function syncPackRules(pluginRoot, root, packIds, { exclude = true } = {}
   for (const name of stale) fs.rmSync(path.join(dir, name), { force: true });
   if (kept.size) writeAtomic(manifest, `${JSON.stringify({ packs, updatedAt: new Date().toISOString() }, null, 2)}\n`);
   else fs.rmSync(manifest, { force: true });
+  if (previous.length && !kept.size && !installedRules(dir).length && isGitRepo(root)) removeExcludePattern(root, RULES_EXCLUDE);
   if (exclude && kept.size && isGitRepo(root)) excludePattern(root, RULES_EXCLUDE, `.claude/rules/${[...kept][0]}`);
   return { count: kept.size, removed: stale.length };
 }

@@ -765,3 +765,14 @@ test('a rules manifest that came with a cloned project deletes nothing outside t
     assert.ok(fs.existsSync(mine) && fs.existsSync(own), String(act));
   }
 });
+
+test('taking the core rules away keeps the pack rules hidden from git, and the last rules take the exclude line along', () => {
+  const project = gitRepo();
+  const exclude = () => fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8');
+  installRules(ROOT, projectRulesDir(project), { projectRoot: project });
+  syncPackRules(ROOT, project, ['react']);
+  uninstallRules(projectRulesDir(project), { projectRoot: project });
+  assert.equal(run(project, 'git', ['status', '--porcelain']), '');
+  syncPackRules(ROOT, project, [], { exclude: false });
+  assert.doesNotMatch(exclude(), /legacies/);
+});
