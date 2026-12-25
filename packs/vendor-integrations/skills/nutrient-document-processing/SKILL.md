@@ -18,7 +18,7 @@ Get a free API key at **[nutrient.io](https://dashboard.nutrient.io/sign_up/?pro
 export NUTRIENT_API_KEY="pdf_live_..."
 ```
 
-All requests go to `https://api.nutrient.io/build` as multipart POST with an `instructions` JSON field.
+Requests go to `https://api.nutrient.io/build` as multipart POST with an `instructions` JSON field. Signing uses its own endpoint, `/sign`.
 
 ## Operations
 
@@ -52,12 +52,12 @@ Supported inputs: PDF, DOCX, XLSX, PPTX, DOC, XLS, PPT, PPS, PPSX, ODT, RTF, HTM
 ### Extract Text and Data
 
 ```bash
-# Extract plain text
+# Extract plain text (returned as JSON)
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"output":{"type":"text"}}' \
-  -o output.txt
+  -F 'instructions={"parts":[{"file":"document.pdf"}],"output":{"type":"json-content","plainText":true}}' \
+  -o output.json
 
 # Extract tables as Excel
 curl -X POST https://api.nutrient.io/build \
@@ -78,23 +78,23 @@ curl -X POST https://api.nutrient.io/build \
   -o searchable.pdf
 ```
 
-Languages: Supports 100+ languages via ISO 639-2 codes (e.g., `eng`, `deu`, `fra`, `spa`, `jpn`, `kor`, `chi_sim`, `chi_tra`, `ara`, `hin`, `rus`). Full language names like `english` or `german` also work. See the [complete OCR language table](https://www.nutrient.io/guides/document-engine/ocr/language-support/) for all supported codes.
+Languages: Supports 100+ languages via ISO 639-2 codes (e.g., `eng`, `deu`, `fra`, `spa`, `jpn`, `kor`, `ara`, `hin`, `rus`). Full language names like `english`, `german` or `chinese` also work. See the [complete OCR language table](https://www.nutrient.io/guides/document-engine/ocr/language-support/) for all supported codes.
 
 ### Redact Sensitive Information
 
 ```bash
-# Pattern-based (SSN, email)
+# Pattern-based (SSN, email). createRedactions only marks the text; applyRedactions removes it
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"redaction","strategy":"preset","strategyOptions":{"preset":"social-security-number"}},{"type":"redaction","strategy":"preset","strategyOptions":{"preset":"email-address"}}]}' \
+  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"createRedactions","strategy":"preset","strategyOptions":{"preset":"social-security-number"}},{"type":"createRedactions","strategy":"preset","strategyOptions":{"preset":"email-address"}},{"type":"applyRedactions"}]}' \
   -o redacted.pdf
 
 # Regex-based
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"redaction","strategy":"regex","strategyOptions":{"regex":"\\b[A-Z]{2}\\d{6}\\b"}}]}' \
+  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"createRedactions","strategy":"regex","strategyOptions":{"regex":"\\b[A-Z]{2}\\d{6}\\b"}},{"type":"applyRedactions"}]}' \
   -o redacted.pdf
 ```
 
@@ -106,7 +106,7 @@ Presets: `social-security-number`, `email-address`, `credit-card-number`, `inter
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"watermark","text":"CONFIDENTIAL","fontSize":72,"opacity":0.3,"rotation":-45}]}' \
+  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"watermark","text":"CONFIDENTIAL","width":{"value":100,"unit":"%"},"height":{"value":100,"unit":"%"},"fontSize":72,"opacity":0.3,"rotation":-45}]}' \
   -o watermarked.pdf
 ```
 
@@ -114,20 +114,30 @@ curl -X POST https://api.nutrient.io/build \
 
 ```bash
 # Self-signed CMS signature
-curl -X POST https://api.nutrient.io/build \
+curl -X POST https://api.nutrient.io/sign \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"sign","signatureType":"cms"}]}' \
+  -F "file=@document.pdf" \
+  -F 'data={"signatureType":"cms"}' \
   -o signed.pdf
 ```
 
 ### Fill PDF Forms
 
+Pass the field values as an Instant JSON file:
+
 ```bash
+cat > values.json <<'JSON'
+{"format":"https://pspdfkit.com/instant-json/v1","formFieldValues":[
+  {"v":1,"type":"pspdfkit/form-field-value","name":"name","value":"Jane Smith"},
+  {"v":1,"type":"pspdfkit/form-field-value","name":"email","value":"jane@example.com"}
+]}
+JSON
+
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "form.pdf=@form.pdf" \
-  -F 'instructions={"parts":[{"file":"form.pdf"}],"actions":[{"type":"fillForm","formFields":{"name":"Jane Smith","email":"jane@example.com","date":"2026-02-06"}}]}' \
+  -F "values.json=@values.json" \
+  -F 'instructions={"parts":[{"file":"form.pdf"}],"actions":[{"type":"applyInstantJson","file":"values.json"}]}' \
   -o filled.pdf
 ```
 

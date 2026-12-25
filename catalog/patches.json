@@ -797,6 +797,14 @@
     {
       "find": "\n\n## Related Skills\n\n- `brand-voice` — Build a reusable voice profile from real X and site/source material\n- `content-engine` — Generate platform-native content for X\n- `crosspost` — Distribute content across X, LinkedIn, and other platforms\n- `connections-optimizer` — Reorganize the X graph before drafting network-driven outreach",
       "replace": ""
+    },
+    {
+      "find": "### OAuth 1.0a (User Context)\n\nRequired for: posting tweets, managing account, DMs, and any write flow.\n\n```bash\n# Environment setup — source before use\nexport X_CONSUMER_KEY=\"your-consumer-key\"\nexport X_CONSUMER_SECRET=\"your-consumer-secret\"\nexport X_ACCESS_TOKEN=\"your-access-token\"\nexport X_ACCESS_TOKEN_SECRET=\"your-access-token-secret\"\n```\n\nLegacy aliases such as `X_API_KEY`, `X_API_SECRET`, and `X_ACCESS_SECRET` may exist in older setups. Prefer the `X_CONSUMER_*` and `X_ACCESS_TOKEN_SECRET` names when documenting or wiring new flows.\n\n```python\nimport os\nfrom requests_oauthlib import OAuth1Session\n\noauth = OAuth1Session(\n    os.environ[\"X_CONSUMER_KEY\"],\n    client_secret=os.environ[\"X_CONSUMER_SECRET\"],\n    resource_owner_key=os.environ[\"X_ACCESS_TOKEN\"],\n    resource_owner_secret=os.environ[\"X_ACCESS_TOKEN_SECRET\"],\n)\n```",
+      "replace": "### OAuth 2.0 User Context (Authorization Code Flow with PKCE)\n\nRequired for: posting tweets, managing account, DMs, and any write flow.\n\n```bash\n# A user access token from the PKCE flow; request the scopes you need,\n# e.g. tweet.read tweet.write users.read media offline.access\nexport X_USER_ACCESS_TOKEN=\"your-user-access-token\"\n```\n\nThe token is valid for two hours; with the `offline.access` scope you also get a refresh token to renew it.\n\nOAuth 1.0a (`X_CONSUMER_*`, `X_ACCESS_TOKEN*` in older setups) is disabled for newly created apps and retires on March 31, 2027, so migrate apps that still use it.\n\n```python\nimport os\nimport requests\n\noauth = requests.Session()\noauth.headers[\"Authorization\"] = f\"Bearer {os.environ['X_USER_ACCESS_TOKEN']}\"\n```"
+    },
+    {
+      "find": "# Media upload uses v1.1 endpoint\n\n# Step 1: Upload media\nmedia_resp = oauth.post(\n    \"https://upload.twitter.com/1.1/media/upload.json\",\n    files={\"media\": open(\"image.png\", \"rb\")}\n)\nmedia_id = media_resp.json()[\"media_id_string\"]\n",
+      "replace": "# Step 1: Upload an image (videos need the chunked upload endpoints)\nwith open(\"image.png\", \"rb\") as f:\n    media_resp = oauth.post(\n        \"https://api.x.com/2/media/upload\",\n        files={\"media\": f},\n        data={\"media_category\": \"tweet_image\"},\n    )\nmedia_resp.raise_for_status()\nmedia_id = media_resp.json()[\"data\"][\"id\"]\n"
     }
   ],
   "ecc/skills/i18n-sync/SKILL.md": [
@@ -1831,6 +1839,66 @@
     {
       "find": "-s unittest /ets/TestRunner/OpenHarmonyTestRunner",
       "replace": "-s unittest OpenHarmonyTestRunner"
+    }
+  ],
+  "ecc/skills/mailtrap-email-integration/SKILL.md": [
+    {
+      "find": "// Same call, routed to Sandbox in non-production environments\nconst MAILTRAP_ENDPOINT = process.env.NODE_ENV === \"production\"\n",
+      "replace": "// Same call, routed to Sandbox unless production turns it off explicitly\n// (don't test NODE_ENV: staging deployments usually run with NODE_ENV=production too)\nconst MAILTRAP_ENDPOINT = process.env.MAILTRAP_USE_SANDBOX === \"false\"\n"
+    },
+    {
+      "find": "\n## Related Skills\n\n`api-and-interface-design`, `security-and-hardening`, `ci-cd-and-automation`\n",
+      "replace": ""
+    }
+  ],
+  "ecc/skills/nutrient-document-processing/SKILL.md": [
+    {
+      "find": "All requests go to `https://api.nutrient.io/build` as multipart POST with an `instructions` JSON field.",
+      "replace": "Requests go to `https://api.nutrient.io/build` as multipart POST with an `instructions` JSON field. Signing uses its own endpoint, `/sign`."
+    },
+    {
+      "find": "# Extract plain text\n",
+      "replace": "# Extract plain text (returned as JSON)\n"
+    },
+    {
+      "find": "\"output\":{\"type\":\"text\"}}' \\\n  -o output.txt",
+      "replace": "\"output\":{\"type\":\"json-content\",\"plainText\":true}}' \\\n  -o output.json"
+    },
+    {
+      "find": "`kor`, `chi_sim`, `chi_tra`, `ara`",
+      "replace": "`kor`, `ara`"
+    },
+    {
+      "find": "Full language names like `english` or `german` also work.",
+      "replace": "Full language names like `english`, `german` or `chinese` also work."
+    },
+    {
+      "find": "\"actions\":[{\"type\":\"redaction\",\"strategy\":\"preset\",\"strategyOptions\":{\"preset\":\"social-security-number\"}},{\"type\":\"redaction\",\"strategy\":\"preset\",\"strategyOptions\":{\"preset\":\"email-address\"}}]",
+      "replace": "\"actions\":[{\"type\":\"createRedactions\",\"strategy\":\"preset\",\"strategyOptions\":{\"preset\":\"social-security-number\"}},{\"type\":\"createRedactions\",\"strategy\":\"preset\",\"strategyOptions\":{\"preset\":\"email-address\"}},{\"type\":\"applyRedactions\"}]"
+    },
+    {
+      "find": "# Pattern-based (SSN, email)",
+      "replace": "# Pattern-based (SSN, email). createRedactions only marks the text; applyRedactions removes it"
+    },
+    {
+      "find": "\"actions\":[{\"type\":\"redaction\",\"strategy\":\"regex\",\"strategyOptions\":{\"regex\":\"\\\\b[A-Z]{2}\\\\d{6}\\\\b\"}}]",
+      "replace": "\"actions\":[{\"type\":\"createRedactions\",\"strategy\":\"regex\",\"strategyOptions\":{\"regex\":\"\\\\b[A-Z]{2}\\\\d{6}\\\\b\"}},{\"type\":\"applyRedactions\"}]"
+    },
+    {
+      "find": "\"text\":\"CONFIDENTIAL\",\"fontSize\":72,",
+      "replace": "\"text\":\"CONFIDENTIAL\",\"width\":{\"value\":100,\"unit\":\"%\"},\"height\":{\"value\":100,\"unit\":\"%\"},\"fontSize\":72,"
+    },
+    {
+      "find": "curl -X POST https://api.nutrient.io/build \\\n  -H \"Authorization: Bearer $NUTRIENT_API_KEY\" \\\n  -F \"document.pdf=@document.pdf\" \\\n  -F 'instructions={\"parts\":[{\"file\":\"document.pdf\"}],\"actions\":[{\"type\":\"sign\",\"signatureType\":\"cms\"}]}' \\",
+      "replace": "curl -X POST https://api.nutrient.io/sign \\\n  -H \"Authorization: Bearer $NUTRIENT_API_KEY\" \\\n  -F \"file=@document.pdf\" \\\n  -F 'data={\"signatureType\":\"cms\"}' \\"
+    },
+    {
+      "find": "### Fill PDF Forms\n\n```bash\n",
+      "replace": "### Fill PDF Forms\n\nPass the field values as an Instant JSON file:\n\n```bash\ncat > values.json <<'JSON'\n{\"format\":\"https://pspdfkit.com/instant-json/v1\",\"formFieldValues\":[\n  {\"v\":1,\"type\":\"pspdfkit/form-field-value\",\"name\":\"name\",\"value\":\"Jane Smith\"},\n  {\"v\":1,\"type\":\"pspdfkit/form-field-value\",\"name\":\"email\",\"value\":\"jane@example.com\"}\n]}\nJSON\n\n"
+    },
+    {
+      "find": "  -F \"form.pdf=@form.pdf\" \\\n  -F 'instructions={\"parts\":[{\"file\":\"form.pdf\"}],\"actions\":[{\"type\":\"fillForm\",\"formFields\":{\"name\":\"Jane Smith\",\"email\":\"jane@example.com\",\"date\":\"2026-02-06\"}}]}' \\",
+      "replace": "  -F \"form.pdf=@form.pdf\" \\\n  -F \"values.json=@values.json\" \\\n  -F 'instructions={\"parts\":[{\"file\":\"form.pdf\"}],\"actions\":[{\"type\":\"applyInstantJson\",\"file\":\"values.json\"}]}' \\"
     }
   ]
 }
