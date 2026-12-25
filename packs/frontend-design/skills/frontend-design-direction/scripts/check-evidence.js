@@ -2,8 +2,9 @@
 'use strict';
 
 // Runs as CommonJS or as an ES module, depending on the nearest package.json.
-const fs = process.getBuiltinModule('node:fs');
-const path = process.getBuiltinModule('node:path');
+const load = typeof require === 'function' ? require : process.getBuiltinModule;
+const fs = load('node:fs');
+const path = load('node:path');
 
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const viewportKey = value => value.trim().toLowerCase().replace(/\s+/g, '');

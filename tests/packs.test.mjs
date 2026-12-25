@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { buildGroups, planPackChanges, projectPlugins, resolvePluginIds } from '../scripts/lib/packs.mjs';
 import { syncPackRules } from '../scripts/lib/rules.mjs';
 import { importToPersonal, listPersonal, removePersonal } from '../scripts/lib/personal.mjs';
@@ -136,4 +138,26 @@ test('removePersonal deletes the plugin and its marketplace entry', () => {
   removePersonal('deploy-checklist', { dir: home });
   assert.equal(fs.existsSync(path.join(home, 'plugins', 'deploy-checklist')), false);
   assert.deepEqual(listPersonal({ dir: home }), []);
+});
+
+test('scripts of the packs run whatever module kind the project around them has', () => {
+  const scripts = {
+    'requirements/skills/story-lifecycle/scripts/ledger.js': /story-ledger/,
+    'frontend-design/skills/frontend-design-direction/scripts/check-evidence.js': /./,
+  };
+  const older = path.join(tempDir(), 'older.cjs');
+  fs.writeFileSync(older, 'delete process.getBuiltinModule;\n');
+  for (const [script, answer] of Object.entries(scripts)) {
+    for (const type of ['commonjs', 'module']) {
+      // Node 18 lacks what the ES module case needs.
+      if (type === 'module' && !process.getBuiltinModule) continue;
+      const dir = tempDir();
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type }));
+      fs.copyFileSync(fileURLToPath(new URL(`../packs/${script}`, import.meta.url)), path.join(dir, 'script.js'));
+      const args = type === 'commonjs' ? ['--require', older, 'script.js'] : ['script.js'];
+      const { stdout, stderr } = spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8' });
+      assert.doesNotMatch(stderr, /ReferenceError|TypeError|SyntaxError/, `${script} as ${type}`);
+      assert.match(stdout + stderr, answer, `${script} as ${type}`);
+    }
+  }
 });
