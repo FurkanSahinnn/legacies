@@ -669,6 +669,8 @@
     "ecc/skills/healthcare-emr-patterns/SKILL.md",
     "ecc/skills/healthcare-eval-harness/SKILL.md",
     "ecc/skills/healthcare-phi-compliance/SKILL.md",
+    "ecc/skills/customs-trade-compliance/SKILL.md",
+    "ecc/skills/quality-nonconformance/SKILL.md",
     "ecc/skills/mcp-dependency-review/SKILL.md",
     "ecc/skills/x-api/SKILL.md",
     "ecc/skills/click-path-audit/SKILL.md",

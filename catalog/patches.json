@@ -2584,5 +2584,49 @@
       "find": "Each category maps to a Jest test path pattern.",
       "replace": "Each category maps to a Jest test path pattern, passed as a positional argument: Jest 30 renamed `--testPathPattern` to `--testPathPatterns`."
     }
+  ],
+  "ecc/skills/customs-trade-compliance/SKILL.md": [
+    {
+      "find": "because risk transfers at the ship's rail under FOB but at the container yard under FCA",
+      "replace": "because risk transfers only once the goods are on board the vessel under FOB but at the container yard under FCA"
+    },
+    {
+      "find": "caps penalties at interest on unpaid duties for negligence, 1× duties for gross negligence.",
+      "replace": "caps penalties at interest on the unpaid duties, for negligence and gross negligence alike (19 USC § 1592(c)(4))."
+    },
+    {
+      "find": "or PGA requirements — it only waives duty.",
+      "replace": "or PGA requirements — it only waives duty. The US has suspended that waiver for all countries (EO 14324 of July 2025, made indefinite by CBP rules of 24 June 2026), so check the current rules before planning on duty-free entry."
+    }
+  ],
+  "ecc/skills/quality-nonconformance/SKILL.md": [
+    {
+      "find": "records must satisfy 21 CFR 820.90;",
+      "replace": "records must satisfy 21 CFR Part 820 (since February 2026: ISO 13485 §8.3);"
+    },
+    {
+      "find": "FDA 21 CFR 820.198 (complaint handling) and 820.90 (nonconforming product) feed into 820.100 (CAPA).",
+      "replace": "For FDA, complaint handling (ISO 13485 §8.2.2 plus 21 CFR 820.35) and nonconforming product (§8.3) feed into CAPA (§8.5.2-8.5.3)."
+    },
+    {
+      "find": "- **FDA 21 CFR 820 (QSR):** Covers medical device quality systems. Key sections: 820.90 (nonconforming product), 820.100 (CAPA), 820.198 (complaint handling), 820.250 (statistical techniques).",
+      "replace": "- **FDA 21 CFR 820 (QMSR):** Covers medical device quality systems. Since 2 February 2026 it incorporates ISO 13485:2016 by reference and adds only a few provisions such as 820.35 (control of records); the QSR sections 820.90, 820.100, 820.198 and 820.250 no longer exist, but older records still cite them."
+    },
+    {
+      "find": "Harmonized with FDA QSR but with European regulatory alignment.",
+      "replace": "Incorporated by reference in FDA's QMSR since February 2026."
+    },
+    {
+      "find": "above the center line (Western Electric Rule 2)",
+      "replace": "above the center line (Nelson Rule 2)"
+    },
+    {
+      "find": "- **Western Electric Rules (signals beyond control limits):**",
+      "replace": "- **Nelson Rules (the Western Electric rules use 8 points instead of 9 for Rule 2):**"
+    },
+    {
+      "find": "confirmed by the Western Electric rules",
+      "replace": "confirmed by the Nelson rules"
+    }
   ]
 }
