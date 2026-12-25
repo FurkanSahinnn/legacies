@@ -704,3 +704,12 @@ test('a checkout next to or inside the Claude Code plugin folder is registered l
     assert.deepEqual(s.state().marketplaces.map((m) => m.path), [copy], place);
   }
 });
+
+test('a marketplace registered through a link to this folder is not called another folder', { skip: process.platform === 'win32' && 'links need extra rights there' }, () => {
+  const link = path.join(tempDir(), 'legacies');
+  fs.symlinkSync(ROOT, link);
+  const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: link, installLocation: link }] });
+  const r = s.setup(['install', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /Marketplace başka bir klasörden kayıtlı/);
+});

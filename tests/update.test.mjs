@@ -385,3 +385,17 @@ test('update refuses an unknown flag instead of ignoring it', () => {
   assert.equal(res.status, 2);
   assert.match(res.stderr, /Kullanım: legacies update/);
 });
+
+test('a marketplace registered through a link to this copy is this copy', { skip: process.platform === 'win32' && 'links need extra rights there' }, () => {
+  const p = published();
+  const link = path.join(tempDir(), 'legacies');
+  fs.symlinkSync(p.loaded, link);
+  const s = sandbox(link);
+  fs.mkdirSync(s.env.CODEX_HOME, { recursive: true });
+  s.legacies(p.script, ['codex', 'install'], project(s, p.loaded));
+  write(s.env.LEGACIES_BIN_DIR, 'legacies', `#!/bin/sh\nnode "${p.script}" "$@"\n`);
+  const r = s.update(['--yes'], p.script);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /başka bir kopya/);
+  assert.match(read(s.env.LEGACIES_BIN_DIR, 'legacies'), /exec node /, 'its launcher is refreshed');
+});

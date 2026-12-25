@@ -70,7 +70,8 @@ export function loadedCopy() {
   if (source.source === 'directory') {
     const dir = source.path || entry.installLocation;
     if (!dir) return { kind: 'unreadable', file };
-    return { kind: 'directory', path: path.resolve(dir), exists: exists(dir) };
+    // Behind a link it is the same folder; Node names a running script by its real path too.
+    return exists(dir) ? { kind: 'directory', path: fs.realpathSync(dir), exists: true } : { kind: 'directory', path: path.resolve(dir), exists: false };
   }
   return { kind: 'remote', source: source.source || '?', url: source.url || source.repo || null, location: entry.installLocation || null };
 }

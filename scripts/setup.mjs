@@ -33,7 +33,7 @@ import { choosePacks } from './lib/packflow.mjs';
 import { findProjectRoot } from './lib/project.mjs';
 import { bundledRules, unscopedBytes } from './lib/rules.mjs';
 import * as ui from './lib/tui.mjs';
-import { readJson, samePath } from './lib/util.mjs';
+import { pathKey, readJson, samePath } from './lib/util.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = (readJson(path.join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), {}) || {}).version || '?';
@@ -127,7 +127,7 @@ function printReport(report) {
   }
   // A marketplace registered from another folder means Claude Code loads the plugin from there, not from here.
   const marketPath = report.marketplace && (report.marketplace.path || report.marketplace.installLocation);
-  if (marketPath && !inPluginCache(PLUGIN_ROOT) && !samePath(marketPath, PLUGIN_ROOT) && report.marketplace.source === 'directory') {
+  if (marketPath && !inPluginCache(PLUGIN_ROOT) && pathKey(marketPath) !== pathKey(PLUGIN_ROOT) && report.marketplace.source === 'directory') {
     ui.item('warn', `Marketplace başka bir klasörden kayıtlı: ${marketPath}`);
     ui.detail(`Claude Code plugin'i oradan yükler; bu klasördeki (${PLUGIN_ROOT}) değişiklikler devreye girmez.`);
     ui.detail('Güncellemek için o klasörde git pull çalıştır.');
