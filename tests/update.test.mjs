@@ -414,3 +414,14 @@ test('a pull that an untracked file blocks names that file', () => {
   assert.equal(p.head(), before);
   assert.equal(read(p.loaded, 'NEW.md'), 'mine\n');
 });
+
+test('a copy with commits of its own is not called the same as its upstream', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  write(p.loaded, 'LOCAL.md', 'mine\n');
+  commit(p.loaded, 'local work');
+  const r = s.update([]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(boxed(r.stdout), /origin\/main'den çekilecek bir şey yok/);
+  assert.doesNotMatch(r.stdout, /main = origin\/main|ile aynı/);
+});

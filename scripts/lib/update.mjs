@@ -444,7 +444,8 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
 
   ui.section('Yapılacaklar', [2, STAGES]);
   if (!pulling) ui.item('skip', 'git pull yapılmayacak', '--no-pull');
-  else if (!pulling.behind) ui.item('ok', `Kopya güncel: ${pulling.branch} = ${pulling.upstream}`, pulling.ahead ? `${pulling.ahead} yerel commit henüz gönderilmemiş` : short(pulling.from));
+  else if (pulling.ahead) ui.item('ok', `Kopya güncel: ${pulling.upstream}'den çekilecek bir şey yok`, `${pulling.ahead} yerel commit henüz gönderilmemiş`);
+  else if (!pulling.behind) ui.item('ok', `Kopya güncel: ${pulling.branch} = ${pulling.upstream}`, short(pulling.from));
   else {
     ui.item('add', `git pull --ff-only: ${pulling.branch} ← ${pulling.upstream}`, `${pulling.behind} commit · ${short(pulling.from)} → ${short(pulling.to)}`);
     for (const line of pulling.log) ui.detail(line);
@@ -468,7 +469,8 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
   }
   // Nothing to pull and nothing that differs: there is no change to ask about.
   if (!all && !runnable(plan).length) {
-    ui.box('Her şey güncel', [pulling ? `Kopya ${pulling.upstream} ile aynı; projelere kopyalananlar da güncel.` : 'Projelere kopyalananlar güncel.', 'Hiçbir şey değiştirilmedi.']);
+    const copy = pulling?.ahead ? `${pulling.upstream}'den çekilecek bir şey yok` : `Kopya ${pulling?.upstream} ile aynı`;
+    ui.box('Her şey güncel', [pulling ? `${copy}; projelere kopyalananlar da güncel.` : 'Projelere kopyalananlar güncel.', 'Hiçbir şey değiştirilmedi.']);
     return undefined;
   }
   // Without a keyboard nothing changes unless --yes says so: the plan alone is no consent.
