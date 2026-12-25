@@ -3,6 +3,11 @@
 import readline from 'node:readline';
 
 const out = process.stdout;
+// The reader of a pipe may leave early (`legacies packs off react | head`). The steps still run to their end:
+// stopping there would leave the change half made.
+out.on('error', (err) => {
+  if (err.code !== 'EPIPE') throw err;
+});
 export const interactive = Boolean(process.stdin.isTTY && out.isTTY);
 const colorOn = Boolean(out.isTTY) && !('NO_COLOR' in process.env) && process.env.TERM !== 'dumb';
 const unicode =

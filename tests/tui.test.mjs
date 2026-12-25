@@ -125,3 +125,16 @@ test('Ctrl+C in a list says that this choice was not applied, not that nothing c
   const out = onTerminal(`${LONG_LIST} await keys([{ ctrl: true, name: 'c' }]);`, 130);
   assert.match(out, /İptal edildi; bu seçim uygulanmadı/);
 });
+
+// `legacies packs off react | head`: the reader goes away, the work goes on.
+test('a step still runs to its end after the reader of a pipe has gone', { skip: process.platform === 'win32' && 'needs sh' }, () => {
+  const done = path.join(tempDir(), 'done');
+  const script = `
+    import fs from 'node:fs';
+    const tui = await import(${JSON.stringify(TUI)});
+    for (let i = 0; i < 5; i += 1) await tui.task('adım', () => new Promise((r) => setTimeout(r, 60)));
+    fs.writeFileSync(process.env.DONE, String(process.exitCode ?? 0));`;
+  const res = spawnSync('sh', ['-c', '"$NODE" --input-type=module -e "$SCRIPT" | head -n 1'], { encoding: 'utf8', env: { ...process.env, NODE: process.execPath, SCRIPT: script, DONE: done } });
+  assert.equal(res.stderr, '');
+  assert.ok(fs.existsSync(done));
+});
