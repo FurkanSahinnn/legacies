@@ -204,7 +204,7 @@ export class ErrorBoundary extends Component<Props, State> {
 </ErrorBoundary>
 ```
 
-In the Next.js App Router, an `error.tsx` file is the error boundary for its route segment: a Client Component that receives `error` and `reset`.
+In the Next.js App Router, an `error.tsx` file is the error boundary for its route segment: a Client Component that receives `error` and `retry`, which fetches and renders the segment again (`retry` is stable since Next.js 16.3; before that, use `reset`, which only renders again).
 
 ## Python
 
@@ -293,7 +293,16 @@ async function withRetry<T>(
 }
 
 // Usage: retry transient network errors, not 4xx
-const data = await withRetry(() => fetch('/api/data').then(r => r.json()), {
+// fetch() rejects only on network failure, so turn error statuses into exceptions
+const loadData = async () => {
+  const response = await fetch('/api/data')
+  if (!response.ok) {
+    throw new AppError(`GET /api/data failed: ${response.status}`, 'UPSTREAM_ERROR', response.status)
+  }
+  return response.json()
+}
+
+const data = await withRetry(loadData, {
   maxAttempts: 3,
   retryIf: (error) => !(error instanceof AppError && error.statusCode < 500),
 })

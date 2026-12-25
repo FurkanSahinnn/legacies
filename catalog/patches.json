@@ -185,6 +185,18 @@
     {
       "find": "- Use `frontend-patterns` for React, state, forms, rendering, and UI architecture.",
       "replace": "- Use `react-patterns` (react pack) for React, state, forms, rendering, and UI architecture."
+    },
+    {
+      "find": "### Immutability Pattern (CRITICAL)",
+      "replace": "### Immutability Pattern"
+    },
+    {
+      "find": "// PASS: ALWAYS use spread operator",
+      "replace": "// PASS: Copy with the spread operator, so that code holding the old value does not change"
+    },
+    {
+      "find": "// FAIL: NEVER mutate directly",
+      "replace": "// FAIL: Direct mutation"
     }
   ],
   "ecc/skills/context-and-decisions/SKILL.md": [
@@ -757,6 +769,10 @@
     {
       "find": "Use PROACTIVELY for removing unused code, duplicates, and refactoring.",
       "replace": "Use when asked to remove unused code or duplicates, or to clean up after a refactor."
+    },
+    {
+      "find": "npx depcheck                                # Unused npm dependencies\nnpx ts-prune                                # Unused TypeScript exports\n",
+      "replace": "npx knip --dependencies                     # Only unused npm dependencies\nnpx knip --exports                          # Only unused exports\n"
     }
   ],
   "ecc/agents/opensource-sanitizer.md": [
