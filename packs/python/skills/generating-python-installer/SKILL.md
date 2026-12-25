@@ -228,6 +228,8 @@ REM === 配置区域（请修改为你的实际值） ===
 set APP_NAME=你的软件名
 set MAIN_FILE=main.py
 set ICON_FILE=icon.ico
+REM Nuitka 以主脚本名命名输出目录：main.py -> dist\main.dist
+for %%f in ("%MAIN_FILE%") do set DIST_DIR=dist\%%~nf.dist
 
 REM === 自动检测 CPU 核心数 ===
 REM 用 Windows 自带环境变量（wmic 在 Win11 22H2+ 已移除，探不到会让 --jobs=0 单线程编译）
@@ -275,14 +277,14 @@ if %errorlevel% neq 0 (
 
 echo.
 echo [3/4] 统计编译结果...
-for /f %%a in ('powershell -NoProfile -Command "(Get-ChildItem -LiteralPath 'dist\%APP_NAME%.dist' -Recurse -File | Measure-Object -Property Length -Sum).Sum"') do set TOTAL_SIZE=%%a
+for /f %%a in ('powershell -NoProfile -Command "(Get-ChildItem -LiteralPath '%DIST_DIR%' -Recurse -File | Measure-Object -Property Length -Sum).Sum"') do set TOTAL_SIZE=%%a
 set TOTAL_SIZE=%TOTAL_SIZE:,=%
 set /a SIZE_MB=%TOTAL_SIZE% / 1048576
 echo - 编译后体积: %SIZE_MB% MB
 
 echo.
 echo [4/4] 执行瘦身清理（参考 参考项目策略）...
-powershell -ExecutionPolicy Bypass -File slim_dist.ps1 -DistPath "dist\%APP_NAME%.dist"
+powershell -ExecutionPolicy Bypass -File slim_dist.ps1 -DistPath "%DIST_DIR%"
 
 echo.
 echo ========================================
@@ -590,7 +592,7 @@ if __name__ == "__main__":
 
 **使用方法**：
 ```bash
-python analyze_dlls.py dist/你的软件名.dist
+python analyze_dlls.py dist/main.dist
 ```
 
 ---
@@ -602,9 +604,11 @@ python analyze_dlls.py dist/你的软件名.dist
 编辑 `build_optimized.bat`，修改这 3 行：
 
 ```batch
-set APP_NAME=你的软件名      REM 改成实际名称
-set MAIN_FILE=main.py        REM 你的主程序文件
-set ICON_FILE=icon.ico       REM 你的图标文件
+REM 注释必须单独成行：写在 set 同一行会成为变量值的一部分
+REM 依次为：实际名称、主程序文件、图标文件
+set APP_NAME=你的软件名
+set MAIN_FILE=main.py
+set ICON_FILE=icon.ico
 ```
 
 ### 步骤 2：一键编译+瘦身
@@ -617,7 +621,7 @@ build_optimized.bat
 ### 步骤 3：分析 DLL 依赖
 
 ```bash
-python analyze_dlls.py dist/你的软件名.dist
+python analyze_dlls.py dist/main.dist
 ```
 
 ### 步骤 4：根据分析结果优化
@@ -644,7 +648,7 @@ Remove-Item "opengl32sw.dll" -Force
 
 ## VC++ 运行库处理方案
 
-### 方案一：静态链接（推荐）
+### 方案一：静态链接（仅 MSYS2 等提供静态 libpython 的发行版；python.org 官方 Windows 版会直接报错）
 ```bash
 nuitka --static-libpython=yes ...
 ```
@@ -732,7 +736,9 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\*"
+; 只列出程序自己生成的目录。不要用通配符删除 {app}\*：Inno Setup 文档明确警告，
+; 这会删掉用户文件，装错目录时后果严重。
+Type: filesandordirs; Name: "{app}\logs"
 
 [Icons]
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon

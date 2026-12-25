@@ -808,5 +808,79 @@
       "find": "Only report issues with >80% confidence.",
       "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
     }
+  ],
+  "ecc/skills/python-patterns/SKILL.md": [
+    {
+      "find": "[tool.ruff]\nline-length = 88\nselect = [\"E\", \"F\", \"I\", \"N\", \"W\"]",
+      "replace": "[tool.ruff]\nline-length = 88\n\n[tool.ruff.lint]\nselect = [\"E\", \"F\", \"I\", \"N\", \"W\"]"
+    },
+    {
+      "find": "black .\nisort .\n",
+      "replace": "black .\nisort --profile black .\n"
+    },
+    {
+      "find": "pip-audit\nsafety check\n",
+      "replace": "pip-audit\n"
+    }
+  ],
+  "ecc/skills/python-testing/SKILL.md": [
+    {
+      "find": "from unittest.mock import patch, Mock\n",
+      "replace": "from unittest.mock import Mock, PropertyMock, mock_open, patch\n"
+    },
+    {
+      "find": "    db = Database()\n    db.connect()\n",
+      "replace": "    db = Database()\n    db.connect(\"localhost\")\n"
+    },
+    {
+      "find": "    # This would fail if DBConnection doesn't have query method\n    db_mock.assert_called_once()",
+      "replace": "    # The call above would fail if DBConnection doesn't have a query method\n    db.query.assert_called_once()"
+    },
+    {
+      "find": "```python\n@pytest.fixture\nasync def async_client():",
+      "replace": "```python\nimport pytest_asyncio\n\n@pytest_asyncio.fixture  # plain @pytest.fixture fails in strict mode, the default\nasync def async_client():"
+    },
+    {
+      "find": "    return app.test_client()\n\ndef test_get_user",
+      "replace": "    return app.test_client()  # Flask; with FastAPI use TestClient(app) and response.json()\n\ndef test_get_user"
+    },
+    {
+      "find": "    \"\"\"Create a test database session.\"\"\"\n    session = Session(bind=engine)\n    session.begin_nested()\n    yield session\n    session.rollback()\n    session.close()\n",
+      "replace": "    \"\"\"Create a test database session that rolls back, even after commit().\"\"\"\n    with engine.connect() as connection:\n        transaction = connection.begin()\n        with Session(bind=connection, join_transaction_mode=\"create_savepoint\") as session:\n            yield session\n        transaction.rollback()\n"
+    }
+  ],
+  "ecc/skills/generating-python-installer/SKILL.md": [
+    {
+      "find": "set MAIN_FILE=main.py\nset ICON_FILE=icon.ico\n",
+      "replace": "set MAIN_FILE=main.py\nset ICON_FILE=icon.ico\nREM Nuitka 以主脚本名命名输出目录：main.py -> dist\\main.dist\nfor %%f in (\"%MAIN_FILE%\") do set DIST_DIR=dist\\%%~nf.dist\n"
+    },
+    {
+      "find": "-LiteralPath 'dist\\%APP_NAME%.dist'",
+      "replace": "-LiteralPath '%DIST_DIR%'"
+    },
+    {
+      "find": "-DistPath \"dist\\%APP_NAME%.dist\"",
+      "replace": "-DistPath \"%DIST_DIR%\""
+    },
+    {
+      "find": "**使用方法**：\n```bash\npython analyze_dlls.py dist/你的软件名.dist",
+      "replace": "**使用方法**：\n```bash\npython analyze_dlls.py dist/main.dist"
+    },
+    {
+      "find": "### 步骤 3：分析 DLL 依赖\n\n```bash\npython analyze_dlls.py dist/你的软件名.dist",
+      "replace": "### 步骤 3：分析 DLL 依赖\n\n```bash\npython analyze_dlls.py dist/main.dist"
+    },
+    {
+      "find": "set APP_NAME=你的软件名      REM 改成实际名称\nset MAIN_FILE=main.py        REM 你的主程序文件\nset ICON_FILE=icon.ico       REM 你的图标文件\n",
+      "replace": "REM 注释必须单独成行：写在 set 同一行会成为变量值的一部分\nREM 依次为：实际名称、主程序文件、图标文件\nset APP_NAME=你的软件名\nset MAIN_FILE=main.py\nset ICON_FILE=icon.ico\n"
+    },
+    {
+      "find": "### 方案一：静态链接（推荐）\n",
+      "replace": "### 方案一：静态链接（仅 MSYS2 等提供静态 libpython 的发行版；python.org 官方 Windows 版会直接报错）\n"
+    },
+    {
+      "find": "Type: filesandordirs; Name: \"{app}\\*\"\n",
+      "replace": "; 只列出程序自己生成的目录。不要用通配符删除 {app}\\*：Inno Setup 文档明确警告，\n; 这会删掉用户文件，装错目录时后果严重。\nType: filesandordirs; Name: \"{app}\\logs\"\n"
+    }
   ]
 }
