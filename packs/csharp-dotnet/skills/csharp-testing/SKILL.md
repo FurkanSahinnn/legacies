@@ -1,12 +1,12 @@
 ---
 name: csharp-testing
-description: C# and .NET testing patterns with xUnit, FluentAssertions, mocking, integration tests, and test organization best practices. Use when writing or reviewing xUnit tests, mocks, or integration tests in a C# / .NET project.
+description: C# and .NET testing patterns with xUnit, AwesomeAssertions, mocking, integration tests, and test organization best practices. Use when writing or reviewing xUnit tests, mocks, or integration tests in a C# / .NET project.
 ---
 <!-- Adapted from ECC (MIT, Copyright (c) 2026 Affaan Mustafa): skills/csharp-testing/SKILL.md -->
 
 # C# Testing Patterns
 
-Comprehensive testing patterns for .NET applications using xUnit, FluentAssertions, and modern testing practices.
+Comprehensive testing patterns for .NET applications using xUnit, AwesomeAssertions, and modern testing practices.
 
 ## When to Activate
 
@@ -20,7 +20,7 @@ Comprehensive testing patterns for .NET applications using xUnit, FluentAssertio
 | Tool | Purpose |
 |---|---|
 | **xUnit** | Test framework (preferred for .NET) |
-| **FluentAssertions** | Readable assertion syntax |
+| **AwesomeAssertions** | Readable assertion syntax (free fork; FluentAssertions 8+ needs a paid license for commercial use) |
 | **NSubstitute** or **Moq** | Mocking dependencies |
 | **Testcontainers** | Real infrastructure in integration tests |
 | **WebApplicationFactory** | ASP.NET Core integration tests |
@@ -163,6 +163,8 @@ public sealed class OrderApiTests : IClassFixture<WebApplicationFactory<Program>
             builder.ConfigureServices(services =>
             {
                 // Replace real DB with in-memory for tests
+                // EF Core 9+: without the first line the app's own provider stays registered and the context throws
+                services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
                 services.RemoveAll<DbContextOptions<AppDbContext>>();
                 services.AddDbContext<AppDbContext>(options =>
                     options.UseInMemoryDatabase("TestDb"));
@@ -200,8 +202,7 @@ public sealed class OrderApiTests : IClassFixture<WebApplicationFactory<Program>
 ```csharp
 public sealed class PostgresOrderRepositoryTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
-        .WithImage("postgres:16-alpine")
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine")
         .Build();
 
     private AppDbContext _db = null!;

@@ -2258,5 +2258,37 @@
       "find": "composer dump-autoload -o\nvendor/bin/pint --test\nvendor/bin/phpstan analyse\nXDEBUG_MODE",
       "replace": "composer dump-autoload -o\nvendor/bin/pint --test\nvendor/bin/phpstan analyse\nphp artisan config:clear\nXDEBUG_MODE"
     }
+  ],
+  "ecc/skills/csharp-testing/SKILL.md": [
+    {
+      "find": "testing patterns with xUnit, FluentAssertions, mocking",
+      "replace": "testing patterns with xUnit, AwesomeAssertions, mocking"
+    },
+    {
+      "find": "applications using xUnit, FluentAssertions, and",
+      "replace": "applications using xUnit, AwesomeAssertions, and"
+    },
+    {
+      "find": "| **FluentAssertions** | Readable assertion syntax |",
+      "replace": "| **AwesomeAssertions** | Readable assertion syntax (free fork; FluentAssertions 8+ needs a paid license for commercial use) |"
+    },
+    {
+      "find": "                services.RemoveAll<DbContextOptions<AppDbContext>>();\n",
+      "replace": "                // EF Core 9+: without the first line the app's own provider stays registered and the context throws\n                services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();\n                services.RemoveAll<DbContextOptions<AppDbContext>>();\n"
+    },
+    {
+      "find": "new PostgreSqlBuilder()\n        .WithImage(\"postgres:16-alpine\")\n",
+      "replace": "new PostgreSqlBuilder(\"postgres:16-alpine\")\n"
+    }
+  ],
+  "ecc/skills/dotnet-patterns/SKILL.md": [
+    {
+      "find": "orders.MapGet(\"/{id:guid}\", async (\n",
+      "replace": "orders.MapGet(\"/{id:guid}\", async Task<Results<Ok<Order>, NotFound>> (\n"
+    },
+    {
+      "find": "orders.MapPost(\"/\", async (\n",
+      "replace": "orders.MapPost(\"/\", async Task<Results<Created<Order>, BadRequest<string>>> (\n"
+    }
   ]
 }
