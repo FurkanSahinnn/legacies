@@ -1368,5 +1368,95 @@
       "find": "```swift\nlet apiKey = ProcessInfo",
       "replace": "```swift\n// Server-side Swift and command-line tools; a shipped app has no such variable\nlet apiKey = ProcessInfo"
     }
+  ],
+  "ecc/skills/prisma-patterns/SKILL.md": [
+    {
+      "find": "@updatedAt skipped on bulk writes",
+      "replace": "@updatedAt skipped on raw SQL"
+    },
+    {
+      "find": "> Notable API differences across versions:\n",
+      "replace": "> Everything below is for Prisma 7 and earlier (`prisma-client` / `prisma-client-js` generators). Prisma 8 replaced the client, the schema attributes and the `migrate` commands: `prisma migrate dev` fails there with `CLI.V7_COMMAND`. `npm install prisma` now installs 8, so pin `prisma@7` in a Prisma 7 project, and follow the Prisma 8 docs in a Prisma 8 project.\n>\n> Notable API differences across versions:\n"
+    },
+    {
+      "find": "> - **Newer installs**: the package may be named `prisma` instead of `@prisma/client`; `PrismaClient` may require a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` may live in `prisma.config.ts` instead of `schema.prisma`\n> - CLI commands (`migrate dev`, `migrate deploy`, `generate`) are unchanged across versions",
+      "replace": "> - **Prisma 7**: `PrismaClient` is imported from the generator's `output` path and requires a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` lives in `prisma.config.ts` instead of `schema.prisma`\n> - `migrate dev`, `migrate deploy` and `generate` exist in every version up to 7, but some flags changed (see `migrate diff` below)"
+    },
+    {
+      "find": "on `update` and `upsert` only (see Anti-Patterns for bulk update trap).",
+      "replace": "on every Prisma Client update, `updateMany` included, but not on raw SQL (see Anti-Patterns)."
+    },
+    {
+      "find": "| Prisma 5 note | Uses JOIN by default (`relationJoins`) | Same |",
+      "replace": "| Relation loading | One extra query per relation; a single JOIN only with the `relationJoins` preview feature | Same |"
+    },
+    {
+      "find": "// Array form — batched in one round trip",
+      "replace": "// Array form — runs in order inside one transaction"
+    },
+    {
+      "find": "// GOOD: single query\n",
+      "replace": "// GOOD: two queries in total, however many users\n"
+    },
+    {
+      "find": "With Prisma 5+ `relationJoins`, the",
+      "replace": "With the `relationJoins` preview feature enabled (Prisma 5+), the"
+    },
+    {
+      "find": "Embed connection params directly in `DATABASE_URL` — string",
+      "replace": "Up to Prisma 6, embed connection params directly in `DATABASE_URL` — string"
+    },
+    {
+      "find": "(e.g. `?schema=public`):",
+      "replace": "(e.g. `?schema=public`). With a driver adapter (Prisma 7) these parameters are ignored: set the pool size on the adapter instead."
+    },
+    {
+      "find": "# .env — preferred: embed params in the URL",
+      "replace": "# .env — Prisma 6 and earlier: embed params in the URL"
+    },
+    {
+      "find": "// cap pool to 1 per instance; connection_limit and pool_timeout controlled via DATABASE_URL",
+      "replace": "// cap pool to 1 per instance"
+    },
+    {
+      "find": "  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),\n});\n\n// Direct setup (if your Prisma install does not require an adapter):",
+      "replace": "  // pg's pool defaults to max 10 and ignores connection_limit in the URL\n  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 20_000 }),\n});\n\n// Direct setup (if your Prisma install does not require an adapter; limits come from DATABASE_URL):"
+    },
+    {
+      "find": "# Check drift without applying\n",
+      "replace": "# Check drift without applying (Prisma 7; the shadow database URL comes from prisma.config.ts.\n# Up to Prisma 6: --to-schema-datamodel and --shadow-database-url)\n"
+    },
+    {
+      "find": "  --to-schema-datamodel ./prisma/schema.prisma \\\n  --shadow-database-url \"$SHADOW_DATABASE_URL\"",
+      "replace": "  --to-schema ./prisma/schema.prisma"
+    },
+    {
+      "find": "### Manually editing a migration file breaks future deploys\n\nPrisma checksums every migration file. Editing after apply causes `P3006 checksum mismatch` on every environment where the original already ran. Create a new migration instead.",
+      "replace": "### Never edit a migration file after it was applied\n\nPrisma checksums every migration file. After an edit, `migrate dev` reports that the migration was modified after it was applied and wants to reset the database, while `migrate deploy` ignores the edit, so environments silently drift apart. Create a new migration instead."
+    },
+    {
+      "find": "### `@updatedAt` does not fire on `updateMany`\n\n`@updatedAt` is set automatically only on `update` and `upsert`. Bulk writes leave it stale.\n\n```ts\n// BAD: updatedAt stays at its old value\nawait prisma.post.updateMany({ where: { authorId }, data: { published: true } });\n\n// GOOD\nawait prisma.post.updateMany({\n  where: { authorId },\n  data: { published: true, updatedAt: new Date() },\n});\n```",
+      "replace": "### `@updatedAt` does not fire on raw SQL\n\nPrisma Client sets `@updatedAt`, not the database. `update`, `upsert` and `updateMany` all set it; raw SQL and other writers leave it stale.\n\n```ts\n// BAD: updatedAt stays at its old value\nawait prisma.$executeRaw`UPDATE \"Post\" SET \"published\" = true WHERE \"authorId\" = ${authorId}`;\n\n// GOOD\nawait prisma.$executeRaw`UPDATE \"Post\" SET \"published\" = true, \"updatedAt\" = now() WHERE \"authorId\" = ${authorId}`;\n```"
+    },
+    {
+      "find": "`findUniqueOrThrow` requires a unique constraint field in `where` — adding `deletedAt: null` alongside `id` breaks the type because `{ id, deletedAt }` is not a compound unique constraint. Use `findFirstOrThrow` instead.",
+      "replace": "Since Prisma 5, `findUniqueOrThrow` accepts extra filters next to the unique field, so add `deletedAt: null`. On Prisma 4 and earlier that is a type error: use `findFirstOrThrow` there."
+    },
+    {
+      "find": "// BAD: Prisma type error — { id, deletedAt } is not a unique constraint\n",
+      "replace": "// GOOD (Prisma 5+)\n"
+    },
+    {
+      "find": "// GOOD: findFirstOrThrow supports",
+      "replace": "// GOOD on every version: findFirstOrThrow supports"
+    },
+    {
+      "find": "| `connection_limit=1` + external pooler in serverless |",
+      "replace": "| Pool size 1 (`max: 1` on the adapter, `connection_limit=1` up to Prisma 6) + external pooler in serverless |"
+    },
+    {
+      "find": "| Set `updatedAt: new Date()` manually in `updateMany` | `@updatedAt` skips bulk writes |",
+      "replace": "| Set `updatedAt` yourself in raw SQL | `@updatedAt` is applied by Prisma Client, not the database |"
+    }
   ]
 }

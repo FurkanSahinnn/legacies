@@ -546,6 +546,7 @@
     "ecc/skills/backend-patterns/SKILL.md",
     "ecc/skills/nestjs-patterns/SKILL.md",
     "ecc/skills/vite-patterns/SKILL.md",
+    "ecc/skills/prisma-patterns/SKILL.md",
     "ecc/skills/docker-patterns/SKILL.md",
     "ecc/skills/dashboard-builder/SKILL.md",
     "ecc/rules/angular/coding-style.md",
