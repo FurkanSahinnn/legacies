@@ -117,7 +117,7 @@ export async function changePacks({ pluginRoot, root, names, enable, scope = 'lo
   const info = await inspectProject(pluginRoot, root);
   const { ids, unknown } = resolvePluginIds(names, { catalog: info.catalog, personal: info.personal });
   if (unknown.length) throw new Error(`Katalogda yok: ${unknown.join(', ')} (legacies packs list ile bak)`);
-  const changes = planPackChanges({ selected: new Set(enable ? ids : []), options: ids, plugins: info.plugins, scope });
+  const changes = planPackChanges({ selected: new Set(enable ? ids : []), options: ids, plugins: info.plugins, scope, share: true });
   if (!changes.add.length && !changes.remove.length) {
     ui.item('ok', enable ? 'Hepsi zaten açık.' : 'Hiçbiri açık değil.');
     return;

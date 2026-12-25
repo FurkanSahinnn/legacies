@@ -71,7 +71,12 @@ else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
 } else if (a0 === 'plugin' && a1 === 'install') {
   const scope = opt('--scope') || 'user';
   const local = scope !== 'user';
-  state.plugins.push({ id: a2, scope, enabled: true, projectEnabled: scope === 'project', installPath: 'cache', ...(local ? { projectPath: process.cwd() } : {}) });
+  const here = local ? state.plugins.filter((p) => p.id === a2 && p.projectPath === process.cwd()) : [];
+  // Like the real CLI: a project install reaches the team's settings, but a local entry that says off still holds here.
+  const enabled = scope !== 'project' || !here.some((p) => p.scope === 'local' && !p.enabled);
+  const projectEnabled = scope === 'project' || here.some((p) => p.projectEnabled);
+  for (const p of here) Object.assign(p, { enabled, projectEnabled });
+  state.plugins.push({ id: a2, scope, enabled, projectEnabled, installPath: 'cache', ...(local ? { projectPath: process.cwd() } : {}) });
 } else if (a0 === 'plugin' && (a1 === 'uninstall' || a1 === 'remove')) {
   const scope = opt('--scope') || 'user';
   const gone = state.plugins.filter((p) => p.id === a2 && p.scope === scope && inReach(p));
@@ -84,6 +89,8 @@ else if (a0 === 'plugin' && a1 === 'marketplace' && a2 === 'add') {
   const wanted = a1 === 'enable';
   const scopeOf = (p) => opt('--scope') || p.scope || 'user';
   const stateOf = (p) => Boolean(scopeOf(p) === 'project' && opt('--scope') ? p.projectEnabled : p.enabled);
+  const here = state.plugins.filter((p) => p.id === a2 && p.projectPath === process.cwd());
+  if (opt('--scope') === 'project' && here.length && !here.some((p) => p.scope === 'project')) refuse(`Plugin "${a2}" is installed at local scope, not project. Use --scope local or omit --scope to auto-detect.`);
   const hits = state.plugins.filter((p) => p.id === a2 && (opt('--scope') || inReach(p)) && stateOf(p) !== wanted);
   if (!hits.length) refuse(`Plugin "${a2}" is already ${a1}d`);
   for (const p of hits) {

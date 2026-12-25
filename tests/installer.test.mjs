@@ -531,6 +531,23 @@ test('packs takes --scope=project like --scope project', () => {
   assert.equal(s.state().plugins.find((p) => p.id === 'legacies-react@legacies').scope, 'project');
 });
 
+test('packs on --scope project shares a pack with the team that is only installed on this computer, on or off', () => {
+  for (const before of [['on'], ['on', 'off']]) {
+    const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
+    const project = reactProject();
+    for (const action of before) s.cli(['packs', action, 'react', '--no-anim'], project);
+    const r = s.cli(['packs', 'on', 'react', '--scope', 'project', '--no-anim'], project);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const entries = s.state().plugins.filter((p) => p.id === 'legacies-react@legacies');
+    assert.deepEqual(entries.map((p) => p.scope), ['local', 'project'], before.join(' then '));
+    assert.ok(entries.every((p) => p.enabled && p.projectEnabled), JSON.stringify(entries));
+    assert.ok(fs.existsSync(path.join(project, '.claude', 'rules', 'legacies-react-react.md')));
+    const calls = s.state().calls.length;
+    assert.match(s.cli(['packs', 'on', 'react', '--scope', 'project', '--no-anim'], project).stdout, /Hepsi zaten açık/);
+    assert.ok(s.state().calls.slice(calls).every((c) => c.includes(' list ')), 'a second run changes nothing');
+  }
+});
+
 test('packs list marks only the packs that are on, not the ones it suggests', () => {
   const s = sandbox({ marketplaces: [{ name: 'legacies', source: 'directory', path: ROOT }] });
   const project = reactProject();
