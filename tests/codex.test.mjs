@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launcherFiles, launchersCurrent, planCodexHooks, removeAgentsBlock, removeCodexHooks, removeLaunchers, writeLaunchers } from '../scripts/lib/codex.mjs';
+import { spawnSync } from 'node:child_process';
+import { launcherContents, launcherFiles, launchersCurrent, planCodexHooks, removeAgentsBlock, removeCodexHooks, removeLaunchers, scriptIn, writeLaunchers } from '../scripts/lib/codex.mjs';
 import { launcherScript } from '../scripts/lib/update.mjs';
 import { cli, commit, gitRepo, hook, initMemory, run, tempDir, write } from './helpers.mjs';
 
@@ -272,4 +273,24 @@ test('the launcher and the Codex hooks run a script whose path holds characters 
     if (before === undefined) delete process.env.LEGACIES_BIN_DIR;
     else process.env.LEGACIES_BIN_DIR = before;
   }
+});
+
+// cmd.exe reads a batch file in the console's code page, where the UTF-8 bytes of ş or ı are other characters,
+// and takes % for a variable.
+test('legacies.cmd runs a script whose path holds Turkish letters or a percent sign', () => {
+  const script = write(tempDir(), path.join("Şahin'in ığ 100%", 'legacies.mjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(1)));\n');
+  const text = launcherContents(script, 'win32')['legacies.cmd'];
+  assert.match(text, /^[\x20-\x7e\r\n]+$/, 'the same in every code page');
+  assert.equal(scriptIn(text), script);
+  // What cmd makes of the line: %% becomes %, and the quoted part is one argument.
+  const code = /^node -e "([^"]+)" -- %\*\r$/m.exec(text)[1].replace(/%%/g, '%');
+  assert.deepEqual(JSON.parse(run(tempDir(), process.execPath, ['-e', code, '--', '--json', 'a b'])), [script, '--json', 'a b']);
+  const plain = 'C:\\Users\\x\\legacies\\scripts\\legacies.mjs';
+  assert.equal(launcherContents(plain, 'win32')['legacies.cmd'], `@echo off\r\nnode "${plain}" %*\r\n`, 'any other path keeps the plain form');
+  if (process.platform !== 'win32') return;
+  const bin = tempDir('legacies-bin-');
+  fs.writeFileSync(path.join(bin, 'legacies.cmd'), text);
+  const res = spawnSync(`"${path.join(bin, 'legacies.cmd')}" --json "a b"`, { encoding: 'utf8', shell: true });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout), [script, '--json', 'a b']);
 });

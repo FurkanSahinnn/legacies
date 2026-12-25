@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { excludePattern, git, isGitRepo, removeExcludePattern } from './project.mjs';
 import { dateStamp, ensureDir, exists, readJson, readText, samePath, writeAtomic } from './util.mjs';
 
@@ -38,6 +39,8 @@ export const shownPath = (p) => (process.platform === 'win32' ? `"${p}"` : shWor
 
 // The script a launcher or a Codex hook written here runs.
 export function scriptIn(text) {
+  const url = /const u = '(file:[^']+)'/.exec(String(text || ''))?.[1];
+  if (url) return fileURLToPath(url.replace(/%%/g, '%'));
   const m = /node (?:"([^"]+)"|'((?:[^']|'\\'')+)')/.exec(String(text || ''));
   return m ? m[1] || m[2].replace(/'\\''/g, "'") : null;
 }
@@ -91,10 +94,17 @@ export function backup(file) {
   return target;
 }
 
+// cmd.exe reads a batch file in the console's code page, not as UTF-8, and expands % in it. As a file URL the
+// path is plain ASCII; `chcp 65001` would leave the user's console in another code page.
+function asciiImport(scriptPath) {
+  const url = pathToFileURL(scriptPath).href.replace(/'/g, '%27').replace(/%/g, '%%');
+  return `-e "const u = '${url}'; process.argv.splice(1, 0, require('url').fileURLToPath(u)); import(u)" --`;
+}
+
 // An sh shim serves macOS, Linux and Git Bash; Windows also gets legacies.cmd for cmd and PowerShell.
-function launcherContents(scriptPath) {
+export function launcherContents(scriptPath, platform = process.platform) {
   const files = { legacies: `#!/bin/sh\nexec node ${shWord(forwardPath(scriptPath))} "$@"\n` };
-  if (process.platform === 'win32') files['legacies.cmd'] = `@echo off\r\nnode "${scriptPath}" %*\r\n`;
+  if (platform === 'win32') files['legacies.cmd'] = `@echo off\r\nnode ${/^[\x20-\x24\x26-\x7e]+$/.test(scriptPath) ? `"${scriptPath}"` : asciiImport(scriptPath)} %*\r\n`;
   return files;
 }
 
