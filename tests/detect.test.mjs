@@ -135,3 +135,14 @@ test('detectCatalog leaves out packs that live in the core plugin', () => {
   const registry = { packs: [{ id: 'core', recommend: 'always', members: [], inCore: ['skill:recall'], detect: {} }], official: [] };
   assert.deepEqual(detectCatalog(registry, facts).packs, []);
 });
+
+// Windows PowerShell 5.1 and some editors put a byte order mark in front of UTF-8 text; npm and pip read past it.
+test('scanProject reads manifests that start with a byte order mark', () => {
+  const root = project({
+    'package.json': `\uFEFF${JSON.stringify({ dependencies: { react: '19' } })}`,
+    'requirements.txt': '\uFEFFDjango>=5.0\r\ncelery\r\n',
+  });
+  const { deps } = scanProject(root);
+  assert.deepEqual([...deps.npm], ['react']);
+  assert.deepEqual([...deps.pypi].sort(), ['celery', 'django']);
+});

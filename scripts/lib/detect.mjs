@@ -102,7 +102,7 @@ function listProjectFiles(root) {
 function readSmall(root, rel) {
   try {
     const file = path.join(root, rel);
-    return fs.statSync(file).size > MAX_READ_BYTES ? '' : fs.readFileSync(file, 'utf8');
+    return fs.statSync(file).size > MAX_READ_BYTES ? '' : fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   } catch {
     return '';
   }
