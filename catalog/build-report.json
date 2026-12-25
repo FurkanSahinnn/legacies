@@ -592,6 +592,8 @@
     "ecc/skills/csharp-testing/SKILL.md",
     "ecc/skills/dotnet-patterns/SKILL.md",
     "ecc/agents/fsharp-reviewer.md",
+    "ecc/rules/fsharp/patterns.md",
+    "ecc/skills/fsharp-testing/SKILL.md",
     "ecc/agents/go-build-resolver.md",
     "ecc/agents/go-reviewer.md",
     "ecc/skills/golang-patterns/SKILL.md",

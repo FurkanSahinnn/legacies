@@ -2428,5 +2428,73 @@
       "find": "cd \"{STAGING_PATH}\"\ngh repo create",
       "replace": "cd \"{STAGING_PATH}\"\n# The forker committed before the sanitizer fixes and the packager's files; fold them into that single commit\ngit add -A -- . ':!FORK_REPORT.md' ':!SANITIZATION_REPORT.md'\ngit commit --amend --no-edit\ngh repo create"
     }
+  ],
+  "ecc/skills/fsharp-testing/SKILL.md": [
+    {
+      "find": "module OrderServiceTests\n\nopen Xunit\nopen FsUnit.Xunit\n",
+      "replace": "module OrderServiceTests\n\nopen Xunit\nopen FsUnit.Xunit\nopen FsUnit.CustomMatchers // ofCase\n"
+    },
+    {
+      "find": "open FsCheck\nopen FsCheck.Xunit\n",
+      "replace": "open FsCheck\nopen FsCheck.FSharp // Gen, Arb and gen { } since FsCheck 3\nopen FsCheck.Xunit\n"
+    },
+    {
+      "find": "(items: NonEmptyList<PositiveInt * decimal>)",
+      "replace": "(items: NonEmptyArray<PositiveInt * decimal>)"
+    },
+    {
+      "find": "        items.Get\n        |> List.map (fun (qty, price) ->",
+      "replace": "        items.Get\n        |> List.ofArray\n        |> List.map (fun (qty, price) ->"
+    },
+    {
+      "find": "    let mutable savedOrders = []\n",
+      "replace": "    let savedOrders = ResizeArray<Order>() // closures cannot capture `let mutable`\n"
+    },
+    {
+      "find": "task { savedOrders <- order :: savedOrders }",
+      "replace": "task { savedOrders.Add order }"
+    },
+    {
+      "find": "SendNotification = fun _ -> Task.CompletedTask }",
+      "replace": "SendNotification = fun _ -> Task.FromResult () }"
+    },
+    {
+      "find": "    let mutable saved = []\n",
+      "replace": "    let saved = ResizeArray<Order>()\n"
+    },
+    {
+      "find": "task { saved <- order :: saved }",
+      "replace": "task { saved.Add order }"
+    },
+    {
+      "find": "test <@ saved.Length = 1 @>",
+      "replace": "test <@ saved.Count = 1 @>"
+    },
+    {
+      "find": "        .Returns(Task.FromResult(Some testOrder))\n",
+      "replace": "        .Returns(Task.FromResult(Some testOrder)) |> ignore\n"
+    },
+    {
+      "find": "    do! repo.Received(1).FindByIdAsync(testOrder.Id, Arg.Any<CancellationToken>())\n",
+      "replace": "    let! _ = repo.Received(1).FindByIdAsync(testOrder.Id, Arg.Any<CancellationToken>())\n    ()\n"
+    },
+    {
+      "find": "    interface IClassFixture<WebApplicationFactory<Program>>\n\n    let client =\n        factory.WithWebHostBuilder(fun builder ->\n            builder.ConfigureServices(fun services ->\n                services.RemoveAll<DbContextOptions<AppDbContext>>() |> ignore\n                services.AddDbContext<AppDbContext>(fun options ->\n                    options.UseInMemoryDatabase(\"TestDb\") |> ignore) |> ignore))\n            .CreateClient()\n\n",
+      "replace": "    let client =\n        factory.WithWebHostBuilder(fun builder ->\n            builder.ConfigureServices(fun services ->\n                services.RemoveAll<DbContextOptions<AppDbContext>>() |> ignore\n                // EF Core 9+ keeps the app's provider here; without this, two providers are registered\n                services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>() |> ignore\n                services.AddDbContext<AppDbContext>(fun options ->\n                    options.UseInMemoryDatabase(\"TestDb\") |> ignore) |> ignore) |> ignore)\n            .CreateClient()\n\n    interface IClassFixture<WebApplicationFactory<Program>>\n\n"
+    },
+    {
+      "find": "    result |> should be (ofCase <@ Error @>)\n",
+      "replace": "    test <@ Result.isError result @>\n"
+    },
+    {
+      "find": "let ``serialization roundtrips`` (order: Order) =\n    let json = JsonSerializer.Serialize order\n    let deserialized = JsonSerializer.Deserialize<Order> json\n",
+      "replace": "let ``serialization roundtrips`` (order: Order) =\n    // System.Text.Json rejects F# unions such as OrderStatus; the FSharp.SystemTextJson package adds them\n    let options = JsonFSharpOptions.Default().ToJsonSerializerOptions()\n    let json = JsonSerializer.Serialize(order, options)\n    let deserialized = JsonSerializer.Deserialize<Order>(json, options)\n"
+    }
+  ],
+  "ecc/rules/fsharp/patterns.md": [
+    {
+      "find": "Use computation expressions to simplify sequential operations that may fail.",
+      "replace": "Use computation expressions to simplify sequential operations that may fail. FSharp.Core has no `result` builder; it comes from FsToolkit.ErrorHandling."
+    }
   ]
 }

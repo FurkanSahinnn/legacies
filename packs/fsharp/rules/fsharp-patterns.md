@@ -61,7 +61,7 @@ let describePayment = function
 
 ## Computation Expressions
 
-Use computation expressions to simplify sequential operations that may fail.
+Use computation expressions to simplify sequential operations that may fail. FSharp.Core has no `result` builder; it comes from FsToolkit.ErrorHandling.
 
 ```fsharp
 let placeOrder request =
