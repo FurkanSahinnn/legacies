@@ -1000,5 +1000,57 @@
       "find": "| Notion API | Unlimited | ~200 writes/day |",
       "replace": "| Notion API | No request fee; about 3 requests/second per connection | ~200 writes/day |"
     }
+  ],
+  "ecc/agents/pytorch-build-resolver.md": [
+    {
+      "find": "Reduce batch size, add `torch.cuda.empty_cache()`, use gradient checkpointing",
+      "replace": "Reduce batch size, use mixed precision or gradient checkpointing, stop keeping tensors with their graph (`total += loss.item()`, not `total += loss`)"
+    },
+    {
+      "find": "`RuntimeError: Trying to reuse a freed autograd graph`",
+      "replace": "`RuntimeError: Trying to backward through the graph a second time`"
+    },
+    {
+      "find": "Add `retain_graph=True` or restructure forward pass",
+      "replace": "Rebuild the graph with a new forward pass, or `.detach()` state carried between steps; `retain_graph=True` only if you need two backward passes over one graph"
+    },
+    {
+      "find": "from torchsummary import summary\nsummary(model, input_size=(C, H, W))",
+      "replace": "from torchinfo import summary  # pip install torchinfo\nsummary(model, input_size=(N, C, H, W))"
+    },
+    {
+      "find": "```bash\n# Check GPU memory usage\npython -c \"\nimport torch\nprint(f'Allocated: {torch.cuda.memory_allocated()/1e9:.2f} GB')\nprint(f'Cached: {torch.cuda.memory_reserved()/1e9:.2f} GB')\nprint(f'Max allocated: {torch.cuda.max_memory_allocated()/1e9:.2f} GB')\n\"\n```\n",
+      "replace": "```python\n# Add to the training script: these counters cover only the current process\nprint(f'Allocated: {torch.cuda.memory_allocated()/1e9:.2f} GB')\nprint(f'Cached: {torch.cuda.memory_reserved()/1e9:.2f} GB')\nprint(f'Max allocated: {torch.cuda.max_memory_allocated()/1e9:.2f} GB')\n```\n"
+    },
+    {
+      "find": "- Use `del tensor; torch.cuda.empty_cache()`\n- Enable gradient checkpointing: `model.gradient_checkpointing_enable()`\n- Use `torch.cuda.amp.autocast()` for mixed precision\n",
+      "replace": "- Drop references you no longer need (`del tensor`). `torch.cuda.empty_cache()` only returns cached memory to other processes; it does not give PyTorch more\n- Enable gradient checkpointing: `torch.utils.checkpoint.checkpoint(layer, x, use_reentrant=False)`, or `model.gradient_checkpointing_enable()` on Hugging Face models\n- Use `torch.amp.autocast(\"cuda\")` for mixed precision\n"
+    }
+  ],
+  "ecc/skills/pytorch-patterns/SKILL.md": [
+    {
+      "find": "# Good: Full reproducibility setup",
+      "replace": "# Good: Seed every random number generator"
+    },
+    {
+      "find": "    torch.backends.cudnn.benchmark = False\n",
+      "replace": "    torch.backends.cudnn.benchmark = False\n    # Only seeds and cuDNN are covered above. For other nondeterministic operations:\n    # torch.use_deterministic_algorithms(True)  # raises where no deterministic version exists\n"
+    },
+    {
+      "find": "optimizer.zero_grad(set_to_none=True)  # More efficient than zero_grad()",
+      "replace": "optimizer.zero_grad()  # Sets gradients to None by default since PyTorch 2.0"
+    },
+    {
+      "find": "@torch.no_grad()  # More efficient than wrapping in torch.no_grad() block",
+      "replace": "@torch.no_grad()  # Same effect as a `with torch.no_grad():` block around the body"
+    },
+    {
+      "find": "| `optimizer.zero_grad(set_to_none=True)` | More efficient gradient clearing |",
+      "replace": "| `optimizer.zero_grad()` | Clear gradients; sets them to None by default since 2.0 |"
+    },
+    {
+      "find": "# Bad: In-place operations breaking autograd\nx = F.relu(x, inplace=True)  # Can break gradient computation\nx += residual                  # In-place add breaks autograd graph",
+      "replace": "# Risky: In-place operations raise an error in backward() when autograd saved the old value\nx = F.relu(x, inplace=True)\nx += residual"
+    }
   ]
 }
