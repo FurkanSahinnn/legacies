@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION } from '../scripts/lib/graphify.mjs';
-import { importToPersonal } from '../scripts/lib/personal.mjs';
+import { importToPersonal, removePersonal } from '../scripts/lib/personal.mjs';
 import { installRules, projectRulesDir, syncPackRules, uninstallRules } from '../scripts/lib/rules.mjs';
 import { commit, gitRepo, run, tempDir, write } from './helpers.mjs';
 
@@ -888,4 +888,19 @@ test('the analysis does not warn about a team plugin this user turned off', () =
   const r = s.setup(['install', '--yes', '--scope', 'local', '--dry-run'], project);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /ecc@ecc/);
+});
+
+test('a byte order mark in a file legacies saves again costs none of its entries', () => {
+  const s = sandbox();
+  const first = gitRepo();
+  assert.equal(s.cli(['rules', 'install'], first).status, 0);
+  const files = [path.join(s.env.CLAUDE_PLUGIN_DATA, 'projects.json'), path.join(s.config, 'legacies-catalog', 'catalog.json')];
+  const skill = (name) => path.dirname(write(tempDir(), `${name}/SKILL.md`, `---\nname: ${name}\n---\n`));
+  assert.equal(s.cli(['catalog', 'add', skill('one')], s.home).status, 0);
+  for (const file of files) fs.writeFileSync(file, `\uFEFF${fs.readFileSync(file, 'utf8')}`);
+  assert.equal(s.cli(['rules', 'install'], gitRepo()).status, 0);
+  assert.equal(s.cli(['catalog', 'add', skill('two')], s.home).status, 0);
+  const [projects, catalog] = files.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')));
+  assert.ok(projects.projects[first], JSON.stringify(projects));
+  assert.deepEqual(Object.keys(catalog.plugins), ['one', 'two']);
 });
