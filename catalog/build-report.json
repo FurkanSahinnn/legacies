@@ -628,6 +628,7 @@
     "ecc/rules/react-native/security.md",
     "ecc/rules/react-native/testing.md",
     "ecc/skills/react-native-patterns/SKILL.md",
+    "ecc/skills/api-design/SKILL.md",
     "ecc/skills/contract-first/SKILL.md",
     "ecc/agents/architect.md",
     "ecc/agents/refactor-cleaner.md",

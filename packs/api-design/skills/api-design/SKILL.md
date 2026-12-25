@@ -383,7 +383,7 @@ Accept: application/vnd.myapp.v2+json
 2. Maintain at most 2 active versions (current + previous)
 3. Deprecation timeline:
    - Announce deprecation (6 months notice for public APIs)
-   - Add Sunset header: Sunset: Sat, 01 Jan 2026 00:00:00 GMT
+   - Add Sunset header: Sunset: Thu, 01 Jan 2026 00:00:00 GMT
    - Return 410 Gone after sunset date
 4. Non-breaking changes don't need a new version:
    - Adding new fields to responses
@@ -410,7 +410,7 @@ const createUserSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
+  const body = await req.json().catch(() => undefined); // malformed JSON fails validation instead of causing a 500
   const parsed = createUserSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -443,6 +443,7 @@ export async function POST(req: NextRequest) {
 
 ```python
 from rest_framework import serializers, viewsets, status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 class CreateUserSerializer(serializers.Serializer):

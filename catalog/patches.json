@@ -2324,5 +2324,19 @@
       "find": "- Consider cardinality (high cardinality first)",
       "replace": "- Consider cardinality (low cardinality first)"
     }
+  ],
+  "ecc/skills/api-design/SKILL.md": [
+    {
+      "find": "Sunset: Sat, 01 Jan 2026 00:00:00 GMT",
+      "replace": "Sunset: Thu, 01 Jan 2026 00:00:00 GMT"
+    },
+    {
+      "find": "  const body = await req.json();\n",
+      "replace": "  const body = await req.json().catch(() => undefined); // malformed JSON fails validation instead of causing a 500\n"
+    },
+    {
+      "find": "from rest_framework import serializers, viewsets, status\n",
+      "replace": "from rest_framework import serializers, viewsets, status\nfrom rest_framework.permissions import IsAuthenticated\n"
+    }
   ]
 }
