@@ -119,3 +119,9 @@ test('Ctrl+C during a step gives the cursor back', { skip: process.platform === 
   await new Promise((resolve) => child.on('close', resolve));
   assert.match(out, /\x1b\[\?25h$/);
 });
+
+// Setup opens the pack list after it has installed the core: "nothing was changed" would be untrue there.
+test('Ctrl+C in a list says that this choice was not applied, not that nothing changed', () => {
+  const out = onTerminal(`${LONG_LIST} await keys([{ ctrl: true, name: 'c' }]);`, 130);
+  assert.match(out, /İptal edildi; bu seçim uygulanmadı/);
+});

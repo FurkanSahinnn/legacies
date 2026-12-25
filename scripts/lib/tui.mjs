@@ -243,7 +243,7 @@ function answered(question, answer) {
 
 function cancelled() {
   showCursor();
-  write(`\n   ${c.yellow(sym.warn)} İptal edildi; hiçbir şey değiştirilmedi.\n`);
+  write(`\n   ${c.yellow(sym.warn)} İptal edildi; bu seçim uygulanmadı.\n`);
   process.exit(130);
 }
 
