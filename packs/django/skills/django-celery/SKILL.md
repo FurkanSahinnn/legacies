@@ -97,7 +97,7 @@ celery -A config beat --loglevel=info --scheduler django_celery_beat.schedulers:
 celery -A config worker --beat --loglevel=info
 
 # Production: multiple workers with concurrency
-celery -A config worker --loglevel=warning --concurrency=4 -Q default,high_priority
+celery -A config worker --loglevel=warning --concurrency=4 -Q celery,high_priority  # unrouted tasks go to 'celery'
 ```
 
 ## Task Design Patterns
@@ -207,7 +207,8 @@ from django.utils import timezone
 # Fire and forget (async)
 send_welcome_email.delay(user.pk)
 
-# Schedule in the future
+# Schedule in the future. With the Redis broker, a delay beyond visibility_timeout (default
+# 1 hour) runs the task repeatedly; use a periodic (beat) task for distant times.
 send_reminder.apply_async(args=[user.pk], countdown=3600)  # 1 hour from now
 send_reminder.apply_async(args=[user.pk], eta=timezone.now() + timedelta(days=1))
 
@@ -389,10 +390,11 @@ def test_task_retries_on_connection_error():
     with patch('apps.crm.services.CRMClient.sync') as mock_sync:
         mock_sync.side_effect = ConnectionError('timeout')
 
-        with pytest.raises(ConnectionError):
-            sync_contact_to_crm.apply(args=[1], throw=True)
+        # throw=False lets eager mode run the retries; throw=True raises celery's Retry instead
+        result = sync_contact_to_crm.apply(args=[1], throw=False)
 
-        assert mock_sync.call_count == 1  # First attempt only when eager
+        assert isinstance(result.result, ConnectionError)
+        assert mock_sync.call_count == 6  # First attempt + max_retries=5
 ```
 
 ## Monitoring
@@ -430,11 +432,12 @@ def charge_and_fulfill(order_id):
 # GOOD: Idempotent with status guard
 @shared_task
 def charge_and_fulfill(order_id):
-    order = Order.objects.select_for_update().get(pk=order_id)
-    if order.status != Order.Status.PENDING:
-        return  # Already processed
-    order.charge()
-    order.fulfill()
+    with transaction.atomic():  # select_for_update() raises outside a transaction
+        order = Order.objects.select_for_update().get(pk=order_id)
+        if order.status != Order.Status.PENDING:
+            return  # Already processed
+        order.charge()
+        order.fulfill()
 ```
 
 ## Production Checklist
@@ -444,7 +447,7 @@ def charge_and_fulfill(order_id):
 | Worker restarts on crash | `supervisord` or `systemd` unit |
 | `CELERY_TASK_ACKS_LATE = True` | Re-queue tasks on worker crash |
 | `CELERY_WORKER_PREFETCH_MULTIPLIER = 1` | Fair distribution of long tasks |
-| Separate queues per priority | `-Q default,high_priority,low_priority` |
+| Separate queues per priority | `-Q celery,high_priority,low_priority` |
 | `CELERY_TASK_SOFT_TIME_LIMIT` set | Graceful timeout before hard kill |
 | Sentry integration | Capture all `task_failure` signals |
 | Flower or other monitor | Visibility into queue depths |

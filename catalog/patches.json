@@ -639,6 +639,22 @@
     {
       "find": "Use for all Django code changes. MUST BE USED for Django projects.",
       "replace": "Use to review Django changes larger than a few lines, or when asked for a Django review."
+    },
+    {
+      "find": "**`bulk_create` without `update_conflicts`**: Silent data loss on duplicate keys",
+      "replace": "**`bulk_create(ignore_conflicts=True)`**: Silently drops rows with duplicate keys"
+    },
+    {
+      "find": "**Missing `db_index` on FK/filter fields**: Full table scan on filtered queries",
+      "replace": "**Missing index on filter fields**: Full table scan on filtered queries (a `ForeignKey` is indexed by default)"
+    },
+    {
+      "find": "**`blank=True` without `null=True` on non-string fields**: DB stores empty string for non-string types",
+      "replace": "**`blank=True` without `null=True` on non-string fields**: The form accepts an empty value, then saving it raises `IntegrityError`"
+    },
+    {
+      "find": "**Missing `@pytest.mark.django_db`**: Tests silently hit no DB",
+      "replace": "**Missing `@pytest.mark.django_db`**: Tests that touch the DB fail with \"Database access not allowed\""
     }
   ],
   "ecc/agents/fsharp-reviewer.md": [
@@ -881,6 +897,174 @@
     {
       "find": "Type: filesandordirs; Name: \"{app}\\*\"\n",
       "replace": "; 只列出程序自己生成的目录。不要用通配符删除 {app}\\*：Inno Setup 文档明确警告，\n; 这会删掉用户文件，装错目录时后果严重。\nType: filesandordirs; Name: \"{app}\\logs\"\n"
+    }
+  ],
+  "ecc/skills/django-patterns/SKILL.md": [
+    {
+      "find": "                check=models.Q(price__gte=0),",
+      "replace": "                condition=models.Q(price__gte=0),  # was check= before Django 5.1"
+    },
+    {
+      "find": "obj.price * (1 - obj.discount.percent / 100)",
+      "replace": "obj.price * (100 - obj.discount.percent) / 100  # stays Decimal"
+    },
+    {
+      "find": "    name = models.CharField(max_length=200, db_index=True)\n",
+      "replace": "    name = models.CharField(max_length=200)\n"
+    },
+    {
+      "find": "from rest_framework.decorators import api_view, permission_classes\nfrom rest_framework.permissions import IsAuthenticated\n",
+      "replace": "from rest_framework import status\nfrom rest_framework.decorators import api_view, permission_classes\nfrom rest_framework.permissions import IsAuthenticated\n"
+    }
+  ],
+  "ecc/skills/django-security/SKILL.md": [
+    {
+      "find": "# settings/production.py\nimport os\n",
+      "replace": "# settings/production.py\nimport os\n\nfrom django.core.exceptions import ImproperlyConfigured\n"
+    },
+    {
+      "find": "SECURE_CONTENT_TYPE_NOSNIFF = True\nSECURE_BROWSER_XSS_FILTER = True\n",
+      "replace": "SECURE_CONTENT_TYPE_NOSNIFF = True\n"
+    },
+    {
+      "find": "SECURE_BROWSER_XSS_FILTER = True  # Enable XSS filter\n",
+      "replace": ""
+    },
+    {
+      "find": "        response['X-XSS-Protection'] = '1; mode=block'\n",
+      "replace": ""
+    },
+    {
+      "find": "    permission_required = 'app.can_edit_others'\n",
+      "replace": "    permission_required = 'app.change_post'\n"
+    },
+    {
+      "find": "    var username = {{ username|escapejs }};",
+      "replace": "    var username = '{{ username|escapejs }}';  // the quotes are required"
+    },
+    {
+      "find": "# AJAX requests\nfunction getCookie(name) {\n    let cookieValue = null;\n    if (document.cookie && document.cookie !== '') {\n        const cookies = document.cookie.split(';');\n        for (let i = 0; i < cookies.length; i++) {\n            const cookie = cookies[i].trim();\n            if (cookie.substring(0, name.length + 1) === (name + '=')) {\n                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));\n                break;\n            }\n        }\n    }\n    return cookieValue;\n}\n",
+      "replace": "# AJAX requests: with CSRF_COOKIE_HTTPONLY the cookie is unreadable, so take the token\n# from the {% csrf_token %} input\nconst csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;\n"
+    },
+    {
+      "find": "getCookie('csrftoken')",
+      "replace": "csrftoken"
+    },
+    {
+      "find": "DEBUG=False\nSECRET_KEY=your-secret-key-here",
+      "replace": "DEBUG=False\nDJANGO_SECRET_KEY=your-secret-key-here"
+    }
+  ],
+  "ecc/skills/django-tdd/SKILL.md": [
+    {
+      "find": "def test_user_creation():\n    user = User.objects.create_user(email='test@example.com', password='testpass123')",
+      "replace": "def test_user_creation(db):\n    user = User.objects.create_user(username='test', email='test@example.com', password='testpass123')"
+    },
+    {
+      "find": "from tests.factories import ProductFactory, UserFactory\n\ndef test_product_creation():",
+      "replace": "from tests.factories import ProductFactory, UserFactory\n\npytestmark = pytest.mark.django_db\n\ndef test_product_creation():"
+    },
+    {
+      "find": "    password = factory.PostGenerationMethodCall('set_password', 'testpass123')",
+      "replace": "    password = factory.django.Password('testpass123')  # factory_boy 3.3+"
+    },
+    {
+      "find": "    def test_update_product(self, authenticated_api_client, db):\n        \"\"\"Test updating a product.\"\"\"\n        product = ProductFactory(created_by=authenticated_api_client.user)",
+      "replace": "    def test_update_product(self, authenticated_api_client, user, db):\n        \"\"\"Test updating a product.\"\"\"\n        product = ProductFactory(created_by=user)"
+    },
+    {
+      "find": "    def test_delete_product(self, authenticated_api_client, db):\n        \"\"\"Test deleting a product.\"\"\"\n        product = ProductFactory(created_by=authenticated_api_client.user)",
+      "replace": "    def test_delete_product(self, authenticated_api_client, user, db):\n        \"\"\"Test deleting a product.\"\"\"\n        product = ProductFactory(created_by=user)"
+    }
+  ],
+  "ecc/skills/django-celery/SKILL.md": [
+    {
+      "find": "--concurrency=4 -Q default,high_priority",
+      "replace": "--concurrency=4 -Q celery,high_priority  # unrouted tasks go to 'celery'"
+    },
+    {
+      "find": "`-Q default,high_priority,low_priority`",
+      "replace": "`-Q celery,high_priority,low_priority`"
+    },
+    {
+      "find": "# Schedule in the future\n",
+      "replace": "# Schedule in the future. With the Redis broker, a delay beyond visibility_timeout (default\n# 1 hour) runs the task repeatedly; use a periodic (beat) task for distant times.\n"
+    },
+    {
+      "find": "        with pytest.raises(ConnectionError):\n            sync_contact_to_crm.apply(args=[1], throw=True)\n\n        assert mock_sync.call_count == 1  # First attempt only when eager",
+      "replace": "        # throw=False lets eager mode run the retries; throw=True raises celery's Retry instead\n        result = sync_contact_to_crm.apply(args=[1], throw=False)\n\n        assert isinstance(result.result, ConnectionError)\n        assert mock_sync.call_count == 6  # First attempt + max_retries=5"
+    },
+    {
+      "find": "    order = Order.objects.select_for_update().get(pk=order_id)\n    if order.status != Order.Status.PENDING:\n        return  # Already processed\n    order.charge()\n    order.fulfill()",
+      "replace": "    with transaction.atomic():  # select_for_update() raises outside a transaction\n        order = Order.objects.select_for_update().get(pk=order_id)\n        if order.status != Order.Status.PENDING:\n            return  # Already processed\n        order.charge()\n        order.fulfill()"
+    }
+  ],
+  "ecc/skills/django-verification/SKILL.md": [
+    {
+      "find": "# Create missing migrations\n",
+      "replace": "# Fail if a model change has no migration (creates nothing)\n"
+    },
+    {
+      "find": "User.objects.create_superuser('admin@example.com', 'admin')",
+      "replace": "User.objects.create_superuser(username='admin', email='admin@example.com', password='admin')"
+    },
+    {
+      "find": "django-admin debugsqlshell  # If django-debug-sqlshell installed",
+      "replace": "python manage.py debugsqlshell  # Ships with django-debug-toolbar"
+    },
+    {
+      "find": "# Check for missing indexes\n",
+      "replace": "# List existing indexes (PostgreSQL)\n"
+    },
+    {
+      "find": "SELECT table_name, index_name FROM information_schema.statistics WHERE table_schema = 'public'",
+      "replace": "SELECT tablename, indexname FROM pg_indexes WHERE schemaname = 'public'"
+    },
+    {
+      "find": "pip-audit\nsafety check --full-report\n\n",
+      "replace": "pip-audit\n\n"
+    },
+    {
+      "find": "          safety check --full-report\n",
+      "replace": ""
+    },
+    {
+      "find": "pip install ruff black mypy pytest pytest-django pytest-cov bandit safety pip-audit",
+      "replace": "pip install ruff black isort mypy pytest pytest-django pytest-cov bandit pip-audit"
+    },
+    {
+      "find": "  ✓ safety check: No issues\n",
+      "replace": ""
+    },
+    {
+      "find": "          POSTGRES_PASSWORD: postgres\n        options: >-",
+      "replace": "          POSTGRES_PASSWORD: postgres\n        ports:\n          - 5432:5432\n        options: >-"
+    },
+    {
+      "find": "tail -f /var/log/django/django.log",
+      "replace": "tail -n 50 /var/log/django/django.log"
+    }
+  ],
+  "ecc/agents/django-build-resolver.md": [
+    {
+      "find": "| DB tables not created | `python manage.py migrate` |\n",
+      "replace": "| DB user may not create the `django_migrations` table | Grant it `CREATE` on the schema (PostgreSQL 15+ no longer grants it on `public`) |\n"
+    },
+    {
+      "find": "| Applied out of order | Squash or fake migrations |",
+      "replace": "| Applied out of order | `migrate --fake` fails with the same error; if the schema already has the change, record the missing row with `MigrationRecorder(connection).record_applied(app, name)` |"
+    },
+    {
+      "find": "| Missing migration file | Recreate with `makemigrations` |",
+      "replace": "| Missing migration file | Restore the file from version control or correct `dependencies`; `makemigrations` fails with the same error |"
+    },
+    {
+      "find": "`staticfiles.E001: The STATICFILES_DIRS...`",
+      "replace": "`staticfiles.E002: The STATICFILES_DIRS...`"
+    },
+    {
+      "find": "Fix: python manage.py migrate users 0001 --fake, then re-applied",
+      "replace": "Fix: recorded users.0001_initial with MigrationRecorder, then ran python manage.py migrate"
     }
   ]
 }

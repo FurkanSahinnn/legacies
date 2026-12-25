@@ -65,7 +65,7 @@ Common issues:
 # Check for unapplied migrations
 python manage.py showmigrations
 
-# Create missing migrations
+# Fail if a model change has no migration (creates nothing)
 python manage.py makemigrations --check
 
 # Dry-run migration application
@@ -120,7 +120,6 @@ Coverage targets:
 ```bash
 # Dependency vulnerabilities
 pip-audit
-safety check --full-report
 
 # Django security checks
 python manage.py check --deploy
@@ -151,7 +150,7 @@ python manage.py check
 python manage.py collectstatic --noinput --clear
 
 # Create superuser (if needed for tests)
-echo "from apps.users.models import User; User.objects.create_superuser('admin@example.com', 'admin')" | python manage.py shell
+echo "from apps.users.models import User; User.objects.create_superuser(username='admin', email='admin@example.com', password='admin')" | python manage.py shell
 
 # Database integrity
 python manage.py check --database default
@@ -168,13 +167,13 @@ python -c "from django.core.cache import cache; cache.set('test', 'value', 10); 
 # Look for duplicate queries in SQL panel
 
 # Query count analysis
-django-admin debugsqlshell  # If django-debug-sqlshell installed
+python manage.py debugsqlshell  # Ships with django-debug-toolbar
 
-# Check for missing indexes
+# List existing indexes (PostgreSQL)
 python manage.py shell << EOF
 from django.db import connection
 with connection.cursor() as cursor:
-    cursor.execute("SELECT table_name, index_name FROM information_schema.statistics WHERE table_schema = 'public'")
+    cursor.execute("SELECT tablename, indexname FROM pg_indexes WHERE schemaname = 'public'")
     print(cursor.fetchall())
 EOF
 ```
@@ -235,7 +234,7 @@ logger.error('Test error message')
 EOF
 
 # Check log files (if configured)
-tail -f /var/log/django/django.log
+tail -n 50 /var/log/django/django.log
 ```
 
 ## Phase 11: API Documentation (if DRF)
@@ -314,7 +313,6 @@ Phase 4: Tests + Coverage
 
 Phase 5: Security Scan
   ✗ pip-audit: 2 vulnerabilities found (fix required)
-  ✓ safety check: No issues
   ✓ bandit: No security issues
   ✓ No secrets detected
   ✓ DEBUG = False
@@ -402,6 +400,8 @@ jobs:
         image: postgres:14
         env:
           POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -425,7 +425,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
-          pip install ruff black mypy pytest pytest-django pytest-cov bandit safety pip-audit
+          pip install ruff black isort mypy pytest pytest-django pytest-cov bandit pip-audit
 
       - name: Code quality checks
         run: |
@@ -437,7 +437,6 @@ jobs:
       - name: Security scan
         run: |
           bandit -r . -f json -o bandit-report.json
-          safety check --full-report
           pip-audit
 
       - name: Run tests

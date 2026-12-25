@@ -211,7 +211,7 @@ class Product(models.Model):
         ]
         constraints = [
             models.CheckConstraint(
-                check=models.Q(price__gte=0),
+                condition=models.Q(price__gte=0),  # was check= before Django 5.1
                 name='price_non_negative'
             )
         ]
@@ -323,7 +323,7 @@ class ProductSerializer(serializers.ModelSerializer):
     def get_discount_price(self, obj):
         """Calculate discount price if applicable."""
         if hasattr(obj, 'discount') and obj.discount:
-            return obj.price * (1 - obj.discount.percent / 100)
+            return obj.price * (100 - obj.discount.percent) / 100  # stays Decimal
         return obj.price
 
     def validate_price(self, value):
@@ -442,6 +442,7 @@ class ProductViewSet(viewsets.ModelViewSet):
 ### Custom Actions
 
 ```python
+from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -684,7 +685,7 @@ for product in products:
 
 ```python
 class Product(models.Model):
-    name = models.CharField(max_length=200, db_index=True)
+    name = models.CharField(max_length=200)
     slug = models.SlugField(unique=True)
     category = models.ForeignKey('Category', on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)

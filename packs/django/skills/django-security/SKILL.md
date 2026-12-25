@@ -24,6 +24,8 @@ Comprehensive security guidelines for Django applications to protect against com
 # settings/production.py
 import os
 
+from django.core.exceptions import ImproperlyConfigured
+
 DEBUG = False  # CRITICAL: Never use True in production
 
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '').split(',')
@@ -36,7 +38,6 @@ SECURE_HSTS_SECONDS = 31536000  # 1 year
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_BROWSER_XSS_FILTER = True
 X_FRAME_OPTIONS = 'DENY'
 
 # HTTPS and Cookies
@@ -153,7 +154,7 @@ from django.views.generic import UpdateView
 
 class PostUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView):
     model = Post
-    permission_required = 'app.can_edit_others'
+    permission_required = 'app.change_post'
     raise_exception = True  # Return 403 instead of redirect
 
     def get_queryset(self):
@@ -281,7 +282,7 @@ User.objects.raw(
 
 {# JavaScript escaping #}
 <script>
-    var username = {{ username|escapejs }};
+    var username = '{{ username|escapejs }}';  // the quotes are required
 </script>
 ```
 
@@ -311,7 +312,6 @@ def greet_user(username):
 ```python
 # settings.py
 SECURE_CONTENT_TYPE_NOSNIFF = True  # Prevent MIME sniffing
-SECURE_BROWSER_XSS_FILTER = True  # Enable XSS filter
 X_FRAME_OPTIONS = 'DENY'  # Prevent clickjacking
 
 # Custom middleware
@@ -325,7 +325,6 @@ class SecurityHeaderMiddleware:
         response = self.get_response(request)
         response['X-Content-Type-Options'] = 'nosniff'
         response['X-Frame-Options'] = 'DENY'
-        response['X-XSS-Protection'] = '1; mode=block'
         response['Content-Security-Policy'] = "default-src 'self'"
         return response
 ```
@@ -348,26 +347,14 @@ CSRF_TRUSTED_ORIGINS = ['https://example.com']  # Trusted domains
     <button type="submit">Submit</button>
 </form>
 
-# AJAX requests
-function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                break;
-            }
-        }
-    }
-    return cookieValue;
-}
+# AJAX requests: with CSRF_COOKIE_HTTPONLY the cookie is unreadable, so take the token
+# from the {% csrf_token %} input
+const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
 fetch('/api/endpoint/', {
     method: 'POST',
     headers: {
-        'X-CSRFToken': getCookie('csrftoken'),
+        'X-CSRFToken': csrftoken,
         'Content-Type': 'application/json',
     },
     body: JSON.stringify(data)
@@ -585,7 +572,7 @@ ALLOWED_HOSTS = env.list('ALLOWED_HOSTS')
 
 # .env file (never commit this)
 DEBUG=False
-SECRET_KEY=your-secret-key-here
+DJANGO_SECRET_KEY=your-secret-key-here
 DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 ALLOWED_HOSTS=example.com,www.example.com
 ```
