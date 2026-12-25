@@ -993,6 +993,18 @@
     {
       "find": "Only report issues with >80% confidence.",
       "replace": "Only report issues with >80% confidence, unless the caller asks for every finding with its confidence: then report the uncertain ones too, and the caller filters."
+    },
+    {
+      "find": "// or use runCatching and check",
+      "replace": "// runCatching has the same problem: it catches CancellationException too"
+    },
+    {
+      "find": "- **Unstable parameters** — Composables receiving mutable types cause unnecessary recomposition",
+      "replace": "- **Unstable parameters** — A new instance of an unstable type on every recomposition defeats skipping (strong skipping compares these by reference)"
+    },
+    {
+      "find": "// BAD — new lambda every recomposition\nButton(onClick = { viewModel.doThing(item.id) })\n\n// GOOD — stable reference\nval onClick = remember(item.id) { { viewModel.doThing(item.id) } }\nButton(onClick = onClick)",
+      "replace": "// Fine since Kotlin 2.0.20 — strong skipping remembers lambdas, so don't report this\nButton(onClick = { viewModel.doThing(item.id) })\n\n// Only with an older compiler, or with strong skipping turned off\nval onClick = remember(item.id) { { viewModel.doThing(item.id) } }\nButton(onClick = onClick)"
     }
   ],
   "ecc/agents/flutter-reviewer.md": [
@@ -1545,6 +1557,218 @@
     {
       "find": "// BAD — new lambda and list every recomposition",
       "replace": "// BAD — new list every recomposition, and rows without a key"
+    }
+  ],
+  "ecc/agents/kotlin-build-resolver.md": [
+    {
+      "find": "# Clear project-local Gradle build cache\n./gradlew clean && rm -rf .gradle/build-cache/",
+      "replace": "# Rebuild without the build cache (it lives in ~/.gradle/caches/build-cache-1, not in the project)\n./gradlew clean build --no-build-cache"
+    }
+  ],
+  "ecc/rules/kotlin/coding-style.md": [
+    {
+      "find": "for constants (`const val` or `@JvmStatic`)",
+      "replace": "for constants (`const val`, or a top-level or object `val` holding deeply immutable data)"
+    },
+    {
+      "find": "- Use `runCatching {}` for wrapping throwable code\n- Never catch `CancellationException` — always rethrow it",
+      "replace": "- Use `runCatching {}` for wrapping throwable code; around suspend calls it also catches `CancellationException`\n- Never swallow `CancellationException` — always rethrow it"
+    }
+  ],
+  "ecc/rules/kotlin/patterns.md": [
+    {
+      "find": "{ /* EncryptedSharedPreferences */ }",
+      "replace": "{ /* encrypt with an Android Keystore key */ }"
+    }
+  ],
+  "ecc/rules/kotlin/security.md": [
+    {
+      "find": "- Use `BuildConfig` fields generated from CI secrets for release builds\n- Use `EncryptedSharedPreferences` (Android) or Keychain (iOS) for runtime secret storage",
+      "replace": "- `BuildConfig` fields are compiled into the APK and can be read from it: use them for configuration, and keep real secrets on your server\n- Use an Android Keystore key to encrypt stored secrets, or Keychain (iOS), for runtime secret storage (`EncryptedSharedPreferences` is deprecated)"
+    },
+    {
+      "find": "// GOOD — from BuildConfig (generated at build time)\nval apiKey = BuildConfig.API_KEY\n",
+      "replace": "// OK only for public keys restricted to your app (e.g. a Maps key) — readable in the APK\nval mapsKey = BuildConfig.MAPS_API_KEY\n"
+    },
+    {
+      "find": "- Use `EncryptedSharedPreferences` for sensitive key-value data on Android",
+      "replace": "- Encrypt sensitive key-value data on Android with a key held in the Android Keystore"
+    }
+  ],
+  "ecc/rules/kotlin/testing.md": [
+    {
+      "find": "## ViewModel Testing with Turbine\n",
+      "replace": "## ViewModel Testing with Turbine\n\n`viewModelScope` needs a main dispatcher: call `Dispatchers.setMain(StandardTestDispatcher())` before each test and `Dispatchers.resetMain()` after it. With `UnconfinedTestDispatcher` the loading state is conflated away.\n"
+    },
+    {
+      "find": "    override suspend fun getAll(): Result<List<Item>> {",
+      "replace": "    override suspend fun getById(id: String): Result<Item> =\n        runCatching { items.first { it.id == id } }\n\n    override suspend fun getAll(): Result<List<Item>> {"
+    }
+  ],
+  "ecc/skills/kotlin-coroutines-flows/SKILL.md": [
+    {
+      "find": "    .flatMapLatest { query -> repository.search(query) }\n    .catch { emit(emptyList()) }\n",
+      "replace": "    .flatMapLatest { query ->\n        // catch inside: outside it, the first error would end the whole search flow\n        repository.search(query).catch { emit(emptyList()) }\n    }\n"
+    },
+    {
+      "find": "In KMP, use `Dispatchers.Default` and `Dispatchers.Main` (available on all platforms). `Dispatchers.IO` is JVM/Android only — use `Dispatchers.Default` on other platforms or provide via DI.",
+      "replace": "In KMP, `Dispatchers.Default` and `Dispatchers.Main` are available on all platforms. `Dispatchers.IO` exists on JVM, Android and Native (there it needs `import kotlinx.coroutines.IO`), but not on JS or Wasm: use `Dispatchers.Default` there or provide it via DI."
+    },
+    {
+      "find": "```kotlin\n@Test\nfun `search updates item list`()",
+      "replace": "`viewModelScope` runs on `Dispatchers.Main`, which unit tests don't have, so install a test dispatcher first:\n\n```kotlin\n@BeforeTest fun setUp() = Dispatchers.setMain(StandardTestDispatcher())\n@AfterTest fun tearDown() = Dispatchers.resetMain()\n\n@Test\nfun `search updates item list`()"
+    }
+  ],
+  "ecc/skills/kotlin-patterns/SKILL.md": [
+    {
+      "find": "    prepareStatement(sql)\n    executeQuery()\n",
+      "replace": "    prepareStatement(sql).executeQuery()\n"
+    },
+    {
+      "find": "        .mapLatest { q -> userRepository.search(q) }\n        .catch { emit(emptyList()) }",
+      "replace": "        .flatMapLatest { q ->\n            // catch inside: outside it, the first error would end the whole flow\n            flow { emit(userRepository.search(q)) }.catch { emit(emptyList()) }\n        }"
+    },
+    {
+      "find": "        ensureActive() // Check cancellation",
+      "replace": "        currentCoroutineContext().ensureActive() // Check cancellation"
+    },
+    {
+      "find": "    userRepository.save(user)\n    user\n}\n",
+      "replace": "    userRepository.save(user)\n    user\n}.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation\n"
+    }
+  ],
+  "ecc/skills/kotlin-testing/SKILL.md": [
+    {
+      "find": "price shouldBeInRange 1.0..100.0",
+      "replace": "price shouldBeIn 1.0..100.0"
+    },
+    {
+      "find": "                service.searchUsers(queries).collect { results.add(it) }\n            }\n",
+      "replace": "                service.searchUsers(queries).collect { results.add(it) }\n            }\n            runCurrent() // let the collector subscribe before emitting\n"
+    },
+    {
+      "find": "import kotlinx.coroutines.test.advanceTimeBy\nimport kotlinx.coroutines.test.runTest",
+      "replace": "import kotlinx.coroutines.test.advanceTimeBy\nimport kotlinx.coroutines.test.runCurrent\nimport kotlinx.coroutines.test.runTest"
+    },
+    {
+      "find": "            advanceTimeBy(1000)\n            completed",
+      "replace": "            advanceTimeBy(1000)\n            runCurrent() // advanceTimeBy stops just before tasks due at exactly 1000 ms\n            completed"
+    },
+    {
+      "find": "            val response = client.get(\"/users\")\n\n",
+      "replace": "            val client = createClient {\n                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }\n            }\n            val response = client.get(\"/users\")\n\n"
+    },
+    {
+      "find": "            val response = client.post(\"/users\") {\n",
+      "replace": "            val client = createClient {\n                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }\n            }\n            val response = client.post(\"/users\") {\n"
+    }
+  ],
+  "ecc/skills/kotlin-exposed-patterns/SKILL.md": [
+    {
+      "find": "All database operations run inside `newSuspendedTransaction` blocks for coroutine safety and atomicity.",
+      "replace": "All database operations run inside suspend transaction blocks for coroutine safety and atomicity. The examples use `newSuspendedTransaction`; Exposed 1.0 deprecated it in favor of `suspendTransaction` (`org.jetbrains.exposed.v1.jdbc.transactions`), which takes the same block, so prefer that in new code. Both run blocking JDBC calls on the caller's dispatcher: wrap them in `withContext(Dispatchers.IO)`."
+    },
+    {
+      "find": "```kotlin\n// tables/UsersTable.kt\n",
+      "replace": "Exposed 1.0 moved to `org.jetbrains.exposed.v1.*`, and its default `uuid()` and `UuidTable` use `kotlin.uuid.Uuid`. For `java.util.UUID`, import the Java variants:\n\n```kotlin\n// tables/UsersTable.kt\nimport org.jetbrains.exposed.v1.core.dao.id.java.UUIDTable\nimport org.jetbrains.exposed.v1.core.java.javaUUID\n\n"
+    },
+    {
+      "find": "uuid(\"user_id\").references(UsersTable.id)\n",
+      "replace": "javaUUID(\"user_id\").references(UsersTable.id)\n"
+    },
+    {
+      "find": "uuid(\"order_id\")",
+      "replace": "javaUUID(\"order_id\")"
+    },
+    {
+      "find": "uuid(\"product_id\")",
+      "replace": "javaUUID(\"product_id\")"
+    },
+    {
+      "find": "uuid(\"user_id\").references(UsersTable.id, on",
+      "replace": "javaUUID(\"user_id\").references(UsersTable.id, on"
+    },
+    {
+      "find": "uuid(\"role_id\")",
+      "replace": "javaUUID(\"role_id\")"
+    },
+    {
+      "find": "UsersTable.upsert(UsersTable.email) {",
+      "replace": "// Without the exclusion a conflict would overwrite the existing primary key\n        UsersTable.upsert(UsersTable.email, onUpdateExclude = listOf(UsersTable.id)) {"
+    },
+    {
+      "find": "// entities/UserEntity.kt\n",
+      "replace": "// entities/UserEntity.kt\nimport org.jetbrains.exposed.v1.dao.java.UUIDEntity\nimport org.jetbrains.exposed.v1.dao.java.UUIDEntityClass\n\n"
+    },
+    {
+      "find": "            user.toModel()\n        }\n    }\n",
+      "replace": "            user.toModel()\n        }\n    }.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation\n"
+    },
+    {
+      "find": "// Good: Nested transactions with savepoints",
+      "replace": "// Good: One transaction, with row locks so concurrent transfers can't overwrite each other\n// (assumes a balance column; lock rows in a fixed order to avoid deadlocks)"
+    },
+    {
+      "find": "val from = UserEntity.findById(fromId) ?: throw",
+      "replace": "val from = UserEntity.find { UsersTable.id eq fromId }.forUpdate().firstOrNull() ?: throw"
+    },
+    {
+      "find": "val to = UserEntity.findById(toId) ?: throw",
+      "replace": "val to = UserEntity.find { UsersTable.id eq toId }.forUpdate().firstOrNull() ?: throw"
+    },
+    {
+      "find": "            UsersTable.insert {\n                it[name] = request.name\n                it[email] = request.email\n                it[role] = request.role\n            }.resultedValues!!.first().toUser()",
+      "replace": "            val id = UsersTable.insertAndGetId {\n                it[name] = request.name\n                it[email] = request.email\n                it[role] = request.role\n            }\n            // Read the row back: created_at and updated_at are set by the database\n            UsersTable.selectAll().where { UsersTable.id eq id }.single().toUser()"
+    },
+    {
+      "find": "| `newSuspendedTransaction { }` | Coroutine-safe transaction block |",
+      "replace": "| `suspendTransaction { }` | Transaction block that can call suspend functions (`newSuspendedTransaction` before 1.0) |"
+    },
+    {
+      "find": "Always use `newSuspendedTransaction` for coroutine support,",
+      "replace": "Always use a suspend transaction on `Dispatchers.IO` in coroutines,"
+    }
+  ],
+  "ecc/skills/kotlin-ktor-patterns/SKILL.md": [
+    {
+      "find": "fun main() {\n    embeddedServer(Netty, port = 8080, module = Application::module).start(wait = true)\n}\n",
+      "replace": "// EngineMain loads application.yaml (port, modules, jwt.*); embeddedServer() does not\nfun main(args: Array<String>) = io.ktor.server.netty.EngineMain.main(args)\n"
+    },
+    {
+      "find": "    val email: String,\n    val role: Role = Role.USER,\n)",
+      "replace": "    val email: String,\n    // no role here: a client could make itself an admin\n)"
+    },
+    {
+      "find": "            val response = client.get(\"/users\")\n\n",
+      "replace": "            // The default test client can't decode or send JSON objects\n            val client = createClient {\n                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }\n            }\n            val response = client.get(\"/users\")\n\n"
+    },
+    {
+      "find": "### Testing Authenticated Routes\n\n```kotlin\n",
+      "replace": "### Testing Authenticated Routes\n\n```kotlin\n// testApplication doesn't load application.yaml, so supply the keys the module reads\nprivate val testConfig = MapApplicationConfig(\n    \"jwt.secret\" to \"test-secret\",\n    \"jwt.issuer\" to \"test-issuer\",\n    \"jwt.audience\" to \"test-audience\",\n    \"jwt.realm\" to \"test\",\n)\n\n"
+    },
+    {
+      "find": "    test(\"protected route requires JWT\") {\n        testApplication {\n",
+      "replace": "    test(\"protected route requires JWT\") {\n        testApplication {\n            environment { config = testConfig }\n"
+    },
+    {
+      "find": "                configureAuthentication()\n                configureRouting()\n            }\n\n            val response = client.post(\"/users\") {\n                contentType(ContentType.Application.Json)\n                setBody(CreateUserRequest(\"Alice\", \"alice@example.com\"))\n            }\n",
+      "replace": "                configureAuthentication()\n                configureRouting()\n            }\n\n            val response = client.post(\"/users\")\n"
+    },
+    {
+      "find": "    test(\"protected route succeeds with valid JWT\") {\n        testApplication {\n",
+      "replace": "    test(\"protected route succeeds with valid JWT\") {\n        testApplication {\n            environment { config = testConfig }\n"
+    },
+    {
+      "find": "DatabaseConfig(dbUrl, dbDriver, maxPoolSize)",
+      "replace": "DatabaseConfig(url = dbUrl, driver = dbDriver, maxPoolSize = maxPoolSize)"
+    },
+    {
+      "find": "    override fun extensions() = listOf(KoinExtension(testModule))\n\n",
+      "replace": ""
+    },
+    {
+      "find": "    init {\n        test(\"getUser returns user\") {",
+      "replace": "    init {\n        extension(KoinExtension(testModule)) // extensions() is final since Kotest 6\n\n        test(\"getUser returns user\") {"
     }
   ]
 }
