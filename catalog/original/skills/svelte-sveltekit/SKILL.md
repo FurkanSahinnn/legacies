@@ -180,7 +180,7 @@ Variables are private and resolved at runtime by default. `public: true` exposes
 
 - `adapter-auto` detects only supported hosts. Once the target is known, switch to an explicit adapter: `adapter-node`, `adapter-static`, `adapter-vercel`, `adapter-netlify` or `adapter-cloudflare`.
 - `adapter-static` needs every route to be prerenderable, or a `fallback` page for SPA mode.
-- Behind a proxy, form actions fail the CSRF origin check until the public origin is set: on 2.x with adapter-node, the `ORIGIN` env var; on 3.x, the `paths.origin` option.
+- Behind a proxy, form actions fail the CSRF origin check until the public origin is set: on 2.x with adapter-node, the `ORIGIN` env var; on 3.x, the `paths.origin` option (adapter-node still reads `ORIGIN` when it isn't set).
 - 3.x: adapter-node serves only assets that existed at build time, adapter-vercel no longer has an edge runtime, and adapter-cloudflare reads `env` and `ctx` from `cloudflare:workers` instead of `platform`.
 
 ## Production rules
@@ -203,13 +203,13 @@ Variables are private and resolved at runtime by default. `public: true` exposes
 
 ## Pitfalls
 
-- Slot content passed to a component that renders with `{@render}` never shows. Convert the parent to snippets too.
+- Named slot content (`slot="footer"`) passed to a component that renders with `{@render footer()}` never shows; only default content arrives, as `children`. Convert the parent to snippets too.
 - `let { count } = counter` freezes the value. Read `counter.count`.
 - An `$effect` that writes state it also reads loops forever. Derive the value, or `untrack` the read.
 - A server load that returns a class instance or a function fails to serialize. Return plain data, move it to a universal load, or add a `transport` hook.
 - A global `fetch` in `load` drops cookies and fetches twice. Use the `fetch` argument.
 - A `redirect()` inside `try/catch` gets swallowed. Move it out of the `try`, or re-throw when `isRedirect(e)`.
-- On 3.x, `$lib`, `$app/stores`, `$app/environment`, `base` from `$app/paths` and `svelte.config.js` no longer resolve. Follow the migration reference.
+- On 3.x, `$lib`, `$app/stores` and `base` from `$app/paths` no longer work, `svelte.config.js` isn't read, and `$app/environment` is only a deprecated alias. Follow the migration reference.
 
 ## Review checklist
 

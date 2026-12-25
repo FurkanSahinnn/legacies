@@ -82,7 +82,7 @@ Read this only when moving a project from `@sveltejs/kit` 2.x to 3.x, or when 3.
 ## Adapters
 
 - Every first-party adapter has a new major that requires SvelteKit 3.
-- adapter-node: the `ORIGIN` env var is replaced by `paths.origin`. Static assets come from a list built at build time (files added later are not served), ETags are content hashes, and only `GET` and `HEAD` serve assets.
+- adapter-node: `paths.origin` takes precedence over the `ORIGIN` env var, which is still read when the option isn't set. Static assets come from a list built at build time (files added later are not served), ETags are content hashes, and only `GET` and `HEAD` serve assets.
 - adapter-cloudflare: import `env` and `ctx` from `cloudflare:workers` instead of reading `platform`; `cf` is on the `Request` and `caches` is global. Run `wrangler types` (wrangler 4.67+).
 - adapter-vercel: the `edge` runtime is gone.
 - adapter-netlify: follows the Netlify Frameworks API, sets the publish directory as an adapter option, and needs netlify-cli 17.31+ for previews.
