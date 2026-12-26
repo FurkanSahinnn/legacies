@@ -134,3 +134,10 @@ export function oneLine(text, max = 160) {
 export function toPosix(p) {
   return p.split(path.sep).join('/');
 }
+
+export function compareVersions(a, b) {
+  if (!a || !b) return null;
+  const [x, y] = [a, b].map((v) => String(v).split('.').map((n) => parseInt(n, 10) || 0));
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1;
+  return 0;
+}

@@ -1,11 +1,12 @@
 // `legacies update`: brings the copy of legacies that Claude Code loads up to date with a fast-forward
-// pull, then refreshes, with the pulled code, what earlier setups copied onto this machine and into its
-// projects. It never installs or enables anything a project does not already have.
+// pull, then refreshes, with the pulled code, what earlier setups copied onto this machine, into Codex and
+// into its projects. It never installs or enables anything a project does not already have.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { codexFileTracked, hasProjectCodex, installProjectCodex, launcherDir, launchersCurrent, planCodexHooks, projectCodexFile, scriptIn, shownPath, writeLaunchers } from './codex.mjs';
+import { codexPluginParts } from './codexplugins.mjs';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } from './graphify.mjs';
 import { claudeCommand, lastLines, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
@@ -13,7 +14,7 @@ import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
 import { bundledRules, installedRuleName, installedRules, installRules, packRules, projectRulesDir, syncPackRules, trackedRules } from './rules.mjs';
 import { registeredProjects } from './runtime.mjs';
 import * as ui from './tui.mjs';
-import { claudeConfigDir, exists, oneLine, readJson, readText, samePath } from './util.mjs';
+import { claudeConfigDir, compareVersions, exists, oneLine, readJson, readText, samePath } from './util.mjs';
 
 // The manifest rules.mjs keeps next to the core rules it copies; a refresh rewrites it too.
 const RULES_MANIFEST = '.legacies-rules.json';
@@ -34,13 +35,6 @@ const isCheckout = (root) => exists(path.join(root, '.git'));
 
 const short = (sha) => (sha ? sha.slice(0, 8) : '?');
 const lastLine = (text) => String(text || '').split('\n').filter(Boolean).slice(-1)[0] || '';
-
-export function compareVersions(a, b) {
-  if (!a || !b) return null;
-  const [x, y] = [a, b].map((v) => String(v).split('.').map((n) => parseInt(n, 10) || 0));
-  for (let i = 0; i < Math.max(x.length, y.length); i += 1) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1;
-  return 0;
-}
 
 export const versionOf = (root) => (readJson(path.join(root, '.claude-plugin', 'plugin.json'), {}) || {}).version || null;
 
@@ -330,7 +324,7 @@ function graphifyPart() {
 
 export function refreshPlan({ pluginRoot, scriptPath }) {
   return {
-    machine: [launcherPart(scriptPath), graphifyPart()].filter(Boolean),
+    machine: [launcherPart(scriptPath), graphifyPart(), ...codexPluginParts(pluginRoot)].filter(Boolean),
     projects: knownProjects().map((root) => projectPlan(pluginRoot, scriptPath, root)),
   };
 }

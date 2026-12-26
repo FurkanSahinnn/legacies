@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { planCodexHooks } from '../scripts/lib/codex.mjs';
+import { readCodexConfig } from '../scripts/lib/codexplugins.mjs';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION } from '../scripts/lib/graphify.mjs';
 import { installRules, projectRulesDir, syncPackRules } from '../scripts/lib/rules.mjs';
 import { cli, commit, gitRepo, run, tempDir, write } from './helpers.mjs';
@@ -12,10 +13,11 @@ import { cli, commit, gitRepo, run, tempDir, write } from './helpers.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'scripts', 'legacies.mjs');
 const FAKE = path.join(ROOT, 'tests', 'fixtures', 'fake-claude.mjs');
+const FAKE_CODEX = path.join(ROOT, 'tests', 'fixtures', 'fake-codex.mjs');
 const FAKE_UV = path.join(ROOT, 'tests', 'fixtures', 'fake-uv.mjs');
 const FAKE_GRAPHIFY = path.join(ROOT, 'tests', 'fixtures', 'fake-graphify.mjs');
-// What a copy of legacies needs for its CLI, its rules, one pack's rules and the OpenCode entry.
-const COPIED = ['.gitattributes', '.claude-plugin', 'scripts', 'rules', 'opencode', 'packs/react/rules'];
+// What a copy of legacies needs for its CLI, its rules, its skills, two packs and the OpenCode entry.
+const COPIED = ['.gitattributes', '.claude-plugin', '.codex-plugin', 'scripts', 'rules', 'skills', 'opencode', 'packs/react', 'packs/redis'];
 const CORE_RULE = '.claude/rules/legacies-common-core.md';
 
 const git = (cwd, ...args) => run(cwd, 'git', args);
@@ -449,4 +451,97 @@ test('a copy with commits of its own is not called the same as its upstream', ()
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(boxed(r.stdout), /origin\/main'den çekilecek bir şey yok/);
   assert.doesNotMatch(r.stdout, /main = origin\/main|ile aynı/);
+});
+
+// Codex with legacies' marketplace in `folder` and these plugins added by the fake CLI; the ones in `off`
+// were turned off afterwards. Returns what the tests look at.
+function codexWith(s, folder, plugins, off = []) {
+  Object.assign(s.env, { LEGACIES_CODEX_BIN: FAKE_CODEX, FAKE_CODEX_LOG: path.join(s.home, 'codex.log') });
+  const config = path.join(s.env.CODEX_HOME, 'config.toml');
+  write(s.env.CODEX_HOME, 'config.toml', `model = "gpt-6.3-astra"\n\n[marketplaces.legacies]\nsource_type = "local"\nsource = '${folder}'\n`);
+  for (const name of plugins) assert.equal(spawnSync(process.execPath, [FAKE_CODEX, 'plugin', 'add', `${name}@legacies`], { env: s.env }).status, 0);
+  const edit = (change) => fs.writeFileSync(config, change(fs.readFileSync(config, 'utf8')));
+  for (const name of off) edit((text) => text.replace(`"${name}@legacies"]\nenabled = true`, `"${name}@legacies"]\nenabled = false`));
+  fs.writeFileSync(s.env.FAKE_CODEX_LOG, '');
+  return {
+    edit,
+    config: () => fs.readFileSync(config, 'utf8'),
+    calls: () => fs.readFileSync(s.env.FAKE_CODEX_LOG, 'utf8').split('\n').filter(Boolean),
+    cached(name, rel) {
+      const dir = path.join(s.env.CODEX_HOME, 'plugins', 'cache', 'legacies', name);
+      return read(path.join(dir, fs.readdirSync(dir)[0]), rel);
+    },
+  };
+}
+const REACT_SKILL = 'skills/react-patterns/SKILL.md';
+
+test('update copies the pulled skills into Codex for the plugins that are on, and leaves one that is off', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const codex = codexWith(s, p.loaded, ['legacies', 'legacies-react', 'legacies-redis'], ['legacies-redis']);
+  p.publish('skills/recall/SKILL.md', newRule);
+  // The version stays the same here: the files decide, not the number.
+  p.publish(`packs/react/${REACT_SKILL}`, newRule);
+
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(codex.cached('legacies', 'skills/recall/SKILL.md'), /NEW RULE FROM UPSTREAM/);
+  assert.match(codex.cached('legacies-react', REACT_SKILL), /NEW RULE FROM UPSTREAM/);
+  assert.deepEqual(codex.calls(), ['plugin add legacies@legacies', 'plugin add legacies-react@legacies']);
+  assert.match(codex.config(), /"legacies-redis@legacies"\]\nenabled = false/, 'a plugin that is off stays off');
+  assert.match(boxed(r.stdout), /Codex oturumlarını yeniden aç/);
+  assert.deepEqual(s.claudeCalls(), []);
+
+  const again = s.update(['--yes']);
+  assert.match(again.stdout, /Her şey güncel/);
+  assert.equal(codex.calls().length, 2, 'nothing is copied twice');
+});
+
+test('a Codex plugin that cannot be copied is reported and does not stop the next one', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const codex = codexWith(s, p.loaded, ['legacies', 'legacies-react']);
+  s.env.FAKE_CODEX_FAIL = 'legacies';
+  p.publish('skills/recall/SKILL.md', newRule);
+  p.publish(`packs/react/${REACT_SKILL}`, newRule);
+
+  const r = s.update(['--yes']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(codex.cached('legacies-react', REACT_SKILL), /NEW RULE FROM UPSTREAM/);
+  assert.ok(holds(boxed(r.stdout), "- Codex plugin'i legacies: Error: could not add legacies"), r.stdout);
+});
+
+test('a stale Codex plugin that update cannot renew comes with the commands that do', () => {
+  const p = published();
+  const s = sandbox(p.loaded);
+  const codex = codexWith(s, p.loaded, ['legacies']);
+  const original = codex.config();
+  fs.appendFileSync(path.join(p.loaded, 'skills', 'recall', 'SKILL.md'), 'changed\n');
+  const plan = () => s.update(['--dry-run', '--no-pull']).stdout;
+
+  codex.edit(() => original.replace(p.loaded, p.publisher));
+  assert.ok(holds(plan(), `Codex plugin'i legacies: dokunulmaz · başka bir klasörden kurulu: ${p.publisher}`), plan());
+  const done = s.update(['--yes', '--no-pull']);
+  assert.doesNotMatch(done.stdout, /plugin add legacies@legacies · /);
+  codex.edit(() => original.replace('"local"', '"git"').replace(`'${p.loaded}'`, '"https://example.com/legacies.git"'));
+  assert.ok(holds(plan(), 'bir git adresinden kurulu: https://example.com/legacies.git'), plan());
+  codex.edit(() => original);
+  s.env.LEGACIES_CODEX_BIN = '__none__';
+  assert.match(plan(), /codex komutu bulunamadı/);
+  codex.edit(() => `${original}\n[plugins."legacies-gone@legacies"]\nenabled = true\n`);
+  assert.match(plan(), /legacies-gone: dokunulmaz · bu sürümde yok/);
+  assert.deepEqual(codex.calls(), []);
+
+  // Up to date, it does not matter where the plugin came from.
+  git(p.loaded, 'checkout', '-q', '--', 'skills');
+  codex.edit(() => original.replace(p.loaded, p.publisher));
+  assert.doesNotMatch(plan(), /Codex plugin'i/);
+});
+
+test('the Codex config is read as the CLI writes it on Windows, and other tables are left out', () => {
+  const text = ['[marketplaces.ecc]', "source = 'C:\\other'", '', '[marketplaces.legacies]', 'source_type = "local"', "source = '\\\\?\\C:\\Users\\a b\\legacies'", '', '[plugins."ecc@ecc"]', 'enabled = true', '', '[plugins."legacies@legacies"]', 'enabled = true # on', '', '[plugins."legacies-react@legacies"]', 'enabled = false', '', '[plugins."../x@legacies"]', 'enabled = true'];
+  const expected = { marketplace: { source_type: 'local', source: '\\\\?\\C:\\Users\\a b\\legacies' }, plugins: [{ name: 'legacies', enabled: true }, { name: 'legacies-react', enabled: false }] };
+  assert.deepEqual(readCodexConfig(text.join('\r\n')), expected);
+  assert.equal(readCodexConfig('[marketplaces.legacies]\nsource = "C:\\\\legacies"').marketplace.source, 'C:\\legacies');
+  assert.deepEqual(readCodexConfig(''), { marketplace: null, plugins: [] });
 });
