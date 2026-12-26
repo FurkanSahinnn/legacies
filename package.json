@@ -1,6 +1,6 @@
 {
   "name": "legacies",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "license": "MIT",
   "description": "Per-project local memory and workflow skills for Claude Code, Codex, and OpenCode",
