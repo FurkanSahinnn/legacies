@@ -29,7 +29,7 @@ It calls no model, makes no network connection while in use (only setup download
 | **Node.js 18+** | Required | Hooks, the CLI and the setup program | macOS: `brew install node` · Linux: [nvm](https://github.com/nvm-sh/nvm) · Windows: `winget install OpenJS.NodeJS.LTS` |
 | **git** | Required | Staleness detection, `.git/info/exclude` | macOS: `xcode-select --install` · Linux: `sudo apt install git` · Windows: `winget install Git.Git` |
 | **Claude Code** | If you use Claude | The main plugin, technology packs and Claude hooks. Tested with 2.1.308 and later | macOS/Linux: `curl -fsSL https://claude.ai/install.sh \| bash` · Windows: `irm https://claude.ai/install.ps1 \| iex` |
-| **OpenCode 2** | If you use OpenCode | The V2 server plugin adapter and the 15 core skills. Tested with 2.2.5 and later | [opencode.ai/docs](https://opencode.ai/docs/) |
+| **OpenCode 2** | If you use OpenCode | The V2 server plugin adapter and the 16 core skills. Tested with 2.2.5 and later | [opencode.ai/docs](https://opencode.ai/docs/) |
 | **uv** | Installed by setup | Installs graphify (the code map) and, if needed, its Python | Nothing to do by hand; if it is missing, setup installs the pinned version (0.11.28) with the official installer |
 | **graphify** | Installed by setup | The code map engine | Nothing to do by hand; the pinned version (0.9.93) is installed once per computer into legacies' data folder (~140 MB). A graphify you installed yourself is left alone |
 | **Codex CLI** | Optional | The Codex adapter | If Codex is installed, setup offers the adapter |
@@ -295,6 +295,8 @@ The install is only for you, only on this computer. The repository does not chan
 1. Open Claude Code in the project's root folder and run `/legacies:onboard`. The project is inspected and recorded once.
 2. From then on, every session starts with this memory.
 
+**Starting from an idea:** in an empty folder run `git init` and `legacies setup`, then `/legacies:kickoff <your idea>`. It settles the first version with one question at a time, chooses the stack with you, records why, and plans the smallest slice that runs. It waits for your approval at the spec and again at the plan; onboard follows once there is code.
+
 No file in the repository changes: the `.legacies/` folder is hidden through `.git/info/exclude` rather than the committed `.gitignore`.
 
 **Git worktrees:** folders made with `git worktree add` (`claude --worktree` included) use the memory of the main checkout. Notes and handoff cards are written there, so they outlive the worktree. Whether a note is stale is worked out against the worktree's own branch. A worktree that has a `.legacies/` folder of its own keeps using it. The code graph is shared and built from the main checkout's code. The Codex and OpenCode adapters are installed per folder; to use them in a worktree, run the install command there as well.
@@ -337,6 +339,7 @@ The process skills were adapted from [addyosmani/agent-skills](https://github.co
 
 | Command | What it does |
 |---|---|
+| `/legacies:kickoff` | For a project that has no code yet: takes an idea to a short spec, a stack chosen with you, decision notes and a plan for the first slice that runs. **Waits for approval** at the spec and at the plan |
 | `/legacies:spec` | Clarifies what is to be done with one question at a time, writes a short spec (`.legacies/specs/`), **waits for approval**. The next step is `/legacies:plan` |
 | `/legacies:plan` | Draws out the requirements and risks, scans the code and the memory, and splits the work into small tasks with acceptance criteria and checkpoints (`.legacies/plans/`), **waits for approval** |
 | `/legacies:review-pr` | Hands the PR (`gh`) or the local diff to specialist reviewers by file type and reports only findings with ≥80% confidence |
@@ -501,7 +504,7 @@ Almost all of the rules are **tied to a file type**: the TypeScript rules load o
 
 If `legacies setup` finds OpenCode, it adds the `.opencode/plugins/legacies.js` loader to this project. The file points straight at the V2 server plugin in this checkout and is hidden from git through `.git/info/exclude`. OpenCode's config files and other plugins are not changed.
 
-The OpenCode adapter registers the 15 core skills; it adds the session-start memory and the notes related to the message to the context, records file changes, applies the shared safety guards and asks for a handoff card once when one is needed. It does not change the text of the user's prompt. Technology packs and the Claude-specific rule/agent management stay on the Claude/Codex path for now.
+The OpenCode adapter registers the 16 core skills; it adds the session-start memory and the notes related to the message to the context, records file changes, applies the shared safety guards and asks for a handoff card once when one is needed. It does not change the text of the user's prompt. Technology packs and the Claude-specific rule/agent management stay on the Claude/Codex path for now.
 
 To manage it by hand, in the project's folder:
 
@@ -517,7 +520,7 @@ After installing, restart OpenCode in the project folder. You can use skills suc
 
 Because the memory is plain Markdown, any AI can read it. Codex support has two separate parts:
 
-1. **Plugin skills:** the 15 skills in the core and the 195 skills in the 72 packs that carry skills, 210 skills in total, are offered to Codex from the same source files. The Claude manifests and hooks are not changed.
+1. **Plugin skills:** the 16 skills in the core and the 195 skills in the 72 packs that carry skills, 211 skills in total, are offered to Codex from the same source files. The Claude manifests and hooks are not changed.
 2. **Project hooks:** the adapter that loads the memory at session start is per project. If `legacies setup` finds Codex, it installs the adapter itself.
 
 To add the marketplace and the core to Codex:
@@ -606,7 +609,7 @@ claude plugin validate .
 npm run packs:build           # regenerates the packs/ folder from catalog/registry.json, catalog/own/ and
                               # the ECC checkout next to it, and writes marketplace.json; it stops if a
                               # patch does not match exactly once or a dangling reference remains
-npm run codex:build           # generates the Codex compatibility manifests for the 210 skills and the
+npm run codex:build           # generates the Codex compatibility manifests for the 211 skills and the
                               # separate marketplace
 ```
 

@@ -570,10 +570,10 @@ export function planInstall({ pluginRoot, env, report, options }) {
     ? [
         `Diğer plugin'ler ve ayarları${disabled.length ? ` (${disabled.join(', ')} yalnız kapatılır, silinmez)` : ''}`,
         'settings.json\'daki kendi hook\'ların, izinlerin ve env değişkenlerin (Claude Code yalnız legacies kaydını ekler)',
-        'Projelerindeki dosyalar ve CLAUDE.md\'ler (hafıza yalnızca /legacies:onboard ile, .legacies/ içine kurulur)',
+        'Projelerindeki dosyalar ve CLAUDE.md\'ler (hafıza ancak sen isteyince, .legacies/ içine kurulur)',
         `Kendi kuralların (legacies yalnız legacies-*.md yazar)`,
       ]
-    : ['Projelerindeki kaynak dosyalar (.legacies/ hafızası yalnız onboard sırasında oluşturulur)'];
+    : ['Projelerindeki kaynak dosyalar (.legacies/ hafızası ancak sen isteyince oluşturulur)'];
   if (options.codex && scope !== 'none') untouched.push("Codex ayarların ve projedeki diğer Codex hook'ları (yalnız legacies girdileri eklenir)");
   if (options.opencode && scope !== 'none') untouched.push("OpenCode ayarların ve projedeki diğer OpenCode plugin'leri (yalnız legacies.js eklenir)");
   if (options.graphify) untouched.push('Kendi kurduğun bir graphify varsa o (legacies kendi kopyasını kendi klasöründe tutar)');

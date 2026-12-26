@@ -403,6 +403,18 @@ test('the summary box wraps a line wider than the terminal so its right border s
   assert.match(r.stdout, /legacies:onboard/);
 });
 
+test('install names kickoff as the first step in an empty repository and onboard in one with code', () => {
+  const s = sandbox();
+  const empty = tempDir();
+  run(empty, 'git', ['init', '-q']);
+  const [idea, code] = [empty, gitRepo()].map((project) => installLocal(s, project).stdout);
+
+  assert.match(idea, /legacies:kickoff/);
+  assert.doesNotMatch(idea, /legacies:onboard/);
+  assert.match(code, /legacies:onboard/);
+  assert.doesNotMatch(code, /legacies:kickoff/);
+});
+
 test('install prints the PATH command as one copyable row below the summary box', () => {
   const s = sandbox();
   const lines = installLocal(s, gitRepo()).stdout.split('\n');

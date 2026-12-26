@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { cli, gitRepo, hook, initMemory, tempDir, write } from './helpers.mjs';
+import { cli, gitRepo, hook, initMemory, run, tempDir, write } from './helpers.mjs';
 
 const context = (res) => res.json && res.json.hookSpecificOutput && res.json.hookSpecificOutput.additionalContext;
 
@@ -33,6 +33,22 @@ test('session-start without memory shows the setup hint once per week', () => {
   const again = hook(root, 'session-start', { source: 'startup' }, { pluginData });
   assert.equal(again.json, null);
   assert.equal(hook(root, 'session-start', { source: 'compact' }, { pluginData: tempDir() }).json, null);
+});
+
+test('a project without code is sent to kickoff, and to onboard once there is code', () => {
+  const root = tempDir();
+  run(root, 'git', ['init', '-q']);
+  write(root, 'README.md', '# An idea\n');
+  write(root, 'docs/notes.md', 'thoughts\n');
+  const start = (extra = {}) => context(hook(root, 'session-start', { source: 'startup' }, { pluginData: tempDir('legacies-data-'), ...extra }));
+  assert.match(start(), /henüz kod yok.*\/legacies:kickoff/);
+  initMemory(root);
+  assert.match(start(), /henüz kod yok.*\/legacies:kickoff/);
+  assert.doesNotMatch(start(), /\/legacies:onboard/);
+
+  write(root, 'src/app.js', 'export {};\n');
+  assert.match(start(), /\/legacies:onboard/);
+  assert.doesNotMatch(start(), /kickoff/);
 });
 
 test('session-start with memory injects state, index and the newest card within budget', () => {

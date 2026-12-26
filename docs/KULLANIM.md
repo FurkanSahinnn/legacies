@@ -31,6 +31,8 @@ legacies dört iş yapar:
 5. Paket ekranı açılır; projede tespit edilen teknolojiler işaretli gelir. Tuşlar aynı: Enter aç ya da kapat, bitince en alttaki **[ Onaylıyorum ]**. Ayrıca `a` bir grubun hepsini açıp kapatır.
 6. Kullandığın ajanı **aynı klasörde** aç. Claude Code'da `/legacies:onboard`, OpenCode'da `onboard` skill'i ya da ikisinde de "projeyi tanı" diyebilirsin. Proje bir kez incelenir ve hafızası kurulur.
 
+> **Henüz kod yoksa:** önce klasörde `git init` çalıştır, kurulumdan sonra onboard yerine `/legacies:kickoff <fikrin>` yaz. İlk sürüm sorularla netleşir, teknoloji seninle seçilir, kararların nedeni hafızaya yazılır ve çalışan en küçük parça planlanır. Spec'te ve planda onayın beklenir.
+
 > Claude Code'u projenin kök klasöründe açman gerekir. Üst ya da alt bir klasörde açılan oturum legacies'i görmez.
 
 ## 3. Kendiliğinden olanlar
@@ -62,6 +64,7 @@ Komut yazman gerekmez: Claude aşağıdaki cümlelerde ilgili skill'i kendisi a�
 | Önceki kararları bul | "daha önce ne karar vermiştik", "bunu konuşmuştuk" | `/legacies:recall` |
 | Kodun yerini bul | "bu nerede", "hangi dosyada", "neyi etkiler" | `/legacies:code-map` |
 | Nerede kaldığını kaydet | "devir kartı yaz", "nerede kaldık yaz" | `/legacies:handoff` |
+| Sıfırdan bir projeye başla | "aklımda bir proje fikri var", "sıfırdan bir uygulama yapmak istiyorum" | `/legacies:kickoff` |
 | Projeyi tanıt ya da kartı tazele | "projeyi tanı", "hafızayı kur" | `/legacies:onboard` |
 | Paketleri gör ya da değiştir | "hangi skill'ler kurulu", "bu projeye ne lazım" | `/legacies:packs` |
 | Başka bir projeye taşı | "mobile'a geçir", "ne kaldı" | `/legacies:migrate` |
@@ -129,7 +132,7 @@ Korumalar Codex'te de çalışır: `--no-verify` ve koda yazılan sırlar redded
 
 Hook'u olmayan bir AI için oturum başında `legacies context` aynı bağlamı verir.
 
-OpenCode kuruluysa `legacies setup` projeye `.opencode/plugins/legacies.js` ekler ve git'ten gizler. OpenCode'u proje klasöründe yeniden başlatınca 15 çekirdek skill, hafıza bağlamı, düzenleme kaydı, korumalar ve devir kartı hatırlatıcısı etkinleşir. Elle yönetmek için `legacies opencode install|status|uninstall` kullan. Diğer OpenCode plugin'leri ve ayarları korunur.
+OpenCode kuruluysa `legacies setup` projeye `.opencode/plugins/legacies.js` ekler ve git'ten gizler. OpenCode'u proje klasöründe yeniden başlatınca 16 çekirdek skill, hafıza bağlamı, düzenleme kaydı, korumalar ve devir kartı hatırlatıcısı etkinleşir. Elle yönetmek için `legacies opencode install|status|uninstall` kullan. Diğer OpenCode plugin'leri ve ayarları korunur.
 
 ## 9. Terminalde sık kullanılanlar
 
