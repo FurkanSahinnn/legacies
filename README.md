@@ -29,7 +29,7 @@ It calls no model, makes no network connection while in use (only setup download
 | **Node.js 18+** | Required | Hooks, the CLI and the setup program | macOS: `brew install node` · Linux: [nvm](https://github.com/nvm-sh/nvm) · Windows: `winget install OpenJS.NodeJS.LTS` |
 | **git** | Required | Staleness detection, `.git/info/exclude` | macOS: `xcode-select --install` · Linux: `sudo apt install git` · Windows: `winget install Git.Git` |
 | **Claude Code** | If you use Claude | The main plugin, technology packs and Claude hooks. Tested with 2.1.308 and later | macOS/Linux: `curl -fsSL https://claude.ai/install.sh \| bash` · Windows: `irm https://claude.ai/install.ps1 \| iex` |
-| **OpenCode 2** | If you use OpenCode | The V2 server plugin adapter and the 16 core skills. Tested with 2.2.5 and later | [opencode.ai/docs](https://opencode.ai/docs/) |
+| **OpenCode 2** | If you use OpenCode | The V2 server plugin adapter and the 17 core skills. Tested with 2.2.5 and later | [opencode.ai/docs](https://opencode.ai/docs/) |
 | **uv** | Installed by setup | Installs graphify (the code map) and, if needed, its Python | Nothing to do by hand; if it is missing, setup installs the pinned version (0.11.28) with the official installer |
 | **graphify** | Installed by setup | The code map engine | Nothing to do by hand; the pinned version (0.9.93) is installed once per computer into legacies' data folder (~140 MB). A graphify you installed yourself is left alone |
 | **Codex CLI** | Optional | The Codex adapter | If Codex is installed, setup offers the adapter |
@@ -335,13 +335,14 @@ The process skills were adapted from [addyosmani/agent-skills](https://github.co
 | `search-first` | Before writing something new, searching for what already exists in the repository, in legacies' memory and in package registries; for framework code, reading the official documentation of the version in use |
 | `packs` | Showing and suggesting this project's packs, and turning them on and off after asking |
 
-**Workflows** (only you invoke them; they add no load to the context):
+**Workflows** (only you invoke them, so they add no load to the context; `kickoff` also opens when you describe a new project idea):
 
 | Command | What it does |
 |---|---|
 | `/legacies:kickoff` | For a project that has no code yet: takes an idea to a short spec, a stack chosen with you, decision notes and a plan for the first slice that runs. **Waits for approval** at the spec and at the plan |
 | `/legacies:spec` | Clarifies what is to be done with one question at a time, writes a short spec (`.legacies/specs/`), **waits for approval**. The next step is `/legacies:plan` |
 | `/legacies:plan` | Draws out the requirements and risks, scans the code and the memory, and splits the work into small tasks with acceptance criteria and checkpoints (`.legacies/plans/`), **waits for approval** |
+| `/legacies:why` | Finds out why an output is wrong, why something fails only with real data, or why code is the way it is, from the code, its history, the schema, logs and documents. **It runs no query**: it writes read-only SQL, says why it needs the result and which folder to put it in, and waits. You name your sources once (`.legacies/SOURCES.md`); each investigation is kept under `.legacies/cases/` |
 | `/legacies:review-pr` | Hands the PR (`gh`) or the local diff to specialist reviewers by file type and reports only findings with ≥80% confidence |
 
 **Subagents** (`legacies:<name>`): code-reviewer (general review; it routes other areas to their specialist), silent-failure-hunter, type-design-analyzer. Specialist reviewers come with the packs (`legacies-typescript:typescript-reviewer`, `legacies-react:react-reviewer`, `legacies-go:go-reviewer`…). If the project has no specialist for an area, `code-reviewer` covers it. Each area has a single owner, so the same finding is not reported twice. The agents use the main model.
@@ -352,6 +353,8 @@ The process skills were adapted from [addyosmani/agent-skills](https://github.co
 <project>/.legacies/            not in git
 ├── PROJECT.md                  the project card (≤150 lines)
 ├── STATE.md                    current focus and open work
+├── SOURCES.md                  where the evidence is: schema, logs, documents (written by why)
+├── cases/                      investigations: the question, the queries and the results you put there
 ├── memory/
 │   ├── INDEX.md                generated index
 │   └── decision|gotcha|convention|howto|reference/*.md
@@ -387,6 +390,7 @@ While the plugin is enabled, the `legacies` command is on the Bash tool's PATH.
 | `legacies add --type gotcha --title "..." --paths "src/**"` | Adds a note; the body is given through stdin, `--text` or `--file` |
 | `legacies handoff` | Writes this session's card. `--skip "<reason>"` skips the card on purpose |
 | `legacies verify <file>` | Marks the note as verified with today's date and HEAD |
+| `legacies sql-check <file or folder>` | Checks that `.sql` files only read, from their text; it connects to no database |
 | `legacies stale` | Lists the notes whose code has changed |
 | `legacies index` | Regenerates the index |
 | `legacies map "<question>"` | Finds the related symbols (`file:line`) and files. With `--deep`, the nearest callers and callees of the symbols found come too |
@@ -504,7 +508,7 @@ Almost all of the rules are **tied to a file type**: the TypeScript rules load o
 
 If `legacies setup` finds OpenCode, it adds the `.opencode/plugins/legacies.js` loader to this project. The file points straight at the V2 server plugin in this checkout and is hidden from git through `.git/info/exclude`. OpenCode's config files and other plugins are not changed.
 
-The OpenCode adapter registers the 16 core skills; it adds the session-start memory and the notes related to the message to the context, records file changes, applies the shared safety guards and asks for a handoff card once when one is needed. It does not change the text of the user's prompt. Technology packs and the Claude-specific rule/agent management stay on the Claude/Codex path for now.
+The OpenCode adapter registers the 17 core skills; it adds the session-start memory and the notes related to the message to the context, records file changes, applies the shared safety guards and asks for a handoff card once when one is needed. It does not change the text of the user's prompt. Technology packs and the Claude-specific rule/agent management stay on the Claude/Codex path for now.
 
 To manage it by hand, in the project's folder:
 
@@ -520,7 +524,7 @@ After installing, restart OpenCode in the project folder. You can use skills suc
 
 Because the memory is plain Markdown, any AI can read it. Codex support has two separate parts:
 
-1. **Plugin skills:** the 16 skills in the core and the 195 skills in the 72 packs that carry skills, 211 skills in total, are offered to Codex from the same source files. The Claude manifests and hooks are not changed.
+1. **Plugin skills:** the 17 skills in the core and the 195 skills in the 72 packs that carry skills, 212 skills in total, are offered to Codex from the same source files. The Claude manifests and hooks are not changed.
 2. **Project hooks:** the adapter that loads the memory at session start is per project. If `legacies setup` finds Codex, it installs the adapter itself.
 
 To add the marketplace and the core to Codex:
@@ -537,7 +541,7 @@ codex plugin add legacies-react@legacies
 codex plugin add legacies-rust@legacies
 ```
 
-Claude's `/legacies:*` slash commands are not used in Codex. Pick the skill from the `/skills` screen or invoke it as `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns`. `spec`, `plan`, `review-pr` and `memory-update` are invoked only explicitly on both sides. Open a new Codex session for new plugins and skills to appear. Codex keeps its own copy of each plugin; `legacies update` renews it, and so does running `codex plugin add` again.
+Claude's `/legacies:*` slash commands are not used in Codex. Pick the skill from the `/skills` screen or invoke it as `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns`. `spec`, `plan`, `why`, `review-pr` and `memory-update` are invoked only explicitly on both sides. Open a new Codex session for new plugins and skills to appear. Codex keeps its own copy of each plugin; `legacies update` renews it, and so does running `codex plugin add` again.
 
 To install the hook adapter by hand, in the project's folder:
 
@@ -609,7 +613,7 @@ claude plugin validate .
 npm run packs:build           # regenerates the packs/ folder from catalog/registry.json, catalog/own/ and
                               # the ECC checkout next to it, and writes marketplace.json; it stops if a
                               # patch does not match exactly once or a dangling reference remains
-npm run codex:build           # generates the Codex compatibility manifests for the 211 skills and the
+npm run codex:build           # generates the Codex compatibility manifests for the 212 skills and the
                               # separate marketplace
 ```
 

@@ -26,6 +26,7 @@ When it doesn't reproduce on demand, find out which kind of failure it is:
 - **Timing:** add timestamps around the suspect code, widen race windows with artificial delays, run under load.
 - **Environment:** compare runtime versions, OS, environment variables and data (an empty versus a populated database); try a clean environment such as CI.
 - **State:** look for state leaking between tests or requests, such as globals, singletons and shared caches. Run the scenario alone and after other operations.
+- **Data you can't see:** when the cause seems to sit in a database or a log you have no access to, suggest `/legacies:why <question>` (`$legacies:why` in Codex): it writes read-only queries for the user to run.
 - **Truly random:** add targeted logging, write down the conditions you saw, and say so instead of guessing at a fix.
 
 ### 2. Localize

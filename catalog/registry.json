@@ -700,6 +700,7 @@
       "members": [],
       "inCore": [
         "skill:kickoff",
+        "skill:why",
         "skill:onboard",
         "skill:recall",
         "skill:remember",
