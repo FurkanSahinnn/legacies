@@ -125,7 +125,7 @@ export function run(command, args, { cwd, env, timeout = 10 * 60 * 1000 } = {}) 
   });
 }
 
-const lastLines = (res) => `${res.stderr || ''}\n${res.stdout || ''}`.trim().split('\n').filter(Boolean).slice(-3).join(' · ');
+export const lastLines = (res) => `${res.stderr || ''}\n${res.stdout || ''}`.trim().split(/\s*\n\s*/).filter(Boolean).slice(-3).join(' · ');
 
 export async function claude(args, opts = {}) {
   const command = claudeCommand();

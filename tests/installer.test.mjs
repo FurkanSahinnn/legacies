@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION } from '../scripts/lib/graphify.mjs';
-import { pathAdvice } from '../scripts/lib/installer.mjs';
+import { lastLines, pathAdvice } from '../scripts/lib/installer.mjs';
 import { importToPersonal, removePersonal } from '../scripts/lib/personal.mjs';
 import { installRules, projectRulesDir, syncPackRules, uninstallRules } from '../scripts/lib/rules.mjs';
 import { commit, gitRepo, run, tempDir, write } from './helpers.mjs';
@@ -1141,4 +1141,8 @@ test('uninstall finds a project that has only the rules of a local pack', () => 
   const u = s.setup(['uninstall', '--yes']);
   assert.match(u.stdout, /Paket kuralları/);
   assert.deepEqual(fs.readdirSync(path.join(project, '.claude', 'rules')), []);
+});
+
+test('the last lines of a failed command are its last lines with text, also with Windows line ends', () => {
+  assert.equal(lastLines({ stderr: 'one\r\ntwo\r\n\r\nthree\r\n\r\n', stdout: '' }), 'one · two · three');
 });

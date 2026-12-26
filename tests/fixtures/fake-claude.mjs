@@ -1,6 +1,12 @@
 // A stand-in for the `claude` CLI: plugin and marketplace state lives in a JSON file and every call is logged.
 import fs from 'node:fs';
 
+// Callers show the last lines of a failed call, and those of a Node stack trace do not name the error.
+process.on('uncaughtException', (err) => {
+  process.stderr.write(`fake claude crashed: ${err.message}`);
+  process.exit(1);
+});
+
 const stateFile = process.env.FAKE_CLAUDE_STATE;
 // Calls run in parallel (packflow lists plugins and marketplaces at once). A lock file keeps each
 // read-modify-write of the shared state whole, so no call reads half a file or loses another's record.
@@ -12,13 +18,15 @@ for (;;) {
     lock = fs.openSync(lockFile, 'wx');
     break;
   } catch (err) {
-    if (err.code !== 'EEXIST' || Date.now() > giveUpAt) throw err;
+    // Windows answers EPERM, not EEXIST, while the previous holder's file is being deleted.
+    if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(err.code) || Date.now() > giveUpAt) throw err;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
   }
 }
 process.on('exit', () => {
   fs.closeSync(lock);
-  fs.rmSync(lockFile, { force: true });
+  // Retries apply to a recursive removal only.
+  fs.rmSync(lockFile, { force: true, recursive: true, maxRetries: 20, retryDelay: 10 });
 });
 const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
 const args = process.argv.slice(2);

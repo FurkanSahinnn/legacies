@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { codexFileTracked, hasProjectCodex, installProjectCodex, launcherDir, launchersCurrent, planCodexHooks, projectCodexFile, scriptIn, shownPath, writeLaunchers } from './codex.mjs';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } from './graphify.mjs';
-import { claudeCommand, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
+import { claudeCommand, lastLines, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
 import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
 import { bundledRules, installedRuleName, installedRules, installRules, packRules, projectRulesDir, syncPackRules, trackedRules } from './rules.mjs';
@@ -322,7 +322,7 @@ function graphifyPart() {
       const uv = uvCommand();
       if (!uv) throw new Error(`uv bulunamadı; graphify ${GRAPHIFY_VERSION} için legacies setup çalıştır`);
       const res = await run(uv, ['tool', 'install', '--force', GRAPHIFY_SPEC], { env: graphifyToolEnv(), timeout: 15 * 60 * 1000 });
-      if (res.code !== 0) throw new Error(`${res.stderr || ''}\n${res.stdout || ''}`.trim().split('\n').filter(Boolean).slice(-3).join(' · ') || 'uv başarısız');
+      if (res.code !== 0) throw new Error(lastLines(res) || 'uv başarısız');
       return `${installed || '?'} → ${GRAPHIFY_VERSION}`;
     },
   };
