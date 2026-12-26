@@ -61,3 +61,13 @@ test('a reviewer that filters by confidence leaves the filter to a caller that a
   assert.ok(filters.length > 0);
   assert.deepEqual(filters.filter((rel) => !/caller asks for every finding with its confidence/.test(read(rel))), []);
 });
+
+test('a skill that sends the reader to the file of another skill names one that is there', () => {
+  // spec and plan open only when the user types them, so kickoff reads their files instead of invoking them.
+  const links = coreFiles()
+    .filter((rel) => rel.startsWith('skills'))
+    .flatMap((rel) => [...read(rel).matchAll(/`(\.\.\/[\w-]+\/SKILL\.md)`/g)].map((m) => ({ rel, target: path.join(path.dirname(rel), m[1]) })));
+
+  assert.ok(links.some(({ rel }) => rel.includes('kickoff')));
+  assert.deepEqual(links.filter(({ target }) => !fs.existsSync(path.join(ROOT, target))), []);
+});

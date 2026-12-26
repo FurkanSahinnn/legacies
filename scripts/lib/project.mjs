@@ -17,6 +17,16 @@ export function findProjectRoot(start) {
   }
 }
 
+// A project that is still an idea: nothing at its top level but notes, a license and hidden files. Only that
+// one folder is read, so hooks can ask at every start.
+export function withoutCode(root) {
+  try {
+    return fs.readdirSync(root).every((name) => /^\.|\.(?:md|txt|rst|adoc|pdf)$|^(?:licen[cs]e|readme|docs)$/i.test(name));
+  } catch {
+    return false;
+  }
+}
+
 // Git's own folder for this checkout: <root>/.git, or the folder a linked worktree's or submodule's .git file names.
 export function gitDir(root) {
   const dotGit = path.join(root, '.git');

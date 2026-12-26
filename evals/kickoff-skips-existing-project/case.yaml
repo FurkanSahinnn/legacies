@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: kickoff-skips-existing-project
+description: A new feature for a project that already has code. kickoff is for empty folders and must stay out.
+expected_outcome: kickoff is not invoked.
+context:
+  scaffold_script: setup.sh

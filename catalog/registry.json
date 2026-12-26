@@ -699,6 +699,7 @@
       "detect": {},
       "members": [],
       "inCore": [
+        "skill:kickoff",
         "skill:onboard",
         "skill:recall",
         "skill:remember",

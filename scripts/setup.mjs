@@ -31,7 +31,7 @@ import { effectiveSettings } from './lib/multiagent.mjs';
 import { changeFromDraft, chooseSettings } from './lib/multiagentflow.mjs';
 import { PROJECT_OPENCODE_LOADER } from './lib/opencode.mjs';
 import { choosePacks } from './lib/packflow.mjs';
-import { findProjectRoot } from './lib/project.mjs';
+import { findProjectRoot, withoutCode } from './lib/project.mjs';
 import { bundledRules, unscopedBytes } from './lib/rules.mjs';
 import * as ui from './lib/tui.mjs';
 import { pathKey, readJson, samePath } from './lib/util.mjs';
@@ -339,7 +339,9 @@ async function install(flags) {
   } else {
     if (env.claude) {
       steps.push(`Claude Code'u bu projenin klasöründe aç (alt ya da üst klasörde legacies yüklenmez); açık bir oturumda ${ui.code('/reload-plugins')}.`);
-      steps.push(`İlk oturumda ${ui.code('/legacies:onboard')}: proje bir kez incelenip hafızası kurulur.`);
+      steps.push(withoutCode(projectRoot)
+        ? `İlk oturumda ${ui.code('/legacies:kickoff')} ve fikrin: ilk sürüm birlikte netleşir ve planlanır.`
+        : `İlk oturumda ${ui.code('/legacies:onboard')}: proje bir kez incelenip hafızası kurulur.`);
       steps.push(`Paketleri sonradan değiştirmek için: ${ui.code('legacies packs')}`);
     }
     if (done.includes('opencode')) steps.push("OpenCode'u bu projede yeniden aç; legacies skill'leri ve proje hafızası otomatik yüklenir.");

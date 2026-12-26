@@ -2,7 +2,7 @@ import path from 'node:path';
 import { graphIndex } from './codeindex.mjs';
 import { parseFrontmatter } from './frontmatter.mjs';
 import { findStale, groupByType, indexLine, loadNotes, verifiedSha } from './notes.mjs';
-import { commitsSince, isGitRepo, loadConfig, MEMORY_DIRNAME, statusShort } from './project.mjs';
+import { commitsSince, isGitRepo, loadConfig, MEMORY_DIRNAME, statusShort, withoutCode } from './project.mjs';
 import { checkpointFile } from './runtime.mjs';
 import { findCard, latestCards, readCard, shortId } from './sessions.mjs';
 import { clip, localStamp, oneLine, readText, toPosix } from './util.mjs';
@@ -87,7 +87,8 @@ function header(paths, source, projectFilled, harness, answerStyle) {
   // The multi-agent rules name Claude Code's Agent tool, so only Claude is told how to switch them.
   if (!cli) lines.push('- Kullanıcı çoklu ajan düzenini açmak, kapatmak ya da ayarlamak isterse: `legacies multiagent` (on [denge], off, set, role, status).');
   if (!projectFilled) {
-    lines.push(cli ? '- PROJECT.md henüz doldurulmamış; kullanıcı isterse koddan doldur.' : '- PROJECT.md henüz doldurulmamış; kullanıcı isterse /legacies:onboard ile proje bir kez incelenip kaydedilir.');
+    if (withoutCode(paths.root)) lines.push(`- Projede henüz kod yok. Kullanıcı yeni bir proje fikri anlatırsa ya da başlanan işi sürdürürse ${cli ? 'önce ilk sürümün kapsamını ve teknolojisini onunla netleştir' : '/legacies:kickoff'}.`);
+    else lines.push(cli ? '- PROJECT.md henüz doldurulmamış; kullanıcı isterse koddan doldur.' : '- PROJECT.md henüz doldurulmamış; kullanıcı isterse /legacies:onboard ile proje bir kez incelenip kaydedilir.');
   }
   return lines.join('\n');
 }

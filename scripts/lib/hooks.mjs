@@ -21,7 +21,7 @@ import { contentIndex, lookupContent } from './content.mjs';
 import { docIndex, lookupDocs } from './docindex.mjs';
 import { effectiveSettings, policyText } from './multiagent.mjs';
 import { findStale } from './notes.mjs';
-import { findProjectRoot, gitHead, hasMemory, isGitRepo, loadConfig, logSince, MEMORY_DIRNAME, memoryPaths, projectHome, sameMemory, statusShort } from './project.mjs';
+import { findProjectRoot, gitHead, hasMemory, isGitRepo, loadConfig, logSince, MEMORY_DIRNAME, memoryPaths, projectHome, sameMemory, statusShort, withoutCode } from './project.mjs';
 import {
   activeProjects,
   addActiveProject,
@@ -103,6 +103,9 @@ function setupHint(root, source, harness) {
     writeAtomic(file, JSON.stringify(hints));
   } catch {
     return null;
+  }
+  if (harness === 'claude' && withoutCode(root)) {
+    return additional('SessionStart', '[legacies] Bu projede henüz kod yok. Kullanıcı yeni bir proje fikri anlatırsa /legacies:kickoff ilk sürümü onunla netleştirir ve planlar; notlar yalnız bu bilgisayarda kalır.');
   }
   const how = harness !== 'claude' ? '`legacies init` çalıştırıp .legacies/PROJECT.md dosyasını koddan doldurarak' : '/legacies:onboard ile';
   return additional(

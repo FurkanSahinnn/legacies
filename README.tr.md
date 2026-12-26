@@ -27,7 +27,7 @@ Model çağırmıyor, kullanırken ağa bağlanmıyor (yalnız kurulum uv ve gra
 | **Node.js 18+** | Zorunlu | Hook'lar, CLI ve kurulum programı | macOS: `brew install node` · Linux: [nvm](https://github.com/nvm-sh/nvm) · Windows: `winget install OpenJS.NodeJS.LTS` |
 | **git** | Zorunlu | Bayatlık tespiti, `.git/info/exclude` | macOS: `xcode-select --install` · Linux: `sudo apt install git` · Windows: `winget install Git.Git` |
 | **Claude Code** | Claude kullanacaksan | Ana plugin, teknoloji paketleri ve Claude hook'ları. 2.1.308 ve sonrasıyla test edildi | macOS/Linux: `curl -fsSL https://claude.ai/install.sh \| bash` · Windows: `irm https://claude.ai/install.ps1 \| iex` |
-| **OpenCode 2** | OpenCode kullanacaksan | V2 server plugin adaptörü ve 15 çekirdek skill. 2.2.5 ve sonrasıyla test edildi | [opencode.ai/docs](https://opencode.ai/docs/) |
+| **OpenCode 2** | OpenCode kullanacaksan | V2 server plugin adaptörü ve 16 çekirdek skill. 2.2.5 ve sonrasıyla test edildi | [opencode.ai/docs](https://opencode.ai/docs/) |
 | **uv** | Kurulum programı kurar | graphify'ı (kod haritası) ve gerekirse onun Python'unu kurar | Elle gerekmez; yoksa kurulum programı sabit sürümünü (0.11.28) resmi kurucusuyla kurar |
 | **graphify** | Kurulum programı kurar | Kod haritası motoru | Elle gerekmez; sabit sürümü (0.9.93) bilgisayara bir kez, legacies'in veri klasörüne kurulur (~140 MB). Senin kurduğun bir graphify'a dokunulmaz |
 | **Codex CLI** | İsteğe bağlı | Codex adaptörü | Codex kuruluysa kurulum programı adaptörü önerir |
@@ -293,6 +293,8 @@ Kurulum yalnız senin için, yalnız bu bilgisayardadır. Repo değişmez: `.cla
 1. Projenin kök klasöründe Claude Code'u aç ve `/legacies:onboard` çalıştır. Proje bir kez incelenip kaydedilir.
 2. Bundan sonra her oturum bu hafızayla başlar.
 
+**Bir fikirden başlıyorsan:** boş klasörde `git init` ve `legacies setup` çalıştır, sonra `/legacies:kickoff <fikrin>` yaz. İlk sürümü tek tek sorularla netleştirir, teknolojiyi seninle seçer, nedenini kaydeder ve çalışan en küçük parçayı planlar. Spec'te ve planda onayını bekler; kod oluşunca sıra onboard'a gelir.
+
 Repodaki hiçbir dosya değişmez: `.legacies/` klasörü, commit'lenen `.gitignore` yerine `.git/info/exclude` dosyasıyla gizlenir.
 
 **Git worktree'leri:** `git worktree add` ile açılan klasörler (`claude --worktree` dahil) ana çalışma klasörünün hafızasını kullanır. Notlar ve devir kartları oraya yazılır, yani worktree silinince kaybolmaz. Notların güncelliği ise worktree'nin kendi dalına göre hesaplanır. Kendi `.legacies/` klasörü olan bir worktree onu kullanmayı sürdürür. Kod grafı ortaktır ve ana klasörün kodundan kurulur. Codex ve OpenCode adaptörleri klasör başına kurulur; bir worktree'de kullanmak için kurulum komutunu orada da çalıştır.
@@ -335,6 +337,7 @@ Süreç skill'leri [addyosmani/agent-skills](https://github.com/addyosmani/agent
 
 | Komut | Ne yapar |
 |---|---|
+| `/legacies:kickoff` | Henüz kodu olmayan proje için: fikri kısa bir spec'e, seninle seçilen teknolojiye, karar notlarına ve çalışan ilk parçanın planına götürür. Spec'te ve planda **onay bekler** |
 | `/legacies:spec` | Ne yapılacağını tek tek sorularla netleştirir, kısa bir spec yazar (`.legacies/specs/`), **onay bekler**. Sonraki adım `/legacies:plan` |
 | `/legacies:plan` | Gereksinimi ve riskleri çıkarır, kodu ve hafızayı tarayarak işi kabul kriterli küçük görevlere ve kontrol noktalarına böler (`.legacies/plans/`), **onay bekler** |
 | `/legacies:review-pr` | PR'ı (`gh`) ya da yerel diff'i dosya türüne göre uzman reviewer'lara dağıtır ve yalnızca ≥%80 güvenli bulguları raporlar |
@@ -499,7 +502,7 @@ Kuralların neredeyse tamamı **dosya türüne bağlıdır**: TypeScript kuralla
 
 `legacies setup`, OpenCode'u bulursa bu projeye `.opencode/plugins/legacies.js` yükleyicisini ekler. Dosya doğrudan bu checkout'taki V2 server plugin'ine işaret eder ve `.git/info/exclude` ile git'ten gizlenir. OpenCode ayar dosyaları ve diğer plugin'ler değiştirilmez.
 
-OpenCode adaptörü 15 çekirdek skill'i kaydeder; oturum başı hafızayı ve mesajla ilgili notları bağlama ekler, dosya değişikliklerini kaydeder, ortak güvenlik korumalarını uygular ve gerekli olduğunda bir kez devir kartı ister. Kullanıcının prompt metnini değiştirmez. Teknoloji paketleri ile Claude'a özel kural/ajan yönetimi şimdilik Claude/Codex yolunda kalır.
+OpenCode adaptörü 16 çekirdek skill'i kaydeder; oturum başı hafızayı ve mesajla ilgili notları bağlama ekler, dosya değişikliklerini kaydeder, ortak güvenlik korumalarını uygular ve gerekli olduğunda bir kez devir kartı ister. Kullanıcının prompt metnini değiştirmez. Teknoloji paketleri ile Claude'a özel kural/ajan yönetimi şimdilik Claude/Codex yolunda kalır.
 
 Elle yönetmek için projenin klasöründe:
 
@@ -515,7 +518,7 @@ Kurulumdan sonra OpenCode'u proje klasöründe yeniden başlat. `onboard`, `reca
 
 Hafıza düz Markdown olduğu için her AI okuyabilir. Codex desteği iki ayrı parçadır:
 
-1. **Plugin skill'leri:** Çekirdekteki 15 skill ve 72 skill taşıyan paketteki 195 skill, toplam 210 skill aynı kaynak dosyalarından Codex'e sunulur. Claude manifestleri ve hook'ları değiştirilmez.
+1. **Plugin skill'leri:** Çekirdekteki 16 skill ve 72 skill taşıyan paketteki 195 skill, toplam 211 skill aynı kaynak dosyalarından Codex'e sunulur. Claude manifestleri ve hook'ları değiştirilmez.
 2. **Proje hook'ları:** Hafızayı oturum başında yükleyen adaptör proje başınadır. `legacies setup` Codex'i bulursa adaptörü kendisi kurar.
 
 Marketplace'i ve çekirdeği Codex'e eklemek için:
@@ -603,7 +606,7 @@ claude plugin validate .
 npm run packs:build           # packs/ klasörünü catalog/registry.json, catalog/own/ ve yanındaki ECC
                               # kopyasından yeniden üretir ve marketplace.json'a yazar; bir yama tam bir
                               # kez eşleşmezse ya da kopuk atıf kalırsa durur
-npm run codex:build           # 210 skill için Codex uyumluluk manifestlerini ve ayrı marketplace'i üretir
+npm run codex:build           # 211 skill için Codex uyumluluk manifestlerini ve ayrı marketplace'i üretir
 ```
 
 GitHub Actions her pull request'te ve `main`'e her push'ta Windows, macOS ve Linux'ta `npm test` (Node 24; Linux'ta ayrıca 18, 22 ve 26) ile `claude plugin validate --strict .` çalıştırır: `.github/workflows/ci.yml`.
