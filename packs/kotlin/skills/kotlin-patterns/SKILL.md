@@ -228,8 +228,7 @@ val user = createUser(request).also { logger.info("Created user: ${it.id}") }
 
 // run: Execute a block with receiver (returns result)
 val result = connection.run {
-    prepareStatement(sql)
-    executeQuery()
+    prepareStatement(sql).executeQuery()
 }
 
 // with: Non-extension form of run
@@ -351,8 +350,10 @@ fun searchUsers(query: Flow<String>): Flow<List<User>> =
         .debounce(300.milliseconds)
         .distinctUntilChanged()
         .filter { it.length >= 2 }
-        .mapLatest { q -> userRepository.search(q) }
-        .catch { emit(emptyList()) }
+        .flatMapLatest { q ->
+            // catch inside: outside it, the first error would end the whole flow
+            flow { emit(userRepository.search(q)) }.catch { emit(emptyList()) }
+        }
 ```
 
 ### Cancellation and Cleanup
@@ -361,7 +362,7 @@ fun searchUsers(query: Flow<String>): Flow<List<User>> =
 // Good: Respect cancellation
 suspend fun processItems(items: List<Item>) {
     items.forEach { item ->
-        ensureActive() // Check cancellation before expensive work
+        currentCoroutineContext().ensureActive() // Check cancellation before expensive work
         processItem(item)
     }
 }
@@ -602,7 +603,7 @@ suspend fun createUser(request: CreateUserRequest): Result<User> = runCatching {
     )
     userRepository.save(user)
     user
-}
+}.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation
 
 // Good: Chain results
 val displayName = createUser(request)

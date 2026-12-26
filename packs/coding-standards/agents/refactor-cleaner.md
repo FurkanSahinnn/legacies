@@ -20,8 +20,8 @@ You are an expert refactoring specialist focused on code cleanup and consolidati
 
 ```bash
 npx knip                                    # Unused files, exports, dependencies
-npx depcheck                                # Unused npm dependencies
-npx ts-prune                                # Unused TypeScript exports
+npx knip --dependencies                     # Only unused npm dependencies
+npx knip --exports                          # Only unused exports
 npx eslint . --report-unused-disable-directives  # Unused eslint directives
 ```
 

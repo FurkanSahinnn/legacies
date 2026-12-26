@@ -56,7 +56,7 @@ class Post(Base):
 ```
 
 - Nullability follows the annotation: `Mapped[str]` is NOT NULL and `Mapped[str | None]` allows NULL. Don't contradict it with `nullable=`.
-- `default=` is applied by Python on ORM inserts only. `server_default=` lives in the DDL, so Core bulk inserts and other clients see it too.
+- `default=` is applied by SQLAlchemy, to ORM and Core inserts alike. `server_default=` lives in the DDL, so raw SQL and other clients see it too.
 - Put a naming convention on `MetaData` from day one. Alembic cannot reliably alter or drop unnamed constraints.
 - Index foreign-key columns yourself. PostgreSQL and SQLite do not do it for you.
 - Declare `back_populates` on both sides (`backref` is legacy). Use `lazy="raise"` (or `"raise_on_sql"`) on new relationships so a hidden lazy load fails in tests instead of becoming an N+1 in production.

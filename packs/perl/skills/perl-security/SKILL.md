@@ -50,7 +50,7 @@ use v5.36;
 # Good: Validate and untaint with a specific regex
 sub untaint_username($input) {
     if ($input =~ /^([a-zA-Z0-9_]{3,30})$/) {
-        return \$1;  # \$1 is untainted
+        return ${1};  # ${1} is untainted
     }
     die "Invalid username: must be 3-30 alphanumeric characters\n";
 }
@@ -58,7 +58,7 @@ sub untaint_username($input) {
 # Good: Validate and untaint a file path
 sub untaint_filename($input) {
     if ($input =~ m{^([a-zA-Z0-9._-]+)$}) {
-        return \$1;
+        return ${1};
     }
     die "Invalid filename: contains unsafe characters\n";
 }
@@ -66,7 +66,7 @@ sub untaint_filename($input) {
 # Bad: Overly permissive untainting (defeats the purpose)
 sub bad_untaint($input) {
     $input =~ /^(.*)$/s;
-    return \$1;  # Accepts ANYTHING — pointless
+    return ${1};  # Accepts ANYTHING — pointless
 }
 ```
 
@@ -87,14 +87,14 @@ sub validate_sort_field($field) {
 # Good: Validate with specific patterns
 sub validate_email($email) {
     if ($email =~ /^([a-zA-Z0-9._%+-]+\@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})$/) {
-        return \$1;
+        return ${1};
     }
     die "Invalid email address\n";
 }
 
 sub validate_integer($input) {
     if ($input =~ /^(-?\d{1,10})$/) {
-        return \$1 + 0;  # Coerce to number
+        return ${1} + 0;  # Coerce to number
     }
     die "Invalid integer\n";
 }
@@ -217,7 +217,8 @@ use v5.36;
 
 # Good: List form — no shell interpolation
 sub run_command(@cmd) {
-    system(@cmd) == 0
+    # Plain system(@cmd) still goes through a shell when @cmd has a single element
+    (system { $cmd[0] } @cmd) == 0
         or die "Command failed: @cmd\n";
 }
 
@@ -411,10 +412,6 @@ Always encode output for its context: `HTML::Entities::encode_entities()` for HT
 severity = 3
 theme = security + core
 
-# Require three-arg open
-[InputOutput::RequireThreeArgOpen]
-severity = 5
-
 # Require checked system calls
 [InputOutput::RequireCheckedSyscalls]
 functions = :builtins
@@ -427,10 +424,6 @@ severity = 5
 # Prohibit backtick operators
 [InputOutput::ProhibitBacktickOperators]
 severity = 4
-
-# Require taint checking in CGI
-[Modules::RequireTaintChecking]
-severity = 5
 
 # Prohibit two-arg open
 [InputOutput::ProhibitTwoArgOpen]

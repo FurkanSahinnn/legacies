@@ -103,7 +103,7 @@ export default function Project({ loaderData, actionData }: Route.ComponentProps
 - Loaders return plain values. Serialization covers what React passes from server to client components, including `Date`, `Map`, `Set` and promises. Return an un-awaited promise to stream it, then render with `<Suspense>` and `<Await>` or React's `use()`.
 - Loaders of all matched routes run in parallel. Don't make a child wait on parent data; load what each route needs, or share it through middleware context.
 - v8 passes `request` through untouched, so its URL can end in `.data`. Read the normalized URL from the `url` argument: `loader({ request, url })`.
-- After any action, every loader on the page revalidates. Export `shouldRevalidate` to skip expensive ones, and call `useRevalidator().revalidate()` for manual refreshes.
+- After a successful action, every loader on the page revalidates; a 4xx/5xx response from the action skips that by default. Export `shouldRevalidate` to skip expensive ones, and call `useRevalidator().revalidate()` for manual refreshes.
 
 ## Forms and fetchers
 

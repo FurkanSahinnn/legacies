@@ -81,35 +81,16 @@ For a tricky bug, a subagent can write the reproduction test from the bug descri
 
 **Test crashes and rollbacks at the real boundary.** A thrown exception is not a process that died, and a mocked transaction is not a database rollback: end a real process, roll back in a real database.
 
-**Arrange, act, assert,** with one concept per test:
-
-```typescript
-it('marks a task overdue once its deadline has passed', () => {
-  // Arrange
-  const task = createTask({ title: 'Report', deadline: new Date('2026-01-01') });
-
-  // Act
-  const result = checkOverdue(task, new Date('2026-01-02'));
-
-  // Assert
-  expect(result.isOverdue).toBe(true);
-});
-```
-
-TypeScript is shown; the shape is the same in any language.
-
 **DAMP over DRY in tests.** Each test should read as a complete specification on its own. Some repetition is fine when it saves the reader from chasing shared helpers.
 
 ## Anti-patterns
 
 | Anti-pattern | Problem | Fix |
 |---|---|---|
-| Testing implementation details | Breaks on refactor while behavior is unchanged | Test inputs and outputs |
 | Flaky tests (timing, order) | Erode trust in the suite | Deterministic assertions, isolated state; wait for a condition instead of sleeping |
 | Testing framework or library code | Spends effort on someone else's code | Test your own code |
 | Large snapshots nobody reviews | Break on any change, prove little | Snapshots only for stable serialized data |
 | Shared mutable state between tests | Pass alone, fail together | Each test sets up its own state |
-| Mocking everything | Green tests, broken production | Real, then fake, then stub, then mock |
 
 ## Rationalizations
 
@@ -119,17 +100,6 @@ TypeScript is shown; the shape is the same in any language.
 | "Too simple to test" | Simple code grows. The test documents the expected behavior. |
 | "I tested it manually" | A manual check doesn't persist; the next change can break it unnoticed. |
 | "It's just a prototype" | Prototypes become production code. |
-| "Let me run the suite again to be sure" | A repeat run on unchanged code adds nothing. Run it again after the next edit. |
-
-## Red flags
-
-- Code without a test for its behavior
-- A default test command used without checking what this repo runs
-- A new test that passes on its first run
-- "All tests pass" without a run in this session
-- A bug fix without a reproduction test
-- Tests skipped or disabled to get a green suite
-- The same command run twice with no code change in between
 
 ## Done when
 

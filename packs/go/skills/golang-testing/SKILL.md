@@ -208,7 +208,7 @@ func TestParallel(t *testing.T) {
     }
 
     for _, tt := range tests {
-        tt := tt // Capture range variable
+        tt := tt // Only needed when go.mod says go < 1.22
         t.Run(tt.name, func(t *testing.T) {
             t.Parallel() // Run subtests in parallel
             result := Process(tt.input)
@@ -231,6 +231,7 @@ func setupTestDB(t *testing.T) *sql.DB {
     if err != nil {
         t.Fatalf("failed to open database: %v", err)
     }
+    db.SetMaxOpenConns(1) // Each connection to :memory: is a separate, empty database
 
     // Cleanup when test finishes
     t.Cleanup(func() {
@@ -554,8 +555,9 @@ go test -race -coverprofile=coverage.out ./...
 ```go
 //go:generate mockgen -source=interface.go -destination=mock_interface.go
 
-// In coverage profile, exclude with build tags:
-// go test -cover -tags=!generate ./...
+// Filter generated files out of the coverage profile:
+// go test -coverprofile=coverage.out ./...
+// grep -v 'mock_' coverage.out > coverage.filtered.out
 ```
 
 ## HTTP Handler Testing
@@ -671,8 +673,8 @@ go test -timeout 30s ./...
 # Run benchmarks
 go test -bench=. -benchmem ./...
 
-# Run fuzzing
-go test -fuzz=FuzzParse -fuzztime=30s ./...
+# Run fuzzing (one package and one fuzz target at a time)
+go test -fuzz='^FuzzParseJSON$' -fuzztime=30s ./parser
 
 # Count test runs (for flaky test detection)
 go test -count=10 ./...
@@ -713,8 +715,8 @@ test:
 
     - name: Check coverage
       run: |
-        go tool cover -func=coverage.out | grep total | awk '{print \$3}' | \
-        awk -F'%' '{if (\$1 < 80) exit 1}'
+        go tool cover -func=coverage.out | grep total | awk '{print $(3)}' | \
+        awk -F'%' '{if ($(1) < 80) exit 1}'
 ```
 
 **Remember**: Tests are documentation. They show how your code is meant to be used. Write them clearly and keep them up to date.

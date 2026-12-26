@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { planCodexHooks, removeAgentsBlock, removeCodexHooks } from '../scripts/lib/codex.mjs';
+import { spawnSync } from 'node:child_process';
+import { launcherContents, launcherFiles, launchersCurrent, planCodexHooks, removeAgentsBlock, removeCodexHooks, removeLaunchers, scriptIn, writeLaunchers } from '../scripts/lib/codex.mjs';
+import { launcherScript } from '../scripts/lib/update.mjs';
 import { cli, commit, gitRepo, hook, initMemory, run, tempDir, write } from './helpers.mjs';
 
 const ECC_HOOKS = {
@@ -33,6 +35,13 @@ test('removeAgentsBlock drops the block an earlier version wrote and keeps the r
   const user = '# My rules\n\nBe concise.\n';
   const withBlock = `${user}\n<!-- legacies:start -->\n## legacies: project memory\n\n- Run legacies search first.\n<!-- legacies:end -->\n`;
   assert.equal(removeAgentsBlock(withBlock).trim(), user.trim());
+});
+
+test("removeAgentsBlock leaves the user's own blank lines alone", () => {
+  const before = '# Style\n\n```python\nimport os\n\n\ndef main():\n    pass\n```\n';
+  const after = '\n## Tests\n\nRun them.\n';
+  const block = '<!-- legacies:start -->\n- Run legacies search first.\n<!-- legacies:end -->\n';
+  assert.equal(removeAgentsBlock(`${before}\n${block}${after}`), `${before}${after}`);
 });
 
 // A Codex home with hooks turned on, plus a launcher folder, both thrown away after the test.
@@ -236,4 +245,52 @@ test('rules install writes nothing into the Claude config folder', () => {
   const install = cli(gitRepo(), ['rules', 'install'], { env: { CLAUDE_CONFIG_DIR: config } });
   assert.equal(install.status, 0, install.stderr);
   assert.deepEqual(fs.readdirSync(config), []);
+});
+
+// A path a shell would change inside double quotes. Windows allows no " in a file name. No backslash either:
+// Node itself refuses to run an ES module from such a path.
+const ODD_FOLDER = process.platform === 'win32' ? "a $HOME `id` o'k" : 'a $HOME `id` "q" o\'k';
+
+test('the launcher and the Codex hooks run a script whose path holds characters the shell expands', () => {
+  const script = write(tempDir(), path.join(ODD_FOLDER, 'legacies.mjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(1)));\n');
+  const bin = tempDir('legacies-bin-');
+  const before = process.env.LEGACIES_BIN_DIR;
+  process.env.LEGACIES_BIN_DIR = bin;
+  try {
+    writeLaunchers(script);
+    assert.ok(launchersCurrent(script));
+    assert.equal(path.resolve(launcherScript()), script, 'update reads the path back');
+    assert.ok(launcherFiles(script).includes(path.join(bin, 'legacies')), 'uninstall finds it');
+    const { command } = planCodexHooks({}, script).hooks.Stop[0].hooks[0];
+    if (process.platform !== 'win32') {
+      assert.deepEqual(JSON.parse(run(bin, path.join(bin, 'legacies'), ['a b', '$HOME'])), [script, 'a b', '$HOME']);
+      assert.deepEqual(JSON.parse(run(bin, 'sh', ['-c', command])), [script, 'hook', 'stop', '--harness', 'codex']);
+    }
+    assert.deepEqual(planCodexHooks(planCodexHooks({}, script), script), planCodexHooks({}, script), 'its own hooks are recognised');
+    removeLaunchers(script);
+    assert.deepEqual(fs.readdirSync(bin), []);
+  } finally {
+    if (before === undefined) delete process.env.LEGACIES_BIN_DIR;
+    else process.env.LEGACIES_BIN_DIR = before;
+  }
+});
+
+// cmd.exe reads a batch file in the console's code page, where the UTF-8 bytes of ş or ı are other characters,
+// and takes % for a variable.
+test('legacies.cmd runs a script whose path holds Turkish letters or a percent sign', () => {
+  const script = write(tempDir(), path.join("Şahin'in ığ 100%", 'legacies.mjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(1)));\n');
+  const text = launcherContents(script, 'win32')['legacies.cmd'];
+  assert.match(text, /^[\x20-\x7e\r\n]+$/, 'the same in every code page');
+  assert.equal(scriptIn(text), script);
+  // What cmd makes of the line: %% becomes %, and the quoted part is one argument.
+  const code = /^node -e "([^"]+)" -- %\*\r$/m.exec(text)[1].replace(/%%/g, '%');
+  assert.deepEqual(JSON.parse(run(tempDir(), process.execPath, ['-e', code, '--', '--json', 'a b'])), [script, '--json', 'a b']);
+  const plain = 'C:\\Users\\x\\legacies\\scripts\\legacies.mjs';
+  assert.equal(launcherContents(plain, 'win32')['legacies.cmd'], `@echo off\r\nnode "${plain}" %*\r\n`, 'any other path keeps the plain form');
+  if (process.platform !== 'win32') return;
+  const bin = tempDir('legacies-bin-');
+  fs.writeFileSync(path.join(bin, 'legacies.cmd'), text);
+  const res = spawnSync(`"${path.join(bin, 'legacies.cmd')}" --json "a b"`, { encoding: 'utf8', shell: true });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout), [script, '--json', 'a b']);
 });

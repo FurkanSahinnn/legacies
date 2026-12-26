@@ -237,6 +237,63 @@ test('the test-first reminder also reaches a project without legacies memory', (
   assert.match(text || '', TEST_FIRST);
 });
 
+// Whether the prompt gets the reminder, in a project without memory so nothing else is injected.
+function remindedPrompts(prompts) {
+  const root = gitRepo();
+  return prompts.filter((prompt) => TEST_FIRST.test(context(hook(root, 'user-prompt-submit', { prompt })) || ''));
+}
+
+test('a text fix, or a fix that is only named, gets no test-first reminder', () => {
+  const prompts = [
+    'fix the typo in the docs',
+    'Please fix a few typos in README.md and commit',
+    'There is a typo in the README, can you fix it?',
+    'fix the spelling mistakes on the landing page',
+    'README yazım hatasını düzelt',
+    'README\'de "Kurulm" yazıyor, yazım hatasını düzeltir misin?',
+    "Başlıktaki typo'yu düzelt",
+    'is there a fix version for this library?',
+    'delete the bug fix branch',
+    "bugfix branch'ini sil",
+    "bugfix/login-crash dalına geç",
+    'bu kütüphanenin düzeltme sürümü var mı?',
+    'tarih düzeltmesi nasıl çalışıyor',
+  ];
+  assert.deepEqual(remindedPrompts(prompts), []);
+});
+
+test('a request to fix behavior gets the reminder even beside a text fix or a named fix', () => {
+  const prompts = [
+    'fix the login bug and the README typo',
+    'fix the README typo and the login page',
+    'fix the login page, README typo can wait',
+    'fix the typo in getUser, it returns undefined',
+    'fix the typo in src/config.js',
+    'fix typo tolerance in the search',
+    'fix version parsing: 1.10 sorts before 1.9',
+    'I need a fix for the rounding in splitCents',
+    'the fix branch still crashes on login',
+    'apply the fix properly this time, the total is still off',
+    'the totals are off by one, can you fix it?',
+    "yazım hatasını ve login'i düzelt",
+    "README'deki yazım hatasını düzelt, giriş de açılmıyor",
+    'tarih düzeltmesi çalışmıyor, düzelt',
+    'tarih düzeltmesi neden yanlış çalışıyor',
+    'yazma hatasını düzelt',
+    "bugfix branch'inde toplamı düzeltelim",
+  ];
+  assert.deepEqual(remindedPrompts(prompts), prompts);
+});
+
+test('telling a text fix from a bug fix stays fast on a long prompt', () => {
+  const root = gitRepo();
+  for (const part of ['fix the typo ', 'a the fix ', 'bugfix/', 'duzeltme ', 'yazım ', 'typo\t', 'fix, ', 'miyor', ' '.repeat(50)]) {
+    const started = Date.now();
+    hook(root, 'user-prompt-submit', { prompt: `fix typo ${part.repeat(Math.ceil(300000 / part.length))}` });
+    assert.ok(Date.now() - started < 3000, `${JSON.stringify(part)} took ${Date.now() - started} ms`);
+  }
+});
+
 const KEEP_BEHAVIOR = /davranışını değiştirmeden sadeleştir/;
 
 test('a request to simplify or refactor asks to keep the behavior and name what differs', () => {

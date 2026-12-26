@@ -44,7 +44,7 @@ domain → core (or no dependencies)
 core → (nothing)
 ```
 
-**Critical**: `domain` must NEVER depend on `data`, `presentation`, or any framework. It contains pure Kotlin only.
+`domain` must never depend on `data`, `presentation`, or any framework. It contains pure Kotlin only.
 
 ## Domain Layer
 
@@ -117,13 +117,13 @@ class ItemRepositoryImpl(
             val remote = remoteDataSource.fetchItems(category)
             localDataSource.insertItems(remote.map { it.toEntity() })
             localDataSource.getItemsByCategory(category).map { it.toDomain() }
-        }
+        }.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation
     }
 
     override suspend fun saveItem(item: Item): Result<Unit> {
         return runCatching {
             localDataSource.insertItems(listOf(item.toEntity()))
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     override fun observeItems(): Flow<List<Item>> {
@@ -144,7 +144,7 @@ fun ItemEntity.toDomain() = Item(
     id = id,
     title = title,
     description = description,
-    tags = tags.split("|"),
+    tags = tags.split("|").filter { it.isNotEmpty() }, // "".split("|") is [""], not []
     status = Status.valueOf(status),
     category = category
 )
@@ -305,10 +305,11 @@ For KMP projects, use convention plugins to reduce build file duplication:
 // build-logic/src/main/kotlin/kmp-library.gradle.kts
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library") // Google's plugin; replaces androidTarget() on AGP 9
 }
 
 kotlin {
-    androidTarget()
+    android { /* namespace, compileSdk, minSdk */ }
     iosX64(); iosArm64(); iosSimulatorArm64()
     sourceSets {
         commonMain.dependencies { /* shared deps */ }

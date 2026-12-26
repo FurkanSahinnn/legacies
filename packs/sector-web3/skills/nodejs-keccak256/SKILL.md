@@ -41,7 +41,7 @@ const hash2 = keccak256(toUtf8Bytes('hello'));
 const topic = id('Transfer(address,address,uint256)');
 const packed = solidityPackedKeccak256(
   ['address', 'uint256'],
-  ['0x742d35Cc6634C0532925a3b8D4C9B569890FaC1c', 100n],
+  ['0x742d35cC6634c0532925A3b8D4C9b569890fAc1C', 100n],
 );
 ```
 
@@ -58,7 +58,7 @@ const hash = keccak256(toBytes('hello'));
 ```javascript
 const hash = web3.utils.keccak256('hello');
 const packed = web3.utils.soliditySha3(
-  { type: 'address', value: '0x742d35Cc6634C0532925a3b8D4C9B569890FaC1c' },
+  { type: 'address', value: '0x742d35cC6634c0532925A3b8D4C9b569890fAc1C' },
   { type: 'uint256', value: '100' },
 );
 ```
@@ -66,7 +66,7 @@ const packed = web3.utils.soliditySha3(
 ### Common patterns
 
 ```typescript
-import { id, keccak256, AbiCoder } from 'ethers';
+import { id, keccak256, AbiCoder, toUtf8Bytes } from 'ethers';
 
 const selector = id('transfer(address,uint256)').slice(0, 10);
 const typeHash = keccak256(toUtf8Bytes('Transfer(address from,address to,uint256 value)'));

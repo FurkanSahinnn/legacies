@@ -23,7 +23,7 @@ Automated verification system for healthcare application deployments. A single C
 
 The eval harness runs five test categories in order. The first three (CDSS Accuracy, PHI Exposure, Data Integrity) are CRITICAL gates requiring 100% pass rate — a single failure blocks deployment. The remaining two (Clinical Workflow, Integration) are HIGH gates requiring 95%+ pass rate.
 
-Each category maps to a Jest test path pattern. The CI pipeline runs CRITICAL gates with `--bail` (stop on first failure) and enforces coverage thresholds with `--coverage --coverageThreshold`.
+Each category maps to a Jest test path pattern, passed as a positional argument: Jest 30 renamed `--testPathPattern` to `--testPathPatterns`. The CI pipeline runs CRITICAL gates with `--bail` (stop on first failure) and enforces coverage thresholds with `--coverage --coverageThreshold`.
 
 ### Eval Categories
 
@@ -32,7 +32,7 @@ Each category maps to a Jest test path pattern. The CI pipeline runs CRITICAL ga
 Tests all clinical decision support logic: drug interaction pairs (both directions), dose validation rules, clinical scoring vs published specs, no false negatives, no silent failures.
 
 ```bash
-npx jest --testPathPattern='tests/cdss' --bail --ci --coverage
+npx jest tests/cdss --bail --ci --coverage
 ```
 
 **2. PHI Exposure (CRITICAL — 100% required)**
@@ -40,7 +40,7 @@ npx jest --testPathPattern='tests/cdss' --bail --ci --coverage
 Tests for protected health information leaks: API error responses, console output, URL parameters, browser storage, cross-facility isolation, unauthenticated access, service role key absence.
 
 ```bash
-npx jest --testPathPattern='tests/security/phi' --bail --ci
+npx jest tests/security/phi --bail --ci
 ```
 
 **3. Data Integrity (CRITICAL — 100% required)**
@@ -48,7 +48,7 @@ npx jest --testPathPattern='tests/security/phi' --bail --ci
 Tests clinical data safety: locked encounters, audit trail entries, cascade delete protection, concurrent edit handling, no orphaned records.
 
 ```bash
-npx jest --testPathPattern='tests/data-integrity' --bail --ci
+npx jest tests/data-integrity --bail --ci
 ```
 
 **4. Clinical Workflow (HIGH — 95%+ required)**
@@ -57,7 +57,7 @@ Tests end-to-end flows: encounter lifecycle, template rendering, medication sets
 
 ```bash
 tmp_json=$(mktemp)
-npx jest --testPathPattern='tests/clinical' --ci --json --outputFile="$tmp_json" || true
+npx jest tests/clinical --ci --json --outputFile="$tmp_json" || true
 total=$(jq '.numTotalTests // 0' "$tmp_json")
 passed=$(jq '.numPassedTests // 0' "$tmp_json")
 if [ "$total" -eq 0 ]; then
@@ -74,7 +74,7 @@ Tests external systems: HL7 message parsing (v2.x), FHIR validation, lab result 
 
 ```bash
 tmp_json=$(mktemp)
-npx jest --testPathPattern='tests/integration' --ci --json --outputFile="$tmp_json" || true
+npx jest tests/integration --ci --json --outputFile="$tmp_json" || true
 total=$(jq '.numTotalTests // 0' "$tmp_json")
 passed=$(jq '.numPassedTests // 0' "$tmp_json")
 if [ "$total" -eq 0 ]; then
@@ -113,20 +113,20 @@ jobs:
 
       # CRITICAL gates — 100% required, bail on first failure
       - name: CDSS Accuracy
-        run: npx jest --testPathPattern='tests/cdss' --bail --ci --coverage --coverageThreshold='{"global":{"branches":80,"functions":80,"lines":80}}'
+        run: npx jest tests/cdss --bail --ci --coverage --coverageThreshold='{"global":{"branches":80,"functions":80,"lines":80}}'
 
       - name: PHI Exposure Check
-        run: npx jest --testPathPattern='tests/security/phi' --bail --ci
+        run: npx jest tests/security/phi --bail --ci
 
       - name: Data Integrity
-        run: npx jest --testPathPattern='tests/data-integrity' --bail --ci
+        run: npx jest tests/data-integrity --bail --ci
 
       # HIGH gates — 95%+ required, custom threshold check
       # HIGH gates — 95%+ required
       - name: Clinical Workflows
         run: |
           TMP_JSON=$(mktemp)
-          npx jest --testPathPattern='tests/clinical' --ci --json --outputFile="$TMP_JSON" || true
+          npx jest tests/clinical --ci --json --outputFile="$TMP_JSON" || true
           TOTAL=$(jq '.numTotalTests // 0' "$TMP_JSON")
           PASSED=$(jq '.numPassedTests // 0' "$TMP_JSON")
           if [ "$TOTAL" -eq 0 ]; then
@@ -141,7 +141,7 @@ jobs:
       - name: Integration Compliance
         run: |
           TMP_JSON=$(mktemp)
-          npx jest --testPathPattern='tests/integration' --ci --json --outputFile="$TMP_JSON" || true
+          npx jest tests/integration --ci --json --outputFile="$TMP_JSON" || true
           TOTAL=$(jq '.numTotalTests // 0' "$TMP_JSON")
           PASSED=$(jq '.numPassedTests // 0' "$TMP_JSON")
           if [ "$TOTAL" -eq 0 ]; then
@@ -168,16 +168,16 @@ jobs:
 ### Example 1: Run All Critical Gates Locally
 
 ```bash
-npx jest --testPathPattern='tests/cdss' --bail --ci --coverage && \
-npx jest --testPathPattern='tests/security/phi' --bail --ci && \
-npx jest --testPathPattern='tests/data-integrity' --bail --ci
+npx jest tests/cdss --bail --ci --coverage && \
+npx jest tests/security/phi --bail --ci && \
+npx jest tests/data-integrity --bail --ci
 ```
 
 ### Example 2: Check HIGH Gate Pass Rate
 
 ```bash
 tmp_json=$(mktemp)
-npx jest --testPathPattern='tests/clinical' --ci --json --outputFile="$tmp_json" || true
+npx jest tests/clinical --ci --json --outputFile="$tmp_json" || true
 jq '{
   passed: (.numPassedTests // 0),
   total: (.numTotalTests // 0),

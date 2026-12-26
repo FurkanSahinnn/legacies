@@ -3,8 +3,14 @@ import path from 'node:path';
 import { parseFrontmatter, stringifyFrontmatter } from './frontmatter.mjs';
 import { dateStamp, ensureDir, localStamp, mtimeMs, readText, writeAtomic } from './util.mjs';
 
+// A UUIDv7 (Codex) starts with its time: two sessions of the same minute share those digits, so its random
+// end names the card.
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function shortId(sessionId) {
-  return String(sessionId || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || 'nosession';
+  const id = String(sessionId || '');
+  const plain = id.replace(/[^A-Za-z0-9]/g, '');
+  return (UUID_V7.test(id) ? plain.slice(-8) : plain.slice(0, 8)) || 'nosession';
 }
 
 export function listCards(paths) {

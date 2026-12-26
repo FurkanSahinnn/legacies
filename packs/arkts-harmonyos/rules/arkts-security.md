@@ -44,9 +44,10 @@ Before calling system APIs, verify:
 ### Runtime Permission Request
 
 ```typescript
-import { abilityAccessCtrl, bundleManager, Permissions } from '@kit.AbilityKit';
+import { abilityAccessCtrl, bundleManager, common, Permissions } from '@kit.AbilityKit';
 
-async function checkAndRequestPermission(permission: Permissions): Promise<boolean> {
+// Pass this.getUIContext().getHostContext() as common.UIAbilityContext; the global getContext() is deprecated since API 18
+async function checkAndRequestPermission(context: common.UIAbilityContext, permission: Permissions): Promise<boolean> {
   const atManager = abilityAccessCtrl.createAtManager();
   const bundleInfo = await bundleManager.getBundleInfoForSelf(
     bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION
@@ -58,14 +59,14 @@ async function checkAndRequestPermission(permission: Permissions): Promise<boole
     return true;
   }
 
-  const result = await atManager.requestPermissionsFromUser(getContext(), [permission]);
+  const result = await atManager.requestPermissionsFromUser(context, [permission]);
   return result.authResults[0] === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
 }
 ```
 
 ## Secret Management
 
-- **NEVER** hardcode API keys, tokens, or passwords in `.ets`/`.ts` source files
+- Never hardcode API keys, tokens, or passwords in `.ets`/`.ts` source files
 - Use HarmonyOS Preferences API for non-sensitive configuration
 - Use HarmonyOS Keystore for sensitive credentials
 - Environment-specific configs should be managed via build profiles
@@ -81,20 +82,24 @@ const endpoint = BuildProfile.API_ENDPOINT;
 // GOOD: use HUKS to encrypt/decrypt data without exposing key material
 import { huks } from '@kit.UniversalKeystoreKit';
 async function decryptWithKeystore(alias: string, nonce: Uint8Array, aad: Uint8Array, cipherData: Uint8Array): Promise<Uint8Array> {
+  // GCM encryption appends the 16-byte authentication tag; decryption needs it as a separate parameter
+  const tagStart = cipherData.length - 16;
   const options: huks.HuksOptions = {
     properties: [
       { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },
+      { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 }, // as generated
       { tag: huks.HuksTag.HUKS_TAG_PURPOSE, value: huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_DECRYPT },
       { tag: huks.HuksTag.HUKS_TAG_BLOCK_MODE, value: huks.HuksCipherMode.HUKS_MODE_GCM },
       { tag: huks.HuksTag.HUKS_TAG_PADDING, value: huks.HuksKeyPadding.HUKS_PADDING_NONE },
       { tag: huks.HuksTag.HUKS_TAG_NONCE, value: nonce },
-      { tag: huks.HuksTag.HUKS_TAG_ASSOCIATED_DATA, value: aad }
+      { tag: huks.HuksTag.HUKS_TAG_ASSOCIATED_DATA, value: aad },
+      { tag: huks.HuksTag.HUKS_TAG_AE_TAG, value: cipherData.slice(tagStart) }
     ],
-    inData: cipherData
+    inData: cipherData.slice(0, tagStart)
   };
   const handle = await huks.initSession(alias, options);
   const result = await huks.finishSession(handle.handle, options);
-  return result.outData;
+  return result.outData as Uint8Array;
 }
 ```
 
@@ -106,9 +111,11 @@ async function decryptWithKeystore(alias: string, nonce: Uint8Array, aad: Uint8A
 
 ```typescript
 // Validate before navigation
+import { url } from '@kit.ArkTS';
+
 function handleDeepLink(uri: string): void {
   const allowedPaths: string[] = ['detail', 'settings', 'profile'];
-  const parsed = new URL(uri);
+  const parsed = url.URL.parseURL(uri);
   const path = parsed.pathname.replace('/', '');
 
   if (!allowedPaths.includes(path)) {
@@ -129,7 +136,7 @@ function handleDeepLink(uri: string): void {
 
 ## Data Storage Security
 
-- Use encrypted preferences for sensitive local data
+- Use Asset Store Kit for short secrets and an encrypted RDB or KV store for other sensitive local data (Preferences has no encryption)
 - Clear sensitive data from memory when no longer needed
 - Implement proper data lifecycle management
 - Consider data classification (public, internal, confidential) when choosing storage mechanisms

@@ -1,5 +1,5 @@
 // The instruction files a project keeps for itself (CLAUDE.md, AGENTS.md). legacies only reads them, for
-// the doctor; writing them is up to the user, with the `instructions` skill.
+// the doctor; writing them is up to the user, with the host's own /init.
 import path from 'node:path';
 import { exists, pathKey, readText, toPosix } from './util.mjs';
 
@@ -36,7 +36,7 @@ function longFileLines(root, names) {
     const count = lineCount(readText(file, ''));
     if (count <= MAX_LINES || seen.has(pathKey(file))) continue;
     seen.add(pathKey(file));
-    lines.push(`⚠ ${name} ${count} satır; önerilen en fazla ${MAX_LINES}. Sadeleştirmek için /legacies:instructions (Codex'te $legacies:instructions); eskimiş ve çelişen kuralları Claude Code'da /doctor prompt-audit de bulur.`);
+    lines.push(`⚠ ${name} ${count} satır; önerilen en fazla ${MAX_LINES}. Kısaltılmasını Claude'dan ya da Codex'ten iste; eskimiş ve çelişen kuralları Claude Code'da /doctor prompt-audit bulur.`);
   }
   return lines;
 }
@@ -49,7 +49,7 @@ function unreadAgentsLine(root, names) {
   if (!names.length || !exists(agents) || names.some((name) => leadsTo(path.join(root, name), target))) return [];
   const [name] = names;
   const line = `@${toPosix(path.relative(path.dirname(path.join(root, name)), agents))}`;
-  return [`⚠ Claude Code ${AGENTS_FILE} dosyasını okumuyor: yanında ${name} var ve onu içe aktarmıyor. ${name} dosyasına \`${line}\` satırını ekle ya da /legacies:instructions çalıştır.`];
+  return [`⚠ Claude Code ${AGENTS_FILE} dosyasını okumuyor: yanında ${name} var ve onu içe aktarmıyor. ${name} dosyasına \`${line}\` satırını ekle.`];
 }
 
 // What is worth telling about these files; empty when there is nothing.

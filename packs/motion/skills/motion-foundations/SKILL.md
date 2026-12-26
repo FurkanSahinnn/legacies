@@ -44,7 +44,7 @@ input delay is worse than no animation.
 These are non-negotiable. They apply to every component in the system.
 
 1. **Use `motion/react` only.** Never import from `framer-motion`. Never mix the two in the same tree.
-2. **`initial` must match server output.** If the server renders `opacity: 1`, the `initial` prop must also be `opacity: 1`. No exceptions.
+2. **`initial` must be the same on server and client.** Motion writes `initial` into the server HTML, so a fixed value such as `opacity: 0` hydrates cleanly. A value that depends on `window`, `matchMedia` or the device does not.
 3. **Reduced motion overrides everything.** When `useReducedMotion()` returns `true` or `prefersReduced` is `true`, all transforms are disabled. Opacity-only fades at ≤ 0.2s are the only permitted fallback.
 4. **Never animate layout properties.** `width`, `height`, `top`, `left`, `margin`, `padding` are banned from `animate`. Use `transform` and `opacity` only.
 5. **All token values come from `motionTokens`.** Hardcoded durations and easings in component files are forbidden.
@@ -115,7 +115,7 @@ export const motionTokens = {
     press:  0.95,
     pop:    1.04,
   },
-}
+} as const // keeps easings as tuples, which Motion's types require
 
 export const springs = {
   snappy:  { type: "spring", stiffness: 300, damping: 30 },
@@ -123,13 +123,15 @@ export const springs = {
   bouncy:  { type: "spring", stiffness: 400, damping: 10 },
   instant: { type: "spring", stiffness: 600, damping: 35 },
   release: { type: "spring", stiffness: 200, damping: 20, restDelta: 0.001 },
-}
+} as const // keeps type: "spring" a literal
 ```
 
 ### Runtime flags
 
 ```ts
 // lib/motion-config.ts
+import { motionTokens } from "./motion-tokens"
+
 export const motionConfig = {
   isLowEnd() {
     return (
@@ -200,21 +202,17 @@ export function useSafeMotion(fullY: number = 16) {
 
 ### SSR / hydration safety
 
-**Rule: `initial` must always match what the server renders.**
+**Rule: `initial` must not depend on client-only values.**
 
 ```tsx
-// WRONG — server renders opacity:1 but initial says 0 → hydration mismatch
+// WRONG — the server and the browser compute different values → hydration mismatch
+<motion.div initial={{ y: typeof window === "undefined" ? 0 : 16 }} animate={{ y: 0 }} />
+
+// CORRECT — Motion server-renders opacity: 0, then animates after hydration
 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} />
 
-// CORRECT — use AnimatePresence or defer to client mount
-"use client"
-const [mounted, setMounted] = useState(false)
-useEffect(() => setMounted(true), [])
-
-<motion.div
-  initial={{ opacity: mounted ? 0 : 1 }}
-  animate={{ opacity: 1 }}
-/>
+// Content that must be readable before JS runs: skip the entrance
+<motion.div initial={false} animate={{ opacity: 1 }} />
 ```
 
 ## Code Examples
@@ -237,7 +235,7 @@ interface FadeInCardProps {
 }
 
 export function FadeInCard({ children, delay = 0 }: FadeInCardProps) {
-  // SSR guard — initial must match server output (opacity: 1)
+  // SSR guard — shouldAnimate() reads window, so decide only after mount
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
 
@@ -282,7 +280,7 @@ This skill does **not** cover:
 | Anti-pattern | Rule violated | Fix |
 | --------------------------------------- | ------- | ------------------------------- |
 | `import { motion } from "framer-motion"` | Rule 1 | Use `motion/react` |
-| `initial={{ opacity: 0 }}` on SSR component | Rule 2 | Add mount guard |
+| `initial` computed from `window` or `matchMedia` | Rule 2 | Use a fixed value, or decide after mount |
 | Skipping `useReducedMotion` check | Rule 3 | Use `useSafeMotion` hook |
 | `animate={{ width: "100%" }}` | Rule 4 | Use `scaleX` transform instead |
 | `transition={{ duration: 0.4 }}` inline | Rule 5 | Use `motionTokens.duration.normal` |

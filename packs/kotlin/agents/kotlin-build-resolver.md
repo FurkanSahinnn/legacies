@@ -62,8 +62,8 @@ Run these in order:
 # Force refresh dependencies
 ./gradlew build --refresh-dependencies
 
-# Clear project-local Gradle build cache
-./gradlew clean && rm -rf .gradle/build-cache/
+# Rebuild without the build cache (it lives in ~/.gradle/caches/build-cache-1, not in the project)
+./gradlew clean build --no-build-cache
 
 # Check Gradle version compatibility
 ./gradlew --version

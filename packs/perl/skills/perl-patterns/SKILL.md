@@ -180,6 +180,7 @@ Prefer Moo for lightweight, modern OO. Use Moose only when its metaprotocol is n
 ```perl
 # Good: Moo class
 package User;
+use v5.36;
 use Moo;
 use Types::Standard qw(Str Int ArrayRef);
 use namespace::autoclean;
@@ -220,6 +221,7 @@ sub name { return $_[0]->{name} }
 
 ```perl
 package Role::Serializable;
+use v5.36;
 use Moo::Role;
 use JSON::MaybeXS qw(encode_json);
 requires 'TO_HASH';
@@ -273,7 +275,7 @@ if ($line =~ $log_re) {
 
 # Bad: Positional captures (hard to maintain)
 if ($line =~ /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+\[(\w+)\]\s+(.+)$/) {
-    say "Time: \$1, Level: \$2";
+    say "Time: ${1}, Level: ${2}";
 }
 ```
 
@@ -318,7 +320,6 @@ my %subset;
 my @first_two = $config->{database}{options}->@[0, 1];
 
 # Multi-variable for loop (experimental in 5.36, stable in 5.40)
-use feature 'for_list';
 no warnings 'experimental::for_list';
 for my ($key, $val) (%$config) {
     say "$key => $val";
@@ -344,7 +345,7 @@ sub read_file($path) {
 }
 
 # Bad: Two-arg open (shell injection risk, see perl-security)
-open FH, $path;            # NEVER do this
+open FH, $path;            # A path like "rm -rf x |" runs as a command
 open FH, "< $path";        # Still bad — user data in mode string
 ```
 
@@ -463,7 +464,7 @@ on test => sub {
 | `%{ $ref }` | `$ref->%*` |
 | `open FH, "< $file"` | `open my $fh, '<:encoding(UTF-8)', $file` |
 | `blessed hashref` | `Moo` class with types |
-| `\$1, \$2, \$3` | `$+{name}` (named captures) |
+| `${1}, ${2}, ${3}` | `$+{name}` (named captures) |
 | `eval { }; if ($@)` | `Try::Tiny` or native `try/catch` (5.40+) |
 | `BEGIN { require Exporter; }` | `use Exporter 'import';` |
 | Manual file ops | `Path::Tiny` |
@@ -474,7 +475,7 @@ on test => sub {
 
 ```perl
 # 1. Two-arg open (security risk)
-open FH, $filename;                     # NEVER
+open FH, $filename;                     # Global handle, mode taken from the name
 
 # 2. Indirect object syntax (ambiguous parsing)
 my $obj = new Foo(bar => 1);            # Bad

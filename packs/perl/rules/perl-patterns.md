@@ -17,6 +17,7 @@ Use **DBI** or **DBIx::Class** behind an interface:
 
 ```perl
 package MyApp::Repo::User;
+use v5.36;
 use Moo;
 
 has dbh => (is => 'ro', required => 1);

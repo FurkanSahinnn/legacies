@@ -62,8 +62,8 @@ mvn clean test
 # Generate coverage report
 mvn jacoco:report
 
-# Enforce coverage threshold (80%)
-mvn jacoco:check
+# Enforce coverage threshold (80%); @check is the id of the execution that holds the rules
+mvn jacoco:check@check
 
 # Or with Gradle
 ./gradlew test jacocoTestReport jacocoTestCoverageVerification
@@ -176,17 +176,14 @@ Review `target/dependency-check-report.html` for CVEs.
 ### Quarkus Security Audit
 
 ```bash
-# Check vulnerable extensions
-mvn quarkus:audit
-
-# List all extensions
-mvn quarkus:list-extensions
+# List the extensions in use
+mvn quarkus:list-extensions -Dinstalled
 ```
 
 ### OWASP ZAP (API Security Testing)
 
 ```bash
-docker run -t ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py \
+docker run --network host -t ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py \
   -t http://localhost:8080/q/openapi \
   -f openapi
 ```
@@ -332,11 +329,11 @@ grype myorg/my-quarkus-app:1.0.0
 ## Phase 9: Configuration Validation
 
 ```bash
-# Check all configuration properties
+# Show the platform BOMs and extensions in use
 mvn quarkus:info
 
-# List all config sources
-curl http://localhost:8080/q/dev/io.quarkus.quarkus-vertx-http/config
+# Configuration properties and their sources: Dev UI, in dev mode only
+# http://localhost:8080/q/dev-ui
 ```
 
 ### Environment-Specific Checks
@@ -408,7 +405,7 @@ echo "=== Phase 2: Static Analysis ==="
 mvn checkstyle:check pmd:check spotbugs:check
 
 echo "=== Phase 3: Tests + Coverage ==="
-mvn test jacoco:report jacoco:check
+mvn test jacoco:report jacoco:check@check
 
 echo "=== Phase 4: Security Scan ==="
 mvn org.owasp:dependency-check-maven:check
@@ -454,7 +451,7 @@ jobs:
         run: mvn clean verify -DskipTests
 
       - name: Test with Coverage
-        run: mvn test jacoco:report jacoco:check
+        run: mvn test jacoco:report jacoco:check@check
 
       - name: Security Scan
         run: mvn org.owasp:dependency-check-maven:check

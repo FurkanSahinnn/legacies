@@ -96,6 +96,7 @@ secondsAgos[1] = 0;
 int24 twapTick = int24(
     (tickCumulatives[1] - tickCumulatives[0]) / int56(uint56(30 minutes))
 );
+// TickMath: the npm release of v3-core needs Solidity <0.8; take it from the repository's 0.8 branch
 uint160 sqrtPriceX96 = TickMath.getSqrtRatioAtTick(twapTick);
 ```
 
@@ -119,9 +120,9 @@ function swap(
 ### Safe reserve math
 
 ```solidity
-import {FullMath} from "@uniswap/v3-core/contracts/libraries/FullMath.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
-uint256 result = FullMath.mulDiv(a, b, c);
+uint256 result = Math.mulDiv(a, b, c);
 ```
 
 For large reserve math, avoid naive `a * b / c` when overflow risk exists.
@@ -159,7 +160,7 @@ Prefer explicit acceptance for ownership transfer and gate every privileged path
 pip install slither-analyzer
 slither . --exclude-dependencies
 
-echidna-test . --contract YourAMM --config echidna.yaml
+echidna . --contract YourAMM --config echidna.yaml
 
 forge test --fuzz-runs 10000
 ```

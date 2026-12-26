@@ -237,8 +237,8 @@ Clang + llvm-cov:
 ```bash
 cmake -S . -B build-llvm -DENABLE_COVERAGE=ON -DCMAKE_CXX_COMPILER=clang++
 cmake --build build-llvm -j
-LLVM_PROFILE_FILE="build-llvm/default.profraw" ctest --test-dir build-llvm
-llvm-profdata merge -sparse build-llvm/default.profraw -o build-llvm/default.profdata
+LLVM_PROFILE_FILE="$PWD/build-llvm/%p.profraw" ctest --test-dir build-llvm   # absolute path, one file per test process
+llvm-profdata merge -sparse build-llvm/*.profraw -o build-llvm/default.profdata
 llvm-cov report build-llvm/example_tests -instr-profile=build-llvm/default.profdata
 ```
 
@@ -320,5 +320,5 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
 ## Alternatives to GoogleTest
 
-- **Catch2**: header-only, expressive matchers
+- **Catch2**: expressive matchers (v3 is a compiled library, v2 was header-only)
 - **doctest**: lightweight, minimal compile overhead

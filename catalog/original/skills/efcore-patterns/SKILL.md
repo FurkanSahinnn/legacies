@@ -5,7 +5,7 @@ description: EF Core 10 (LTS) data access, with notes for EF Core 8 and 9, cover
 
 # EF Core Patterns
 
-This skill targets EF Core 10, released November 2025. It is an LTS release, supported until November 10, 2028, and requires .NET 10. EF Core 8 (LTS) and EF Core 9 (STS) both lose support on November 10, 2026. EF Core 11 is at RC and ships in November 2026. Check the package version in the `.csproj` before using an API from a specific version. DI, async and general C# style are covered by the `dotnet-patterns` skill; xUnit, `WebApplicationFactory` and Testcontainers basics are covered by the `csharp-testing` skill.
+This skill targets EF Core 10, released November 2025. It is an LTS release, supported until November 10, 2028, and requires .NET 10. EF Core 8 (LTS) and EF Core 9 (STS) both went out of support on November 10, 2026. EF Core 11 (STS) was released in November 2026 and requires .NET 11. Check the package version in the `.csproj` before using an API from a specific version. DI, async and general C# style are covered by the `dotnet-patterns` skill; xUnit, `WebApplicationFactory` and Testcontainers basics are covered by the `csharp-testing` skill.
 
 ## What changed per version
 

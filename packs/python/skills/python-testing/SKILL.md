@@ -362,7 +362,7 @@ markers =
 ### Mocking Functions
 
 ```python
-from unittest.mock import patch, Mock
+from unittest.mock import Mock, PropertyMock, mock_open, patch
 
 @patch("mypackage.external_api_call")
 def test_with_mock(api_call_mock):
@@ -384,7 +384,7 @@ def test_database_connection(connect_mock):
     connect_mock.return_value = MockConnection()
 
     db = Database()
-    db.connect()
+    db.connect("localhost")
 
     connect_mock.assert_called_once_with("localhost")
 ```
@@ -426,8 +426,8 @@ def test_autospec(db_mock):
     db = db_mock.return_value
     db.query("SELECT * FROM users")
 
-    # This would fail if DBConnection doesn't have query method
-    db_mock.assert_called_once()
+    # The call above would fail if DBConnection doesn't have a query method
+    db.query.assert_called_once()
 ```
 
 ### Mock Class Instances
@@ -486,7 +486,9 @@ async def test_async_with_fixture(async_client):
 ### Async Fixture
 
 ```python
-@pytest.fixture
+import pytest_asyncio
+
+@pytest_asyncio.fixture  # plain @pytest.fixture fails in strict mode, the default
 async def async_client():
     """Async fixture providing async test client."""
     app = create_app()
@@ -666,7 +668,7 @@ class TestUserService:
 @pytest.fixture
 def client():
     app = create_app(testing=True)
-    return app.test_client()
+    return app.test_client()  # Flask; with FastAPI use TestClient(app) and response.json()
 
 def test_get_user(client):
     response = client.get("/api/users/1")
@@ -687,12 +689,12 @@ def test_create_user(client):
 ```python
 @pytest.fixture
 def db_session():
-    """Create a test database session."""
-    session = Session(bind=engine)
-    session.begin_nested()
-    yield session
-    session.rollback()
-    session.close()
+    """Create a test database session that rolls back, even after commit()."""
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
+            yield session
+        transaction.rollback()
 
 def test_create_user(db_session):
     user = User(name="Alice", email="alice@example.com")

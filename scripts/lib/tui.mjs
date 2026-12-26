@@ -3,6 +3,11 @@
 import readline from 'node:readline';
 
 const out = process.stdout;
+// The reader of a pipe may leave early (`legacies packs off react | head`). The steps still run to their end:
+// stopping there would leave the change half made.
+out.on('error', (err) => {
+  if (err.code !== 'EPIPE') throw err;
+});
 export const interactive = Boolean(process.stdin.isTTY && out.isTTY);
 const colorOn = Boolean(out.isTTY) && !('NO_COLOR' in process.env) && process.env.TERM !== 'dumb';
 const unicode =
@@ -41,6 +46,8 @@ export const visibleLength = (s) => [...String(s).replace(ANSI, '')].length;
 const hideCursor = () => interactive && write('\x1b[?25l');
 const showCursor = () => interactive && write('\x1b[?25h');
 process.on('exit', showCursor);
+// Ctrl+C outside a prompt ends the process with a signal, which runs no exit handler.
+if (interactive) process.once('SIGINT', () => process.exit(130));
 
 // Violet → blue → cyan → green, sampled per character.
 const STOPS = [
@@ -160,7 +167,8 @@ export async function task(name, fn, { minMs = 320, progress = null } = {}) {
     hideCursor();
     timer = setInterval(() => {
       frame = (frame + 1) % FRAMES.length;
-      write(`\r   ${gradient(FRAMES[frame], frame / FRAMES.length)} ${title}\x1b[K`);
+      // One row at most: \r cannot go back over a title that wrapped.
+      write(`\r   ${gradient(FRAMES[frame], frame / FRAMES.length)} ${fit(title, (out.columns || 80) - 6)}\x1b[K`);
     }, 80);
   }
   let result;
@@ -240,7 +248,7 @@ function answered(question, answer) {
 
 function cancelled() {
   showCursor();
-  write(`\n   ${c.yellow(sym.warn)} İptal edildi; hiçbir şey değiştirilmedi.\n`);
+  write(`\n   ${c.yellow(sym.warn)} İptal edildi; bu seçim uygulanmadı.\n`);
   process.exit(130);
 }
 
@@ -268,7 +276,21 @@ function onKeys(handler) {
   });
 }
 
-const fit = (text, room) => (visibleLength(text) <= room ? text : `${[...text].slice(0, Math.max(room - 1, 1)).join('')}…`);
+// Only visible characters are cut; the colour codes stay, so what a cut hint opened is closed again.
+function fit(text, room) {
+  if (visibleLength(text) <= room) return text;
+  let left = Math.max(room - 1, 1);
+  const parts = text.split(/(\x1b\[[0-9;?]*[A-Za-z])/).map((part, i) => {
+    if (i % 2) return part;
+    const kept = [...part].slice(0, left);
+    left -= kept.length;
+    return kept.join('');
+  });
+  return `${parts.join('')}…`;
+}
+
+// Terminal rows the menu takes: the options are cut to one row each, a long question wraps.
+const heightOf = (rows) => rows.reduce((n, r) => n + Math.max(1, Math.ceil(visibleLength(r) / (out.columns || 80))), 0);
 
 function menu(question, help, rows) {
   const cols = (out.columns || 80) - 2;
@@ -292,7 +314,7 @@ export async function select(question, options, { initial = 0 } = {}) {
       usable.map((o, i) => `    ${i === index ? c.cyan(sym.arrow) : ' '} ${i === index ? c.bold(o.label) : o.label}${o.hint ? c.dim(` · ${o.hint}`) : ''}`),
     );
     write(`${rows.join('\n')}\n`);
-    drawn = rows.length;
+    drawn = heightOf(rows);
   };
   hideCursor();
   render();
@@ -355,7 +377,7 @@ export async function multiselect(question, options) {
       confirmRow(state.index === usable.length),
     ]);
     write(`${rows.join('\n')}\n`);
-    drawn = rows.length;
+    drawn = heightOf(rows);
   };
   hideCursor();
   render();
@@ -422,7 +444,7 @@ export async function checklist(question, groups) {
     const position = lines.length > height ? ` ${top + 1}-${top + visible.length}/${lines.length}` : '';
     const screen = menu(question, `(↑↓ gez · Enter: aç/kapat · a: grubu aç/kapat · bitince en alttaki Onaylıyorum${position})`, visible);
     write(`${screen.join('\n')}\n`);
-    drawn = screen.length;
+    drawn = heightOf(screen);
   };
   hideCursor();
   render();

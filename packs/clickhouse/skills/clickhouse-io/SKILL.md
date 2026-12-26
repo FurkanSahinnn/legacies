@@ -96,7 +96,7 @@ ORDER BY hour DESC;
 ### Efficient Filtering
 
 ```sql
--- PASS: GOOD: Use indexed columns first
+-- PASS: GOOD: Filter on the leading ORDER BY columns (the order of the AND conditions does not matter)
 SELECT *
 FROM markets_analytics
 WHERE date >= '2025-01-01'
@@ -105,12 +105,11 @@ WHERE date >= '2025-01-01'
 ORDER BY date DESC
 LIMIT 100;
 
--- FAIL: BAD: Filter on non-indexed columns first
+-- FAIL: BAD: No filter on the sorting key, so every granule is read
 SELECT *
 FROM markets_analytics
 WHERE volume > 1000
-  AND market_name LIKE '%election%'
-  AND date >= '2025-01-01';
+  AND market_name LIKE '%election%';
 ```
 
 ### Aggregations
@@ -305,13 +304,12 @@ SELECT
     countIf(days_since_signup = 7) AS day_7,
     countIf(days_since_signup = 30) AS day_30
 FROM (
-    SELECT
+    SELECT DISTINCT
         user_id,
-        min(toDate(timestamp)) AS signup_date,
+        min(toDate(timestamp)) OVER (PARTITION BY user_id) AS signup_date,
         toDate(timestamp) AS activity_date,
         dateDiff('day', signup_date, activity_date) AS days_since_signup
     FROM events
-    GROUP BY user_id, activity_date
 )
 GROUP BY signup_date
 ORDER BY signup_date DESC;
@@ -322,9 +320,9 @@ ORDER BY signup_date DESC;
 ```sql
 -- Conversion funnel
 SELECT
-    countIf(step = 'viewed_market') AS viewed,
-    countIf(step = 'clicked_trade') AS clicked,
-    countIf(step = 'completed_trade') AS completed,
+    uniqIf(user_id, step = 'viewed_market') AS viewed,
+    uniqIf(user_id, step = 'clicked_trade') AS clicked,
+    uniqIf(user_id, step = 'completed_trade') AS completed,
     round(clicked / viewed * 100, 2) AS view_to_click_rate,
     round(completed / clicked * 100, 2) AS click_to_completion_rate
 FROM (
@@ -334,8 +332,7 @@ FROM (
         event_type AS step
     FROM events
     WHERE event_date = today()
-)
-GROUP BY session_id;
+);
 ```
 
 ### Cohort Analysis
@@ -392,7 +389,8 @@ import { Client } from 'pg'
 
 const pgClient = new Client({ connectionString: process.env.DATABASE_URL })
 
-pgClient.query('LISTEN market_updates')
+await pgClient.connect()
+await pgClient.query('LISTEN market_updates')
 
 pgClient.on('notification', async (msg) => {
   const update = JSON.parse(msg.payload)
@@ -421,7 +419,7 @@ pgClient.on('notification', async (msg) => {
 
 ### 2. Ordering Key
 - Put most frequently filtered columns first
-- Consider cardinality (high cardinality first)
+- Consider cardinality (low cardinality first)
 - Order impacts compression
 
 ### 3. Data Types

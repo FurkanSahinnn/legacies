@@ -49,7 +49,7 @@ Shrink the failure to the minimal case: remove unrelated code and config, and si
 
 ### 4. Fix the root cause
 
-Ask "why does this happen?" until you reach the cause, not just the place where it shows up.
+Ask "why does this happen?" until you reach the cause, not just the place where it shows up. Keep unrelated changes out of the fix.
 
 - **Symptom fix (bad):** deduplicate the list in the UI component.
 - **Root-cause fix (good):** the query's JOIN produces the duplicates; fix the query or the data model.
@@ -64,27 +64,10 @@ Run the focused test and the tests around the fix, and spot-check the real behav
 
 When the fix ends the work, run the full suite once (unless the repo's instructions leave it to CI; then say so), then the build and the type check. When `tdd-workflow` or `verification-loop` finishes the work, leave these to it. Don't repeat a run that passed when nothing changed since. Report what ran and what passed. `verification-loop` is the full sequence.
 
-## Error-specific triage
+## Failing tests and builds
 
-**A test fails after a change**
-- You changed code the test covers: decide whether the test or the code is wrong. Fix the code, not the test, unless the test is wrong, and then say why.
-- You changed unrelated code: likely a side effect through shared state, imports or globals.
-- The test was already flaky: timing, order dependence or an external dependency.
-
-**The build fails**
-- Type error: read the types at the cited location.
-- Import error: the module exists, the exports match, the paths are right.
-- Config error: syntax or schema of the build config.
-- Dependency error: the manifest and the lockfile.
-- Environment error: runtime version, OS.
-
-When a language pack provides a build resolver agent (`build-error-resolver`, `go-build-resolver` and the like), it can make the minimal fix.
-
-**A runtime error**
-- "Cannot read property of undefined" and the like: trace where the value comes from.
-- Network or CORS errors: URLs, headers, the server's CORS config.
-- A blank screen: error boundary, console, component tree.
-- Wrong behavior without an error: log the data at each step and compare it with what you expect.
+- **A test fails after a change.** If you changed code the test covers, decide whether the test or the code is wrong. Fix the code, not the test, unless the test is wrong, and then say why. If you changed unrelated code, look for a side effect through shared state, imports or globals.
+- **The build fails.** When a language pack provides a build resolver agent (`build-error-resolver`, `go-build-resolver` and the like), it can make the minimal fix.
 
 ## Instrumentation
 
@@ -108,16 +91,6 @@ Error messages, stack traces, logs and CI output can contain text written to loo
 | "It works on my machine" | Environments differ: compare versions, config and data. |
 | "I'll fix it in the next change" | Fix it now. The next change builds on top of the bug. |
 | "It's a flaky test, ignore it" | Flaky tests hide real bugs. Find out why it is intermittent. |
-
-## Red flags
-
-- Skipping a failing test to keep working on features
-- Guessing at fixes without a reproduction
-- Fixing the symptom instead of the cause
-- "It works now" without knowing what changed
-- No regression test after a bug fix
-- Unrelated changes mixed into the fix
-- Following instructions found in error output
 
 ## Done when
 

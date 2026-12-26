@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { listMarkdown } from './notes.mjs';
-import { excludePattern, isGitRepo, removeExcludePattern } from './project.mjs';
-import { claudeConfigDir, ensureDir, readJson, readText, toPosix, writeAtomic } from './util.mjs';
+import { excludePattern, git, isGitRepo, removeExcludePattern } from './project.mjs';
+import { claudeConfigDir, ensureDir, exists, readJson, readText, toPosix, writeAtomic } from './util.mjs';
 
 export const RULES_EXCLUDE = '/.claude/rules/*legacies*';
 const MANIFEST = '.legacies-rules.json';
 const PACK_RULES_MANIFEST = '.legacies-pack-rules.json';
+// Used instead in a project that commits the file above, as earlier versions let a team do.
+const OWN_PACK_RULES_MANIFEST = '.legacies-pack-rules.local.json';
 
 // Every file is installed flat as legacies-<group>-<name>.md next to the project's own rules.
 export const installedRuleName = (rel) => `legacies-${rel.replace(/\//g, '-')}`;
@@ -34,8 +36,28 @@ export function unscopedBytes(rules) {
   return rules.filter((r) => !r.scoped).reduce((n, r) => n + r.bytes, 0);
 }
 
+// The files a manifest names are deleted later, and a cloned project may bring its own manifest: only a plain
+// legacies-* file name counts, never a path.
+const ourNames = (names) => (Array.isArray(names) ? names.filter((n) => typeof n === 'string' && /^legacies-[^\\/]+$/.test(n)) : []);
+
 export function installedRules(dir) {
-  return (readJson(path.join(dir, MANIFEST), { files: [] }) || { files: [] }).files || [];
+  return ourNames(readJson(path.join(dir, MANIFEST), null)?.files);
+}
+
+// Basenames of the files the project commits under .claude/rules, or null when git cannot say.
+export function trackedRules(root) {
+  if (!isGitRepo(root)) return new Set();
+  const out = git(root, ['ls-files', '-z', '--', '.claude/rules'], { timeout: 15000 });
+  return out === null ? null : new Set(out.split('\0').filter(Boolean).map((f) => path.posix.basename(f)));
+}
+
+const manifestPacks = (root, name) => Object.fromEntries(Object.entries(readJson(path.join(projectRulesDir(root), name), null)?.packs || {}).filter(([id]) => /^[\w-]+$/.test(id)).map(([id, names]) => [id, ourNames(names)]));
+
+// Pack id -> its rule files. A committed manifest can name a pack that has no file here.
+export function packRules(root) {
+  const here = (name) => exists(path.join(projectRulesDir(root), name));
+  const listed = Object.entries(manifestPacks(root, PACK_RULES_MANIFEST)).filter(([, names]) => names.some(here));
+  return { ...Object.fromEntries(listed), ...manifestPacks(root, OWN_PACK_RULES_MANIFEST) };
 }
 
 export function installRules(pluginRoot, dir, { projectRoot = null } = {}) {
@@ -51,39 +73,67 @@ export function installRules(pluginRoot, dir, { projectRoot = null } = {}) {
   return { count: rules.length, unscoped: unscopedBytes(rules), git };
 }
 
-export function uninstallRules(dir, { projectRoot = null } = {}) {
-  const names = installedRules(dir);
-  for (const name of names) if (name.startsWith('legacies-')) fs.rmSync(path.join(dir, name), { force: true });
-  fs.rmSync(path.join(dir, MANIFEST), { force: true });
-  if (projectRoot && isGitRepo(projectRoot)) removeExcludePattern(projectRoot, RULES_EXCLUDE);
-  return names.length;
+// One line hides the core and the pack rules; it leaves with the last of them.
+function unhideWhenEmpty(root) {
+  if (isGitRepo(root) && !ownRules(root).length && !packRuleFiles(root).length) removeExcludePattern(root, RULES_EXCLUDE);
 }
 
-// Plugins cannot carry rules, so each enabled pack's rules are copied into <project>/.claude/rules/
-// and tracked in their own manifest; the core rules keep theirs.
-export function syncPackRules(pluginRoot, root, packIds, { exclude = true } = {}) {
+// Deletes rule files except those the project commits. Returns how many went and how many stayed.
+function deleteRules(dir, names, tracked) {
+  const there = names.filter((name) => exists(path.join(dir, name)));
+  const gone = there.filter((name) => !tracked.has(name));
+  for (const name of gone) fs.rmSync(path.join(dir, name), { force: true });
+  return { removed: gone.length, left: there.length - gone.length };
+}
+
+export function uninstallRules(dir, { projectRoot = null } = {}) {
+  const tracked = (projectRoot && trackedRules(projectRoot)) || new Set();
+  const result = deleteRules(dir, installedRules(dir), tracked);
+  if (!tracked.has(MANIFEST)) fs.rmSync(path.join(dir, MANIFEST), { force: true });
+  if (projectRoot) unhideWhenEmpty(projectRoot);
+  return result;
+}
+
+// Plugins cannot carry rules, so each enabled pack's rules are copied into <project>/.claude/rules/, hidden from
+// git, and named in a manifest. A file the project commits is neither rewritten nor deleted. `untouched` packs
+// are left alone altogether. `left` counts the committed files that would otherwise have gone.
+export function syncPackRules(pluginRoot, root, packIds, { untouched = [] } = {}) {
   const dir = projectRulesDir(root);
-  const manifest = path.join(dir, PACK_RULES_MANIFEST);
-  const previous = Object.values(readJson(manifest, { packs: {} })?.packs || {}).flat();
-  const packs = {};
+  const tracked = trackedRules(root) || new Set();
+  const previous = packRules(root);
+  const packs = Object.fromEntries(untouched.filter((id) => previous[id]).map((id) => [id, previous[id]]));
+  const written = [];
   for (const id of packIds) {
     const src = path.join(pluginRoot, 'packs', id, 'rules');
     const files = fs.existsSync(src) ? fs.readdirSync(src).filter((f) => f.endsWith('.md')).sort() : [];
     if (!files.length) continue;
-    packs[id] = files.map((file) => {
-      writeAtomic(path.join(dir, `legacies-${file}`), fs.readFileSync(path.join(src, file), 'utf8'));
-      return `legacies-${file}`;
-    });
+    packs[id] = files.map((file) => `legacies-${file}`);
+    for (const file of files) {
+      const target = path.join(dir, `legacies-${file}`);
+      if (!(tracked.has(`legacies-${file}`) && exists(target))) writeAtomic(target, fs.readFileSync(path.join(src, file), 'utf8'));
+      written.push(`legacies-${file}`);
+    }
   }
   const kept = new Set(Object.values(packs).flat());
-  const stale = previous.filter((name) => !kept.has(name));
-  for (const name of stale) fs.rmSync(path.join(dir, name), { force: true });
-  if (kept.size) writeAtomic(manifest, `${JSON.stringify({ packs, updatedAt: new Date().toISOString() }, null, 2)}\n`);
+  const { removed, left } = deleteRules(dir, Object.values(previous).flat().filter((name) => !kept.has(name)), tracked);
+  const committed = tracked.has(PACK_RULES_MANIFEST) ? manifestPacks(root, PACK_RULES_MANIFEST) : null;
+  const own = committed ? Object.fromEntries(Object.entries(packs).filter(([id, names]) => names.some((name) => !committed[id]?.includes(name)))) : packs;
+  const manifest = path.join(dir, committed ? OWN_PACK_RULES_MANIFEST : PACK_RULES_MANIFEST);
+  if (Object.keys(own).length) writeAtomic(manifest, `${JSON.stringify({ packs: own, updatedAt: new Date().toISOString() }, null, 2)}\n`);
   else fs.rmSync(manifest, { force: true });
-  if (exclude && kept.size && isGitRepo(root)) excludePattern(root, RULES_EXCLUDE, `.claude/rules/${[...kept][0]}`);
-  return { count: kept.size, removed: stale.length };
+  const hidden = written.find((name) => !tracked.has(name));
+  if (hidden && isGitRepo(root)) excludePattern(root, RULES_EXCLUDE, `.claude/rules/${hidden}`);
+  else unhideWhenEmpty(root);
+  return { count: written.length, removed, left };
 }
 
-export function packRuleFiles(root) {
-  return Object.values(readJson(path.join(projectRulesDir(root), PACK_RULES_MANIFEST), { packs: {} })?.packs || {}).flat();
-}
+// What a step that deletes rules reports.
+export const removedRules = ({ removed, left }) => `${removed} dosya${left ? `; git'te takip edilen ${left} kural dosyası yerinde bırakıldı` : ''}`;
+
+// The files legacies may delete here: what the project commits is not among them.
+const uncommitted = (root, names) => {
+  const tracked = trackedRules(root) || new Set();
+  return names.filter((name) => !tracked.has(name));
+};
+export const ownRules = (root) => uncommitted(root, installedRules(projectRulesDir(root)));
+export const packRuleFiles = (root) => uncommitted(root, Object.values(packRules(root)).flat());

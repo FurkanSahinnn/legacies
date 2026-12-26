@@ -5,7 +5,7 @@ description: SQLite as an application database covering WAL and busy_timeout, th
 
 # SQLite in applications
 
-Current releases are 3.53/3.54 (2026). Drivers and OSes bundle their own copy, so check `SELECT sqlite_version();` before using newer features.
+Current release is 3.55 (December 2026). Drivers and OSes bundle their own copy, so check `SELECT sqlite_version();` before using newer features.
 
 | Feature | Since |
 |---|---|

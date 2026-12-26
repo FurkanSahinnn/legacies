@@ -29,7 +29,7 @@ Then proceed:
 3. Focus on modified `.java` files
 4. Begin review immediately
 
-You DO NOT refactor or rewrite code — you report findings only.
+You do not refactor or rewrite code — you report findings only.
 
 ---
 
@@ -52,7 +52,7 @@ You DO NOT refactor or rewrite code — you report findings only.
   - **[SPRING]**: Raw `@RequestBody` without `@Valid`
   - **[QUARKUS]**: Raw `@RestForm` / `@BeanParam` / request body without `@Valid` or `@ConvertGroup`
 - **CSRF disabled without justification**: Stateless JWT APIs may disable/omit it but must document why
-  - **[QUARKUS]**: Form-based endpoints must use `quarkus-csrf-reactive`
+  - **[QUARKUS]**: Form-based endpoints must use `quarkus-rest-csrf` (named `quarkus-csrf-reactive` before 3.9)
 
 If any CRITICAL security issue is found, stop and escalate to `security-reviewer`.
 
@@ -70,7 +70,7 @@ If any CRITICAL security issue is found, stop and escalate to `security-reviewer
 - **Dependency injection style**:
   - **[SPRING]**: `@Autowired` on fields is a code smell — constructor injection is required
   - **[QUARKUS]**: Bare field references expecting CDI — must use `@Inject` or constructor injection
-- **[QUARKUS] `@Singleton` vs `@ApplicationScoped`**: `@Singleton` beans are not proxied and break lazy initialization and interception — prefer `@ApplicationScoped` unless explicitly needed
+- **[QUARKUS] `@Singleton` vs `@ApplicationScoped`**: `@Singleton` beans have no client proxy, so they are created on injection instead of on first use — prefer `@ApplicationScoped` unless explicitly needed
 - **Business logic in controllers/resources**: Must delegate to the service layer immediately
 - **`@Transactional` on wrong layer**: Must be on service layer, not controller/resource or repository
   - **[SPRING]**: Missing `@Transactional(readOnly = true)` on read-only service methods
@@ -94,7 +94,7 @@ If any CRITICAL security issue is found, stop and escalate to `security-reviewer
 - **ObjectId vs custom ID confusion**: Using `String` id fields without explicit `@BsonId` or `@MongoEntity` configuration — leads to `_id` mapping issues; prefer `ObjectId` or document the custom ID strategy
 - **Blocking MongoDB client on reactive thread**: Using the classic `MongoClient` (blocking) in a reactive pipeline — use `ReactiveMongoClient` and return `Uni<T>` / `Multi<T>`
 - **Active record misuse**: Mixing `PanacheMongoEntity` and `PanacheMongoRepository` in the same bounded context — pick one and stay consistent
-- **Missing `@Transactional` awareness**: MongoDB multi-document transactions require an explicit `ClientSession` — Panache MongoDB does not auto-manage transactions like Hibernate ORM; document the consistency guarantees
+- **Missing `@Transactional`**: Multi-document writes that must be atomic need `@Transactional`, which Panache MongoDB supports on a replica set
 
 ### MEDIUM -- NoSQL General
 - **Schema evolution without migration strategy**: Changing document shapes without a versioned migration plan (e.g. a `schemaVersion` field or migration script) — leads to runtime deserialization failures on old documents
@@ -108,7 +108,7 @@ If any CRITICAL security issue is found, stop and escalate to `security-reviewer
   - **[SPRING]**: `@Service` / `@Component`
   - **[QUARKUS]**: `@ApplicationScoped` / `@Singleton`
 - **Unbounded async execution**:
-  - **[SPRING]**: `CompletableFuture` or `@Async` without a custom `Executor` — default creates unbounded threads
+  - **[SPRING]**: `CompletableFuture` or `@Async` without a custom `Executor` — `CompletableFuture` shares the common `ForkJoinPool`; Spring Boot's default `@Async` pool has 8 threads and an unbounded queue
   - **[QUARKUS]**: `ExecutorService.submit()` or `@ActivateRequestContext` with `@Async` without a managed `ManagedExecutor`
 - **Blocking `@Scheduled`**: Long-running scheduled methods that block the scheduler thread
   - **[QUARKUS]**: Use `concurrentExecution = SKIP` or offload to a worker thread

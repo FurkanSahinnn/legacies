@@ -88,6 +88,62 @@ test('stale flags a note after its code changes and verify clears it', () => {
   assert.match(cli(root, ['stale']).stdout, /Bayat not yok/);
 });
 
+test('stale follows files with non-ASCII names and files that were moved', () => {
+  const root = gitRepo();
+  cli(root, ['init']);
+  write(root, 'src/ödeme.ts', 'export const pay = 1;\n');
+  write(root, 'src/old.ts', 'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n');
+  commit(root, 'files');
+  cli(root, ['add', '--type', 'gotcha', '--title', 'Payment note', '--paths', 'src/ödeme.ts', '--text', 'x']);
+  cli(root, ['add', '--type', 'gotcha', '--title', 'Moved note', '--paths', 'src/old.ts', '--text', 'x']);
+  write(root, 'src/ödeme.ts', 'export const pay = 2;\n');
+  fs.renameSync(path.join(root, 'src/old.ts'), path.join(root, 'src/new.ts'));
+  commit(root, 'change and move');
+
+  const stale = cli(root, ['stale']);
+  assert.match(stale.stdout, /Payment note/);
+  assert.match(stale.stdout, /değişenler: src\/ödeme\.ts/);
+  assert.match(stale.stdout, /Moved note/);
+});
+
+test('a note whose verification commit is gone is reported, not taken for fresh', () => {
+  const root = gitRepo();
+  cli(root, ['init']);
+  cli(root, ['add', '--type', 'gotcha', '--title', 'Orphan note', '--paths', 'src/auth/**', '--text', 'x']);
+  const note = path.join(root, '.legacies/memory/gotcha/orphan-note.md');
+  fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replace(/@[0-9a-f]+/, '@deadbeef'));
+
+  assert.match(cli(root, ['stale']).stdout, /Orphan note[\s\S]*doğrulandığı commit bu repoda yok/);
+  assert.match(cli(root, ['context']).stdout, /Orphan note.*⚠ doğrulanmalı \(doğrulandığı commit bu repoda yok\)/);
+});
+
+test('session context flags stale notes from every verification commit and shows paths as written', () => {
+  const root = gitRepo();
+  cli(root, ['init']);
+  for (let i = 1; i <= 10; i += 1) {
+    write(root, `src/f${i}.ts`, `export const v = ${i};\n`);
+    commit(root, `add ${i}`);
+    cli(root, ['add', '--type', 'gotcha', '--title', `Note ${i}`, '--paths', `src/f${i}.ts`, '--text', 'x']);
+  }
+  for (let i = 1; i <= 10; i += 1) write(root, `src/f${i}.ts`, 'export const v = 0;\n');
+  commit(root, 'change all');
+  write(root, 'README.md', '# changed\n');
+  write(root, 'src/şema.ts', 'export {};\n');
+
+  const context = cli(root, ['context']).stdout;
+  assert.equal(context.match(/\[Note \d+\].*⚠ doğrulanmalı/g)?.length, 10);
+  assert.match(context, /^ {5}M README\.md$/m, 'the first status line keeps its leading space');
+  assert.match(context, /\?\? src\/şema\.ts/);
+});
+
+test('map finds a tracked file with a non-ASCII name', () => {
+  const root = gitRepo();
+  cli(root, ['init']);
+  write(root, 'src/fatura-ödeme.ts', 'export const pay = 1;\n');
+  commit(root, 'invoice');
+  assert.match(cli(root, ['map', 'fatura ödeme']).stdout, /^- src\/fatura-ödeme\.ts$/m);
+});
+
 test('stale and index check notes from every verification commit', () => {
   const root = gitRepo();
   initMemory(root);
@@ -127,4 +183,41 @@ test('commands outside a memory project fail with a clear message', () => {
   const res = cli(root, ['search', 'x']);
   assert.equal(res.status, 2);
   assert.match(res.stderr, /legacies init/);
+});
+
+test('without a session id every day gets its own handoff card, and Codex sessions their own', () => {
+  const root = gitRepo();
+  const base = initMemory(root);
+  const cards = () => fs.readdirSync(path.join(base, 'sessions')).filter((f) => f.endsWith('.md')).sort();
+  const none = { CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '', CODEX_THREAD_ID: '' };
+  assert.equal(cli(root, ['handoff', '--text', 'today'], { env: none }).status, 0);
+  // Another day's card, under the name that day would have given it.
+  const [today] = cards();
+  const id = /-([A-Za-z0-9]+)\.md$/.exec(today)[1];
+  const now = new Date();
+  const digits = [now.getFullYear() % 100, now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('');
+  assert.ok(id.includes(digits), `${id} names no day`);
+
+  // Codex ids are UUIDv7: two sessions of the same minute share the first 8 digits.
+  for (const [thread, text] of [['019b57a1-0001-7aaa-8bbb-1111aaaa2222', 'first'], ['019b57a1-9002-7ccc-8ddd-3333bbbb4444', 'second']]) {
+    assert.equal(cli(root, ['handoff', '--text', text], { env: { ...none, CODEX_THREAD_ID: thread } }).status, 0);
+  }
+  assert.equal(cards().length, 3, cards().join(', '));
+  assert.equal(cli(root, ['handoff', '--text', 'first again'], { env: { ...none, CODEX_THREAD_ID: '019b57a1-0001-7aaa-8bbb-1111aaaa2222' } }).status, 0);
+  assert.equal(cards().length, 3);
+});
+
+test('search and the written index keep the mark of a stale note', () => {
+  const root = gitRepo();
+  const base = initMemory(root);
+  cli(root, ['add', '--type', 'gotcha', '--title', 'Session helper', '--paths', 'src/auth/**', '--text', 'x']);
+  assert.doesNotMatch(cli(root, ['search', 'session', 'helper']).stdout, /⚠/);
+  write(root, 'src/auth/session.ts', 'export const changed = 1;\n');
+  commit(root, 'change');
+  assert.match(cli(root, ['search', 'session', 'helper']).stdout, /⚠ doğrulanmalı/);
+  cli(root, ['add', '--type', 'howto', '--title', 'Unrelated', '--text', 'y']);
+  const index = () => fs.readFileSync(path.join(base, 'memory', 'INDEX.md'), 'utf8');
+  assert.match(index(), /Session helper.*⚠/);
+  cli(root, ['verify', 'memory/gotcha/session-helper.md']);
+  assert.doesNotMatch(index(), /⚠/);
 });

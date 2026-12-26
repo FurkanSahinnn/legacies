@@ -149,6 +149,8 @@ const SECRET_PATTERNS = [
   // The header alone is what code compares a key against; a key has a body after it.
   ['Özel anahtar', new RegExp(`-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|PGP|ENCRYPTED) )?PRIVATE KEY(?: BLOCK)?-----${PEM_BODY}`, 'g')],
 ];
+// A key has a capital, a digit or a long unbroken run; class names such as sk-fading-circle-... are short words.
+const CLASS_NAME = /^sk(?:[-_][a-z]{0,19})+$/;
 const PLACEHOLDER_KEY = /(?:^|[-_])(?:your|example|placeholder|dummy|sample)(?:[-_]|$)|x{6}/i;
 
 const DSN = /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)(?:\+\w+)?:\/\/[^:\s/@]*:([^@\s/"'`]+|\{\{[^}\n]{0,80}\}\})@(\[[\da-f:]+\]|[^/\s:?"'`),;]*)/gi;
@@ -169,7 +171,7 @@ function jwtPayload(part) {
 
 function* secretsIn(text) {
   for (const [kind, re] of SECRET_PATTERNS) {
-    for (const [value] of text.matchAll(re)) if (!PLACEHOLDER_KEY.test(value)) yield { kind, value };
+    for (const [value] of text.matchAll(re)) if (!PLACEHOLDER_KEY.test(value) && !CLASS_NAME.test(value)) yield { kind, value };
   }
   for (const [value, part] of text.matchAll(JWT)) {
     const { role, iss } = jwtPayload(part);

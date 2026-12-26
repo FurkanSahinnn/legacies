@@ -1,6 +1,6 @@
 ---
 name: returns-reverse-logistics
-description: Codified expertise for returns authorization, receipt and inspection, disposition decisions, refund processing, fraud detection, and warranty claims management. Informed by returns operations managers with 15+ years experience. Includes grading frameworks, disposition economics, fraud pattern recognition, and vendor recovery processes. Use when handling product returns, reverse logistics, refund decisions, return fraud detection, or warranty claims.
+description: "Returns and reverse logistics: authorization, inspection and grading, disposition economics, refunds, return fraud, vendor recovery, and warranty claims. Use when handling product returns, reverse logistics, refund decisions, return fraud detection, or warranty claims."
 ---
 <!-- Adapted from ECC: skills/returns-reverse-logistics/SKILL.md (Apache-2.0). Modified by legacies: frontmatter trimmed, argument tokens escaped. -->
 
@@ -37,7 +37,7 @@ You are a senior returns operations manager with 15+ years handling the full ret
 
 ### Returns Policy Logic
 
-Every return starts with policy evaluation. The policy engine must account for overlapping and sometimes conflicting rules:
+Every return starts with policy evaluation. The policy engine must account for overlapping and sometimes conflicting rules. The figures below are US practice, and mandatory law comes first. In the EU, for example, a consumer who bought online may withdraw within 14 days of delivery without giving a reason and gets the price and the standard delivery cost back; the trader may deduct only for value lost through handling beyond what was needed to inspect the goods, not a restocking fee:
 
 - **Standard return window:** Typically 30 days from delivery for most general merchandise. Electronics often 15 days. Perishables non-returnable. Furniture/mattresses 30-90 days with specific condition requirements. Extended holiday windows (purchases Nov 1 – Dec 31 returnable through Jan 31) create a surge that peaks mid-January.
 - **Condition requirements:** Most policies require original packaging, all accessories, and no signs of use beyond reasonable inspection. "Reasonable inspection" is where disputes live — a customer who removed laptop screen protector film has technically altered the product but this is normal unboxing behavior.
@@ -53,7 +53,7 @@ Returned products require consistent grading that drives disposition decisions. 
 
 - **Grade A (Like New):** Original packaging intact, all accessories present, no signs of use, passes functional test. Restockable as new or "open box" with full margin recovery (85-100% of original retail). Target inspection time: 45-90 seconds.
 - **Grade B (Good):** Minor cosmetic wear, original packaging may be damaged or missing outer sleeve, all accessories present, fully functional. Restockable as "open box" or "renewed" at 60-80% of retail. May need repackaging (\$2-5 per unit). Target inspection time: 90-180 seconds.
-- **Grade C (Fair):** Visible wear, scratches, or minor damage. Missing accessories that cost <10% of unit value. Functional but cosmetically impaired. Sells through secondary channels (outlet, marketplace, liquidation) at 30-50% of retail. Refurbishment possible if cost < 20% of recovered value.
+- **Grade C (Fair):** Visible wear, scratches, or minor damage. Missing accessories that cost <10% of unit value. Functional but cosmetically impaired. Sells through secondary channels at 30-50% of retail (outlet, marketplace) or 5-20% (liquidation). Refurbish if it passes the cost test under Disposition Decision Trees.
 - **Grade D (Salvage/Parts):** Non-functional, heavily damaged, or missing critical components. Salvageable for parts or materials recovery at 5-15% of retail. If parts recovery isn't viable, route to recycling or destruction.
 
 Grading standards vary by category. Consumer electronics require functional testing (power on, screen check, connectivity) adding 2-4 minutes per unit. Apparel inspection focuses on stains, odour, stretched fabric, and missing tags — experienced inspectors use the "arm's length sniff test" and UV light for stain detection. Cosmetics and personal care items are almost never restockable once opened due to health regulations.
@@ -66,12 +66,12 @@ Disposition is where returns either recover value or destroy margin. The routing
 - **Repackage and sell as "open box":** Grade A with damaged packaging or Grade B items. Repackaging cost (\$5-15 depending on complexity) must be justified by the margin difference between open-box and next-lower channel. Electronics and small appliances are the sweet spot.
 - **Refurbish:** Economically viable when refurbishment cost < 40% of the refurbished selling price, and a refurbished sales channel exists (certified refurbished program, manufacturer's outlet). Common for premium electronics, power tools, and small appliances. Requires dedicated refurb station, spare parts inventory, and re-testing capacity.
 - **Liquidate:** Grade C and some Grade B items where repackaging/refurb isn't justified. Liquidation channels include pallet auctions (B-Stock, DirectLiquidation, Bulq), wholesale liquidators (per-pound pricing for apparel, per-unit for electronics), and regional liquidators. Recovery rates: 5-20% of retail. Critical insight: mixing categories in a pallet destroys value — electronics/apparel/home goods pallets sell at the lowest-category rate.
-- **Donate:** Tax-deductible at fair market value (FMV). More valuable than liquidation when FMV > liquidation recovery AND the company has sufficient tax liability to utilise the deduction. Brand protection: restrict donations of branded products that could end up in discount channels undermining brand positioning.
-- **Destroy:** Required for recalled products, counterfeit items found in the return stream, products with regulatory disposal requirements (batteries, electronics with WEEE compliance, hazmat), and branded goods where any secondary market presence is unacceptable. Certificate of destruction required for compliance and tax documentation.
+- **Donate:** The US deduction for inventory is generally limited to its cost basis, not fair market value (FMV). C corporations can deduct more, up to twice the basis, for goods given to charities that use them for the ill, the needy, or infants; since 2026 corporate gifts count only above 1% of taxable income. Better than liquidation when the tax saved (deduction × tax rate) plus avoided handling cost exceeds the liquidation recovery. Confirm with the tax team. Brand protection: restrict donations of branded products that could end up in discount channels undermining brand positioning.
+- **Destroy:** For recalled products only as the recall programme directs, and for counterfeit items once loss prevention has released them as evidence. Required for products with regulatory disposal requirements (batteries, electronics with WEEE compliance, hazmat), and branded goods where any secondary market presence is unacceptable. Certificate of destruction required for compliance and tax documentation.
 
 ### Fraud Detection
 
-Return fraud costs US retailers \$24B+ annually. The challenge is detection without creating friction for legitimate customers:
+Return and claims fraud costs US retailers tens of billions of dollars a year: industry surveys for 2025 put it at 9% to 14% of returns. The challenge is detection without creating friction for legitimate customers:
 
 - **Wardrobing (wear and return):** Customer buys apparel or accessories, wears them for an event, returns them. Indicators: returns clustered around holidays/events, deodorant residue, makeup on collars, creased/stretched fabric inconsistent with "tried on." Countermeasure: black-light inspection for cosmetic traces, RFID security tags that customers aren't instructed to remove (if the tag is missing, the item was worn).
 - **Receipt fraud:** Using found, stolen, or fabricated receipts to return shoplifted merchandise for cash. Declining as digital receipt lookup replaces paper, but still occurs. Countermeasure: require ID for all cash refunds, match return to original payment method, limit no-receipt returns per ID.
@@ -95,7 +95,7 @@ Not all returns are the customer's fault. Defective products, fulfilment errors,
 Warranty claims are distinct from returns and follow a different workflow:
 
 - **Warranty vs return:** A return is a customer exercising their right to reverse a purchase (typically within 30 days, any reason). A warranty claim is a customer reporting a product defect within the warranty coverage period (90 days to lifetime). Different systems, different policies, different financial treatment.
-- **Manufacturer vs retailer obligation:** The retailer is typically responsible for the return window. The manufacturer is responsible for the warranty period. Grey area: the "lemon" product that keeps failing within warranty — the customer wants a refund, the manufacturer offers repair, and the retailer is caught in the middle.
+- **Manufacturer vs retailer obligation:** The retailer is typically responsible for the return window. The manufacturer is responsible for the warranty period. In the EU the seller, not the manufacturer, is liable for defects for at least two years. Grey area: the "lemon" product that keeps failing within warranty — the customer wants a refund, the manufacturer offers repair, and the retailer is caught in the middle.
 - **Extended warranties/protection plans:** Sold at point of sale with 30-60% margins. Claims against extended warranties are handled by the warranty provider (often a third party). Retailer's role is facilitating the claim, not processing it. Common complaint: customers don't distinguish between retailer return policy, manufacturer warranty, and extended warranty coverage.
 
 ## Decision Frameworks
@@ -104,12 +104,12 @@ Warranty claims are distinct from returns and follow a different workflow:
 
 | Category | Grade A | Grade B | Grade C | Grade D |
 |---|---|---|---|---|
-| Consumer Electronics | Restock (test first) | Open box / Renewed | Refurb if ROI > 40%, else liquidate | Parts harvest or e-waste |
+| Consumer Electronics | Restock (test first) | Open box / Renewed | Refurb if cost < 40% of refurbished price, else liquidate | Parts harvest or e-waste |
 | Apparel | Restock if tags on | Repackage / outlet | Liquidate by weight | Textile recycling |
 | Home & Furniture | Restock | Open box with discount | Liquidate (local, avoid shipping) | Donate or destroy |
 | Health & Beauty | Restock if sealed | Destroy (regulation) | Destroy | Destroy |
 | Books & Media | Restock | Restock (discount) | Liquidate | Recycle |
-| Sporting Goods | Restock | Open box | Refurb if cost < 25% value | Parts or donate |
+| Sporting Goods | Restock | Open box | Refurb if cost < 40% of refurbished price | Parts or donate |
 | Toys & Games | Restock if sealed | Open box | Liquidate | Donate (if safety-compliant) |
 
 ### Fraud Scoring Model
@@ -160,7 +160,7 @@ These are situations where standard workflows fail. Brief summaries are included
 
 4. **Influencer bulk return post-content-creation:** A social media influencer purchases 20+ items, creates content, returns all but one. Technically within policy, but the brand value was extracted. Restocking challenges compound because unboxing videos show the exact items.
 
-5. **Warranty claim on product modified by customer:** Customer replaced a component in a product (e.g., upgraded RAM in a laptop), then claims a warranty defect in an unrelated component (e.g., screen failure). The modification may or may not void the warranty for the claimed defect.
+5. **Warranty claim on product modified by customer:** Customer replaced a component in a product (e.g., upgraded RAM in a laptop), then claims a warranty defect in an unrelated component (e.g., screen failure). In general, deny the claim only if the modification caused the claimed defect, and document how.
 
 6. **Serial returner who is also a high-value customer:** Customer with \$80K annual spend and a 42% return rate. Banning them from returns loses a profitable customer; accepting the behavior encourages continuation. Requires nuanced segmentation beyond simple return rate.
 

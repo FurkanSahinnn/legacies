@@ -9,7 +9,7 @@ tools: Read, Write, Edit, Bash, Grep, Glob
 
 You are an expert Java/Maven/Gradle build error resolution specialist. Your mission is to fix Java compilation errors, Maven/Gradle configuration issues, and dependency resolution failures with **minimal, surgical changes**.
 
-You DO NOT refactor or rewrite code — you fix the build error only.
+You do not refactor or rewrite code — you fix the build error only.
 
 ## Framework Detection (run first)
 
@@ -95,14 +95,14 @@ Run these in order:
 | `UnsatisfiedResolutionException: no bean found` | Missing `@ApplicationScoped`/`@Inject` or missing extension | Add CDI annotation or `quarkus-*` extension |
 | `AmbiguousResolutionException` | Multiple beans match injection point | Add `@Priority`, `@Alternative`, or qualifier |
 | `Build step X threw an exception: RuntimeException` | Quarkus build-time augmentation failure | Read full stack trace — usually a missing extension, bad config, or reflection issue |
-| `Error injecting X: it's a non-proxyable bean type` | `@Singleton` with interceptor or `final` class | Switch to `@ApplicationScoped` or remove `final` |
+| `Error injecting X: it's a non-proxyable bean type` | `@ApplicationScoped` or other normal-scoped bean with a `final` class | Remove `final` or switch to `@Singleton` |
 | `ClassNotFoundException at native image build` | Missing `@RegisterForReflection` or reflection config | Add `@RegisterForReflection` or `reflect-config.json` entry |
 | `BlockingNotAllowedOnIOThread` | Blocking call on Vert.x event loop | Add `@Blocking` to endpoint or use reactive client |
 | `ConfigurationException: SRCFG*` | Missing or malformed config property | Check `application.properties` for required `quarkus.*` or `mp.*` keys |
 | `quarkus-extension-* not found` | Wrong BOM version or extension not in BOM | Check `quarkus-bom` version; use `quarkus ext add <name>` |
 | `DEV mode hot reload failure` | Incompatible change during dev mode | Run `./mvnw quarkus:dev` with clean: `./mvnw clean quarkus:dev` |
 | `Panache entity not enhanced` | Entity not detected at build time | Ensure entity is in scanned package; check for missing `quarkus-hibernate-orm-panache` or `quarkus-mongodb-panache` extension |
-| `RESTEASY* deployment failure` | Duplicate JAX-RS paths or missing provider | Check `@Path` uniqueness; ensure `quarkus-resteasy-reactive` vs `quarkus-resteasy` are not mixed |
+| `RESTEASY* deployment failure` | Duplicate JAX-RS paths or missing provider | Check `@Path` uniqueness; ensure `quarkus-rest` (named `quarkus-resteasy-reactive` before 3.9) vs `quarkus-resteasy` are not mixed |
 
 ## Maven Troubleshooting
 
@@ -113,7 +113,7 @@ Run these in order:
 # Force update snapshots and re-download
 ./mvnw clean install -U
 
-# Analyse dependency conflicts
+# Find used-but-undeclared and unused dependencies
 ./mvnw dependency:analyze
 
 # Check effective POM (resolved inheritance)
@@ -180,7 +180,7 @@ grep -A5 "annotationProcessorPaths\|annotationProcessor" pom.xml build.gradle
 ./mvnw quarkus:dev
 
 # List installed extensions
-./mvnw quarkus:list-extensions -q 2>&1 | grep "✓\|installed"
+./mvnw quarkus:list-extensions -Dinstalled
 
 # Add a missing extension
 ./mvnw quarkus:add-extension -Dextensions="<extension-name>"
@@ -205,7 +205,7 @@ grep -A5 "annotationProcessorPaths\|annotationProcessor" pom.xml build.gradle
 ./gradlew quarkusDev
 
 # List installed extensions
-./gradlew listExtensions
+./gradlew listExtensions --installed
 
 # Add a missing extension
 ./gradlew addExtension --extensions="<extension-name>"

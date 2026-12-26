@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   describeRole,
@@ -18,7 +17,7 @@ import {
 } from './multiagent.mjs';
 import { packIdOf } from './packs.mjs';
 import * as ui from './tui.mjs';
-import { readJson } from './util.mjs';
+import { claudeConfigDir, readJson } from './util.mjs';
 
 // `legacies multiagent`: the commands, the settings screen and the status lines.
 export class UsageError extends Error {}
@@ -37,10 +36,11 @@ const parseModel = (word) => oneOf(word === 'senin' ? 'inherit' : word, MODELS, 
 const parseRole = (word) => oneOf(word, ROLES, 'Rol');
 const parseProfile = (word) => oneOf(word, Object.keys(PROFILE_LABEL), 'Denge');
 
-export function statusLines({ settings, fromProject }, where) {
+export function statusLines({ settings, fromProject, problem }, where) {
   const table = roleTable(settings);
   const row = (label, value) => `  ${label.padEnd(LABEL_WIDTH)} ${value}`;
   const lines = [
+    ...(problem ? [`Kayıtlı ayarlar okunamadı; aşağıdakiler varsayılan ayarlar. ${problem}`] : []),
     `Çoklu ajan düzeni (${where}): ${settings.on ? 'açık' : 'kapalı'} · ${PROFILE_LABEL[settings.profile] || settings.profile}`,
     ...ROLES.map((role) => row(ROLE_LABEL[role], describeRole(table[role]))),
     row('Aynı anda en fazla', `${settings.maxParallel} ajan`),
@@ -48,7 +48,7 @@ export function statusLines({ settings, fromProject }, where) {
   ];
   const assigned = Object.entries(settings.agents || {});
   if (assigned.length) lines.push(row('Ajan atamaları', assigned.map(([agent, role]) => `${agent} → ${ROLE_LABEL[role] || role}`).join(', ')));
-  if (fromProject) lines.push(fromProject.size ? `Bu projenin kendi ayarları: ${[...fromProject].join(', ')}; gerisi bilgisayar varsayılanından.` : 'Bu proje bilgisayar varsayılanını kullanıyor.');
+  if (fromProject && !problem) lines.push(fromProject.size ? `Bu projenin kendi ayarları: ${[...fromProject].join(', ')}; gerisi bilgisayar varsayılanından.` : 'Bu proje bilgisayar varsayılanını kullanıyor.');
   return lines;
 }
 
@@ -105,7 +105,7 @@ function agentsHere(pluginRoot, root) {
       ...names(path.join(pluginRoot, 'agents')),
       ...enabled.filter(Boolean).flatMap((pack) => names(path.join(pluginRoot, 'packs', pack, 'agents'))),
       ...(root ? names(path.join(root, '.claude', 'agents')) : []),
-      ...names(path.join(os.homedir(), '.claude', 'agents')),
+      ...names(path.join(claudeConfigDir(), 'agents')),
     ]),
   ];
 }

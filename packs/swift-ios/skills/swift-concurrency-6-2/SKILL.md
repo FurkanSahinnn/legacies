@@ -36,10 +36,10 @@ final class StickerModel {
 }
 ```
 
-Swift 6.2 fixes this: async functions stay on the calling actor by default.
+Swift 6.2 fixes this with the upcoming feature `NonisolatedNonsendingByDefault` (part of Xcode's Approachable Concurrency setting; off unless enabled): async functions then stay on the calling actor.
 
 ```swift
-// Swift 6.2: OK — async stays on MainActor, no data race
+// Swift 6.2 with NonisolatedNonsendingByDefault: OK — async stays on MainActor, no data race
 @MainActor
 final class StickerModel {
     let photoProcessor = PhotoProcessor()
@@ -206,7 +206,7 @@ To use `@concurrent`:
 - Keeping legacy `DispatchQueue` patterns when actors provide the same safety
 - Skipping `model.availability` checks in concurrency-related Foundation Models code
 - Fighting the compiler — if it reports a data race, the code has a real concurrency issue
-- Assuming all async code runs in the background (Swift 6.2 default: stays on calling actor)
+- Assuming all async code runs in the background (with `NonisolatedNonsendingByDefault` it stays on the calling actor)
 
 ## When to Use
 

@@ -622,7 +622,7 @@ result = buffer.getvalue()
 ```bash
 # Code formatting
 black .
-isort .
+isort --profile black .
 
 # Linting
 ruff check .
@@ -639,7 +639,6 @@ bandit -r .
 
 # Dependency management
 pip-audit
-safety check
 ```
 
 ### pyproject.toml Configuration
@@ -669,6 +668,8 @@ target-version = ['py39']
 
 [tool.ruff]
 line-length = 88
+
+[tool.ruff.lint]
 select = ["E", "F", "I", "N", "W"]
 
 [tool.mypy]

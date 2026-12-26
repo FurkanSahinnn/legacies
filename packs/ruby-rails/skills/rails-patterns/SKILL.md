@@ -112,7 +112,7 @@ class InvoicesController < ApplicationController
       redirect_to result.invoice, notice: "Invoice created"
     else
       @invoice = result.invoice
-      render :new, status: :unprocessable_entity
+      render :new, status: 422 # :unprocessable_content on Rack 3.1+, :unprocessable_entity before
     end
   end
 end
@@ -163,7 +163,7 @@ module Invoices
 
     def build_invoice
       invoice = user.invoices.new(params.except(:line_items))
-      invoice.line_items.build(params[:line_items])
+      invoice.line_items.build(params[:line_items] || []) # build(nil) would add an empty line item
       invoice.tax_total = TaxCalculator.call(invoice)
       invoice.total = invoice.line_items.sum(&:amount) + invoice.tax_total
       invoice
@@ -193,7 +193,7 @@ class SignupForm
   validates :email, presence: true, format: URI::MailTo::EMAIL_REGEXP
   validates :password, presence: true, length: { minimum: 12 }
   validates :company_name, presence: true
-  validates :terms_accepted, acceptance: true
+  validates :terms_accepted, acceptance: { allow_nil: false } # the default allows nil, i.e. an omitted param
 
   attr_reader :user, :company
 

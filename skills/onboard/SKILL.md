@@ -9,7 +9,7 @@ After this, a fresh session should understand the project from `.legacies/` and 
 
 ## Steps
 
-1. Run `legacies init`. It is idempotent: it creates `.legacies/` and hides it through `.git/info/exclude`, so no tracked file changes.
+1. Run `legacies init`. It is idempotent: it creates `.legacies/` and hides it through `.git/info/exclude`, so no tracked file changes. In a linked git worktree the memory lives in the main checkout; the command prints that folder, and every `.legacies/` path below means it.
 2. Read what already exists, cheapest first:
    - README files, CLAUDE.md, AGENTS.md, the index pages under docs/
    - the manifest and configs: package.json, tsconfig paths, framework config, supabase/ or migrations, pyproject, *.csproj
@@ -47,7 +47,7 @@ After this, a fresh session should understand the project from `.legacies/` and 
 - Write only what you verified in the code. Mark guesses as `doğrulanmadı`.
 - Point to paths and symbols instead of pasting code.
 - Never store secrets, tokens or `.env` values in memory.
-- Do not edit tracked files such as CLAUDE.md, AGENTS.md or .gitignore. If CLAUDE.md or AGENTS.md is missing, bloated or outdated, suggest that the user run `/legacies:instructions` (`$legacies:instructions` in Codex). Don't move its rules into notes: notes stay on this computer, so the team would lose them.
+- Do not edit tracked files such as CLAUDE.md, AGENTS.md or .gitignore. If CLAUDE.md or AGENTS.md is missing, bloated or outdated, say so and suggest the built-in `/init`, or a direct request to shorten or correct the file (Codex's `/init` leaves an existing AGENTS.md alone). Don't move its rules into notes: notes stay on this computer, so the team would lose them.
 
 ## Example note
 

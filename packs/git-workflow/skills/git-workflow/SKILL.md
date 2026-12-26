@@ -207,9 +207,8 @@ git push --force-with-lease origin feature/user-auth
 ### When NOT to Rebase
 
 ```
-# NEVER rebase branches that:
-- Have been pushed to a shared repository
-- Other people have based work on
+# Do not rebase branches that:
+- Other people have pulled or based work on
 - Are protected branches (main, develop)
 - Are already merged
 
@@ -298,6 +297,9 @@ git merge feature/user-auth --no-commit --no-ff
 # If conflicts, Git will show:
 # CONFLICT (content): Merge conflict in src/auth/login.ts
 # Automatic merge failed; fix conflicts and then commit the result.
+
+# This was only a check: leave the merge again
+git merge --abort
 ```
 
 ### Resolve Conflicts
@@ -455,7 +457,8 @@ git push origin --delete v1.2.0
 git log v1.1.0..v1.2.0 --oneline --no-merges
 
 # Or use conventional-changelog
-npx conventional-changelog -i CHANGELOG.md -s
+npm install --save-dev conventional-changelog conventional-changelog-angular
+npx conventional-changelog -p angular   # updates CHANGELOG.md in place
 ```
 
 ## Git Configuration

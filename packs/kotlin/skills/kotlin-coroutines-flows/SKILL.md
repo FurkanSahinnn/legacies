@@ -119,8 +119,10 @@ val uiState: StateFlow<HomeState> = combine(
 searchQuery
     .debounce(300)
     .distinctUntilChanged()
-    .flatMapLatest { query -> repository.search(query) }
-    .catch { emit(emptyList()) }
+    .flatMapLatest { query ->
+        // catch inside: outside it, the first error would end the whole search flow
+        repository.search(query).catch { emit(emptyList()) }
+    }
     .collect { results -> _state.update { it.copy(results = results) } }
 
 // Retry with exponential backoff
@@ -179,7 +181,7 @@ withContext(Dispatchers.IO) { database.query() }
 withContext(Dispatchers.Main) { updateUi() }
 ```
 
-In KMP, use `Dispatchers.Default` and `Dispatchers.Main` (available on all platforms). `Dispatchers.IO` is JVM/Android only — use `Dispatchers.Default` on other platforms or provide via DI.
+In KMP, `Dispatchers.Default` and `Dispatchers.Main` are available on all platforms. `Dispatchers.IO` exists on JVM, Android and Native (there it needs `import kotlinx.coroutines.IO`), but not on JS or Wasm: use `Dispatchers.Default` there or provide it via DI.
 
 ## Cancellation
 
@@ -214,7 +216,12 @@ viewModelScope.launch {
 
 ### Testing StateFlow with Turbine
 
+`viewModelScope` runs on `Dispatchers.Main`, which unit tests don't have, so install a test dispatcher first:
+
 ```kotlin
+@BeforeTest fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
+@AfterTest fun tearDown() = Dispatchers.resetMain()
+
 @Test
 fun `search updates item list`() = runTest {
     val fakeRepository = FakeItemRepository().apply { emit(testItems) }

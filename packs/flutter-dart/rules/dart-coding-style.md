@@ -35,10 +35,9 @@ const items = ['a', 'b'];
 ## Naming
 
 Follow Dart conventions:
-- `camelCase` for variables, parameters, and named constructors
+- `camelCase` for variables, constants, parameters, and named constructors
 - `PascalCase` for classes, enums, typedefs, and extensions
 - `snake_case` for file names and library names
-- `SCREAMING_SNAKE_CASE` for constants declared with `const` at top level
 - Prefix private members with `_`
 - Extension names describe the type they extend: `StringExtensions`, not `MyHelpers`
 

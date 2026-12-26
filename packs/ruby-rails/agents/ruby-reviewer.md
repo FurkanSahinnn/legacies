@@ -41,7 +41,7 @@ When invoked:
 - `Model.all.each` on large tables — use `find_each`/`in_batches`
 - Callbacks with external side effects (emails, HTTP, jobs) — move to explicit service calls or `after_commit`
 - Missing database constraints backing validations (uniqueness index, `null: false`, foreign keys)
-- Unsafe migrations: adding columns with defaults or indexes on large tables without `algorithm: :concurrently`, or data changes mixed with schema changes
+- Unsafe migrations: adding columns with volatile defaults, or indexes without `algorithm: :concurrently`, on large tables, or data changes mixed with schema changes
 - Fat controllers: business logic belongs in models, service objects, or form objects
 - `update_all`, `delete_all`, `update_column(s)`, or `insert_all`/`upsert_all` on user-reachable scopes — they skip validations and callbacks; confirm the scope is authorized and bypassing model rules is intended
 - Jobs that are not idempotent or that receive full records instead of IDs
@@ -96,7 +96,7 @@ Fix: What to change
 
 ## Reference
 
-For detailed Ruby and Rails patterns, security guidance, and testing conventions, see rules: `ruby/coding-style`, `ruby/patterns`, `ruby/security`, `ruby/testing`, and skill: `rails-patterns`.
+For detailed Ruby and Rails patterns, security guidance, and testing conventions, see rules: `ruby-coding-style`, `ruby-patterns`, `ruby-security`, `ruby-testing`, and skill: `rails-patterns`.
 
 ---
 

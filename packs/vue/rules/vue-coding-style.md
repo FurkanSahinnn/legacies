@@ -13,7 +13,7 @@ paths:
 - Always `<script setup lang="ts">` with the Composition API. No Options API in new code.
 - Block order inside a `.vue` file: `<script setup>`, then `<template>`, then `<style scoped>`. One component per file.
 - Naming: component files PascalCase (`AuctionCard.vue`), composables camelCase prefixed `useXxx` (`useAuctionTimer`).
-- Format with Prettier plus ESLint flat config using `eslint-plugin-vue` (`vue/vue3-recommended`). Type-check with `vue-tsc`.
+- Format with Prettier plus ESLint flat config using `eslint-plugin-vue` (`flat/recommended`). Type-check with `vue-tsc`.
 
 ## Reactivity Discipline
 

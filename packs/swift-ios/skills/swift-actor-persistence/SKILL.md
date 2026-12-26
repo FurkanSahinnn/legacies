@@ -22,7 +22,7 @@ Patterns for building thread-safe data persistence layers using Swift actors. Co
 The actor model guarantees serialized access — no data races, enforced by the compiler.
 
 ```swift
-public actor LocalRepository<T: Codable & Identifiable> where T.ID == String {
+public actor LocalRepository<T: Codable & Identifiable & Sendable> where T.ID == String {
     private var cache: [String: T] = [:]
     private let fileURL: URL
 
@@ -116,7 +116,7 @@ final class QuestionListViewModel {
 | In-memory cache + file persistence | Fast reads from cache, durable writes to disk |
 | Synchronous init loading | Avoids async initialization complexity |
 | Dictionary keyed by ID | O(1) lookups by identifier |
-| Generic over `Codable & Identifiable` | Reusable across any model type |
+| Generic over `Codable & Identifiable & Sendable` | Reusable across any model type |
 | Atomic file writes (`.atomic`) | Prevents partial writes on crash |
 
 ## Best Practices

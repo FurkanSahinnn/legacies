@@ -20,7 +20,10 @@ async function main(argv) {
   const where = target === 'default' ? 'bilgisayar varsayılanı' : `bu proje: ${path.basename(root)}`;
   const [action] = words;
   if (!action && ui.interactive) {
-    const draft = await chooseSettings({ pluginRoot: PLUGIN_ROOT, root, initial: effectiveSettings(root).settings, title: `Çoklu ajan düzeni (${where})` });
+    const now = effectiveSettings(root);
+    // Saving would refuse at the end, after every choice was made.
+    if (now.problem) throw new Error(now.problem);
+    const draft = await chooseSettings({ pluginRoot: PLUGIN_ROOT, root, initial: now.settings, title: `Çoklu ajan düzeni (${where})` });
     updateSettings({ root, target, change: changeFromDraft(draft) });
     ui.item('ok', 'Kaydedildi', 'yeni oturumda geçerli');
     return;
@@ -28,7 +31,7 @@ async function main(argv) {
   const changed = Boolean(action) && action !== 'status';
   if (changed) applyCommand({ root, target, words });
   const current = effectiveSettings(root);
-  for (const line of statusLines(target === 'project' ? current : { settings: current.settings }, where)) out(line);
+  for (const line of statusLines(target === 'project' ? current : { settings: current.settings, problem: current.problem }, where)) out(line);
   if (changed) out('Yeni oturumda geçerli.');
 }
 

@@ -133,6 +133,8 @@ public class EventService {
         log.info("Success event created: {}", eventType);
     }
 
+    // Own transaction: callers throw afterwards, which would roll this event back
+    @Transactional(Transactional.TxType.REQUIRES_NEW)
     public void createErrorEvent(Object payload, String eventType, String errorMessage) {
         Objects.requireNonNull(payload, "Payload cannot be null");
         if (errorMessage == null || errorMessage.isBlank()) {
@@ -186,11 +188,19 @@ public class BusinessRulesRoute extends RouteBuilder {
     @ConfigProperty(name = "camel.rabbitmq.queue.business-rules")
     String businessRulesQueue;
 
-    @ConfigProperty(name = "rabbitmq.host")
-    String rabbitHost;
-
-    @ConfigProperty(name = "rabbitmq.port")
-    Integer rabbitPort;
+    // spring-rabbitmq endpoints have no host or port option; they use this bean
+    @Produces
+    @Singleton
+    ConnectionFactory rabbitConnectionFactory(
+            @ConfigProperty(name = "rabbitmq.host") String host,
+            @ConfigProperty(name = "rabbitmq.port") int port,
+            @ConfigProperty(name = "rabbitmq.username") String username,
+            @ConfigProperty(name = "rabbitmq.password") String password) {
+        CachingConnectionFactory factory = new CachingConnectionFactory(host, port);
+        factory.setUsername(username);
+        factory.setPassword(password);
+        return factory;
+    }
 
     @Override
     public void configure() {
@@ -198,8 +208,8 @@ public class BusinessRulesRoute extends RouteBuilder {
             .routeId("business-rules-publisher")
             .log("Publishing message to RabbitMQ: ${body}")
             .marshal().json(JsonLibrary.Jackson)
-            .toF("spring-rabbitmq:%s?hostname=%s&portNumber=%d",
-                businessRulesQueue, rabbitHost, rabbitPort);
+            // Default exchange: the routing key is the queue name
+            .toF("spring-rabbitmq:default?routingKey=%s", businessRulesQueue);
     }
 }
 ```
@@ -346,7 +356,8 @@ public class DocumentRepository implements PanacheRepository<Document> {
   }
 
   public long countByStatusAndDate(DocumentStatus status, LocalDate date) {
-    return count("status = ?1 and createdAt >= ?2", status, date.atStartOfDay());
+    return count("status = ?1 and createdAt >= ?2", status,
+        date.atStartOfDay(ZoneOffset.UTC).toInstant());
   }
 }
 ```
@@ -427,6 +438,9 @@ public class GenericExceptionMapper implements ExceptionMapper<Exception> {
 
   @Override
   public Response toResponse(Exception exception) {
+    if (exception instanceof WebApplicationException webException) {
+      return webException.getResponse(); // Keep 400, 404, ... instead of turning them into 500
+    }
     log.error("Unhandled exception", exception);
     return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
         .entity(Map.of("error", "internal_error", "message", "An unexpected error occurred"))
@@ -511,8 +525,8 @@ public class DocumentCacheService {
       username: dev_user
       password: ${DB_PASSWORD}
     hibernate-orm:
-      database:
-        generation: drop-and-create
+      schema-management:
+        strategy: drop-and-create
 
   rabbitmq:
     host: localhost
@@ -526,8 +540,8 @@ public class DocumentCacheService {
       jdbc:
         url: jdbc:h2:mem:test
     hibernate-orm:
-      database:
-        generation: drop-and-create
+      schema-management:
+        strategy: drop-and-create
 
 "%prod":
   quarkus:
@@ -537,8 +551,8 @@ public class DocumentCacheService {
       username: ${DB_USER}
       password: ${DB_PASSWORD}
     hibernate-orm:
-      database:
-        generation: validate
+      schema-management:
+        strategy: validate
 
   rabbitmq:
     host: ${RABBITMQ_HOST}
@@ -659,10 +673,12 @@ public class CamelHealthCheck implements HealthCheck {
     <dependency>
         <groupId>io.quarkiverse.logging.logback</groupId>
         <artifactId>quarkus-logging-logback</artifactId>
+        <version>1.1.2</version>
     </dependency>
     <dependency>
         <groupId>net.logstash.logback</groupId>
         <artifactId>logstash-logback-encoder</artifactId>
+        <version>8.1</version>
     </dependency>
 </dependencies>
 ```

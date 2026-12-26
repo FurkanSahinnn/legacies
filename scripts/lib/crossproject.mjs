@@ -5,11 +5,11 @@ import { packSections } from './context.mjs';
 import { parseFrontmatter } from './frontmatter.mjs';
 import { migrationLines } from './migrate.mjs';
 import { groupByType, indexLine, loadNotes } from './notes.mjs';
-import { findProjectRoot, hasMemory, memoryPaths } from './project.mjs';
+import { findProjectRoot, hasMemory, memoryPaths, sameMemory } from './project.mjs';
 import { activeProjects } from './runtime.mjs';
 import { searchMemory } from './search.mjs';
-import { readText, samePath } from './util.mjs';
-import { readWorkspace, workspacePaths, workspacesOf } from './workspace.mjs';
+import { readText } from './util.mjs';
+import { isMember, readWorkspace, workspacePaths, workspacesOf } from './workspace.mjs';
 
 export const PROJECT_BRIEF_BUDGET = 2500;
 export const WORKSPACE_BRIEF_BUDGET = 2000;
@@ -41,7 +41,7 @@ export function projectBrief(paths, { budget = PROJECT_BRIEF_BUDGET, reason = 'e
 }
 
 function memberLine(member, currentRoot) {
-  const here = currentRoot && samePath(member.path, currentRoot) ? ' (bu oturumun projesi)' : '';
+  const here = currentRoot && isMember(member, currentRoot) ? ' (bu oturumun projesi)' : '';
   const memory = hasMemory(member.path) ? 'hafızası var' : 'hafızası yok';
   return `- ${member.label}: ${member.path}${here} · ${memory}`;
 }
@@ -77,7 +77,7 @@ export function memorySources({ root, sessionId = null, project = null, workspac
   const sources = [];
   const seen = [];
   const addProject = (dir) => {
-    if (!dir || !hasMemory(dir) || seen.some((s) => samePath(s, dir))) return;
+    if (!dir || !hasMemory(dir) || seen.some((s) => sameMemory(s, dir))) return;
     seen.push(dir);
     sources.push({ label: path.basename(dir), paths: memoryPaths(dir) });
   };

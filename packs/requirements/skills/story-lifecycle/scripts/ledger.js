@@ -3,10 +3,12 @@
 // Collision-safe, all-or-nothing writer for the .stories/ planning ledger.
 // Usage: node ledger.js <init|allocate|apply|status|reconcile|recover> --root <repo> [options]
 
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFileSync } = require('child_process');
+// Runs as CommonJS or as an ES module, depending on the nearest package.json.
+const load = typeof require === 'function' ? require : process.getBuiltinModule;
+const fs = load('fs');
+const os = load('os');
+const path = load('path');
+const { execFileSync } = load('child_process');
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const STORY_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-([1-9][0-9]*)\.md$/;
@@ -514,7 +516,7 @@ function main() {
   });
 }
 
-if (require.main === module) {
+if (typeof module === 'undefined' || require.main === module) {
   try {
     process.stdout.write(`${JSON.stringify(main(), null, 2)}\n`);
   } catch (err) {
@@ -523,4 +525,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { resolveLedgerPath, project };
+if (typeof module !== 'undefined') module.exports = { resolveLedgerPath, project };

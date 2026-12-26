@@ -12,15 +12,15 @@ paths:
 
 - Never hardcode API keys, tokens, or credentials in source code
 - Use `local.properties` (git-ignored) for local development secrets
-- Use `BuildConfig` fields generated from CI secrets for release builds
-- Use `EncryptedSharedPreferences` (Android) or Keychain (iOS) for runtime secret storage
+- `BuildConfig` fields are compiled into the APK and can be read from it: use them for configuration, and keep real secrets on your server
+- Use an Android Keystore key to encrypt stored secrets, or Keychain (iOS), for runtime secret storage (`EncryptedSharedPreferences` is deprecated)
 
 ```kotlin
 // BAD
 val apiKey = "sk-abc123..."
 
-// GOOD — from BuildConfig (generated at build time)
-val apiKey = BuildConfig.API_KEY
+// OK only for public keys restricted to your app (e.g. a Maps key) — readable in the APK
+val mapsKey = BuildConfig.MAPS_API_KEY
 
 // GOOD — from secure storage at runtime
 val token = secureStorage.get("auth_token")
@@ -57,7 +57,7 @@ fun findByName(input: String): List<ItemEntity>
 
 ## Data Protection
 
-- Use `EncryptedSharedPreferences` for sensitive key-value data on Android
+- Encrypt sensitive key-value data on Android with a key held in the Android Keystore
 - Use `@Serializable` with explicit field names — don't leak internal property names
 - Clear sensitive data from memory when no longer needed
 - Use `@Keep` or ProGuard rules for serialized classes to prevent name mangling

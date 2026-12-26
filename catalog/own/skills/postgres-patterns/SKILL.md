@@ -103,7 +103,8 @@ JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
 WHERE c.contype = 'f'
   AND NOT EXISTS (
     SELECT 1 FROM pg_index i
-    WHERE i.indrelid = c.conrelid AND a.attnum = ANY(i.indkey)
+    WHERE i.indrelid = c.conrelid  -- the FK columns must lead the index
+      AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey
   );
 
 -- Find slow queries
@@ -122,7 +123,7 @@ ORDER BY n_dead_tup DESC;
 ### Configuration Template
 
 ```sql
--- Connection limits (adjust for RAM)
+-- Connection limits (adjust for RAM); max_connections needs a server restart
 ALTER SYSTEM SET max_connections = 100;
 ALTER SYSTEM SET work_mem = '8MB';
 
@@ -130,7 +131,8 @@ ALTER SYSTEM SET work_mem = '8MB';
 ALTER SYSTEM SET idle_in_transaction_session_timeout = '30s';
 ALTER SYSTEM SET statement_timeout = '30s';
 
--- Monitoring
+-- Monitoring (the library loads only after a server restart; append to an existing list)
+ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements';
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 
 -- Security defaults

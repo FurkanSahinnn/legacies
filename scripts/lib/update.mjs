@@ -5,19 +5,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { codexFileTracked, hasProjectCodex, installProjectCodex, launcherDir, launchersCurrent, planCodexHooks, projectCodexFile, writeLaunchers } from './codex.mjs';
+import { codexFileTracked, hasProjectCodex, installProjectCodex, launcherDir, launchersCurrent, planCodexHooks, projectCodexFile, scriptIn, shownPath, writeLaunchers } from './codex.mjs';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } from './graphify.mjs';
-import { claudeCommand, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
+import { claudeCommand, lastLines, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
 import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
-import { bundledRules, installedRuleName, installedRules, installRules, projectRulesDir, syncPackRules } from './rules.mjs';
+import { bundledRules, installedRuleName, installedRules, installRules, packRules, projectRulesDir, syncPackRules, trackedRules } from './rules.mjs';
 import { registeredProjects } from './runtime.mjs';
 import * as ui from './tui.mjs';
 import { claudeConfigDir, exists, oneLine, readJson, readText, samePath } from './util.mjs';
 
-// The manifests rules.mjs keeps next to the rule files it copies; a refresh rewrites them too.
+// The manifest rules.mjs keeps next to the core rules it copies; a refresh rewrites it too.
 const RULES_MANIFEST = '.legacies-rules.json';
-const PACK_RULES_MANIFEST = '.legacies-pack-rules.json';
 const LAUNCHER_NAMES = ['legacies.cmd', 'legacies'];
 
 // Never prompts: a fetch that needs credentials fails instead of waiting for input nobody sees (Git
@@ -28,6 +27,10 @@ function gitRun(root, args, timeout = 15000) {
   const ok = !res.error && res.status === 0;
   return { ok, out: String(res.stdout || '').trim(), err: String(res.stderr || res.error?.message || '').trim() };
 }
+
+// A copy without a .git of its own may lie inside another repository, whose commits are not legacies' and
+// which must never be pulled.
+const isCheckout = (root) => exists(path.join(root, '.git'));
 
 const short = (sha) => (sha ? sha.slice(0, 8) : '?');
 const lastLine = (text) => String(text || '').split('\n').filter(Boolean).slice(-1)[0] || '';
@@ -42,7 +45,7 @@ export function compareVersions(a, b) {
 export const versionOf = (root) => (readJson(path.join(root, '.claude-plugin', 'plugin.json'), {}) || {}).version || null;
 
 export function copyInfo(root) {
-  const head = isGitRepo(root) ? gitRun(root, ['rev-parse', 'HEAD']) : null;
+  const head = isCheckout(root) ? gitRun(root, ['rev-parse', 'HEAD']) : null;
   return { root, version: versionOf(root), head: head?.ok ? head.out : null };
 }
 
@@ -70,7 +73,8 @@ export function loadedCopy() {
   if (source.source === 'directory') {
     const dir = source.path || entry.installLocation;
     if (!dir) return { kind: 'unreadable', file };
-    return { kind: 'directory', path: path.resolve(dir), exists: exists(dir) };
+    // Behind a link it is the same folder; Node names a running script by its real path too.
+    return exists(dir) ? { kind: 'directory', path: fs.realpathSync(dir), exists: true } : { kind: 'directory', path: path.resolve(dir), exists: false };
   }
   return { kind: 'remote', source: source.source || '?', url: source.url || source.repo || null, location: entry.installLocation || null };
 }
@@ -92,8 +96,6 @@ export function compareCopies(here, loaded) {
   return result;
 }
 
-const scriptIn = (text) => /node "([^"]+)"/.exec(String(text || ''))?.[1] || null;
-
 // The script the `legacies` launcher runs, so advice can name a command that runs the right copy.
 export function launcherScript() {
   return scriptIn(readText(path.join(launcherDir(), process.platform === 'win32' ? 'legacies.cmd' : 'legacies'), ''));
@@ -101,7 +103,7 @@ export function launcherScript() {
 
 export function cliCommand(scriptPath, args) {
   const launched = launcherScript();
-  return launched && samePath(launched, scriptPath) ? `legacies ${args}` : `node "${scriptPath}" ${args}`;
+  return launched && samePath(launched, scriptPath) ? `legacies ${args}` : `node ${shownPath(scriptPath)} ${args}`;
 }
 
 // Claude Code keeps its own copy of a marketplace added from a git address, and updates the plugin only when
@@ -124,7 +126,7 @@ export function updateTarget(pluginRoot) {
         `Claude Code legacies'i ${loaded.url || loaded.source} kaynağından yüklüyor; o kopyayı kendisi yönetir.`,
         `Güncellemek için önce: ${REMOTE_UPDATE[0]}`,
         'Sonra legacies kullandığın her projenin klasöründe:',
-        `- ${REMOTE_UPDATE[1]} (ekiple paylaşılan kurulumda --scope project; açık paketler için de: legacies-<paket>@legacies)`,
+        `- ${REMOTE_UPDATE[1]} (açık paketler için de: legacies-<paket>@legacies)`,
         '- legacies setup',
       ],
     };
@@ -136,7 +138,7 @@ export function updateTarget(pluginRoot) {
 // Every reason to refuse is checked before anything changes. The fetch only updates the remote-tracking
 // refs; the working tree and the branch move later, and only by a fast-forward to the commit shown.
 export function pullPlan(root) {
-  if (!isGitRepo(root)) return { refuse: [`Bu klasör bir git deposu değil: ${root}`, 'git pull yapılamaz. Yalnız projeleri tazelemek için: legacies update --no-pull'] };
+  if (!isCheckout(root)) return { refuse: [`Bu klasör bir git deposu değil: ${root}`, 'git pull yapılamaz. Yalnız projeleri tazelemek için: legacies update --no-pull'] };
   const branch = gitRun(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
   if (!branch.ok) return { refuse: ['HEAD bir dala bağlı değil (detached HEAD); hangi dalın güncelleneceği belli değil.', 'Bir dala geç (ör. git switch main), sonra tekrar dene.'] };
   const upstream = gitRun(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
@@ -164,7 +166,8 @@ export function pullPlan(root) {
 // Merges exactly the commit the plan showed, even if the upstream moved since the fetch.
 function fastForward(root, plan) {
   const res = gitRun(root, ['merge', '--ff-only', '--quiet', plan.to], 120000);
-  if (!res.ok) throw new Error(lastLine(res.err) || 'git merge --ff-only başarısız');
+  // All of it: git names the files in the way above a last line that says only "Aborting".
+  if (!res.ok) throw new Error(oneLine(res.err, 400) || 'git merge --ff-only başarısız');
   return `${short(plan.from)} → ${short(plan.to)}`;
 }
 
@@ -176,13 +179,6 @@ export function knownProjects() {
   const unique = [];
   for (const root of roots) if (!unique.some((u) => samePath(u, root))) unique.push(path.resolve(root));
   return unique;
-}
-
-// Basenames of the files the project commits under .claude/rules, or null when git cannot say.
-function trackedRules(root) {
-  if (!isGitRepo(root)) return new Set();
-  const res = gitRun(root, ['ls-files', '--', '.claude/rules']);
-  return res.ok ? new Set(res.out.split('\n').filter(Boolean).map((f) => path.posix.basename(f))) : null;
 }
 
 // legacies never writes into a file the project commits; such a part is left for the user.
@@ -222,7 +218,7 @@ function packRulesCurrent(pluginRoot, dir, packs) {
 function rulesParts(pluginRoot, root) {
   const dir = projectRulesDir(root);
   const core = installedRules(dir);
-  const packs = readJson(path.join(dir, PACK_RULES_MANIFEST), null)?.packs || {};
+  const packs = packRules(root);
   const packIds = Object.keys(packs);
   if (!core.length && !packIds.length) return [];
   const tracked = trackedRules(root);
@@ -231,14 +227,20 @@ function rulesParts(pluginRoot, root) {
     const names = [...core, ...bundledRules(pluginRoot).map((r) => installedRuleName(r.rel)), RULES_MANIFEST];
     parts.push(guarded({ id: 'rules', label: 'kodlama kuralları', fix: 'legacies setup', current: coreRulesCurrent(pluginRoot, dir, core) }, tracked, names, () => `${installRules(pluginRoot, dir, { projectRoot: root }).count} kural`));
   }
-  if (packIds.length) {
-    const names = [...Object.values(packs).flat(), ...packIds.flatMap((id) => packRuleNames(pluginRoot, id)), PACK_RULES_MANIFEST];
-    // exclude: false keeps the project's git setup as it is: a team that commits pack rules keeps doing so.
+  // Pack by pack: committed rules of one pack must not keep those of another from being refreshed.
+  const nameSets = packIds.map((id) => [id, [...packs[id], ...packRuleNames(pluginRoot, id)]]);
+  const label = (ids) => ({ id: 'pack-rules', label: `paket kuralları (${ids.join(', ')})`, fix: null });
+  const committed = nameSets.filter(([, names]) => !tracked || names.some((n) => tracked.has(n)));
+  if (committed.length) parts.push(guarded(label(committed.map(([id]) => id)), tracked, committed.flatMap(([, names]) => names)));
+  const untouched = committed.map(([id]) => id);
+  const own = packIds.filter((id) => !untouched.includes(id));
+  if (own.length) {
     const refresh = () => {
-      const r = syncPackRules(pluginRoot, root, packIds, { exclude: false });
+      const r = syncPackRules(pluginRoot, root, own, { untouched });
       return `${r.count} kural${r.removed ? `, ${r.removed} kaldırıldı` : ''}`;
     };
-    parts.push(guarded({ id: 'pack-rules', label: `paket kuralları (${packIds.join(', ')})`, fix: null, current: packRulesCurrent(pluginRoot, dir, packs) }, tracked, names, refresh));
+    const current = packRulesCurrent(pluginRoot, dir, Object.fromEntries(own.map((id) => [id, packs[id]])));
+    parts.push({ ...label(own), current, run: refresh });
   }
   return parts;
 }
@@ -296,7 +298,7 @@ function launcherPart(scriptPath) {
   if (!files.length) return null;
   const part = { id: 'launcher', label: "'legacies' komutu", hint: launcherDir() };
   const other = files.map((f) => scriptIn(readText(f, '')) || f).find((s) => !samePath(s, scriptPath));
-  if (other) return { ...part, blocked: `başka bir kopyayı çalıştırıyor: ${path.resolve(other)}`, fix: `node "${scriptPath}" setup` };
+  if (other) return { ...part, blocked: `başka bir kopyayı çalıştırıyor: ${path.resolve(other)}`, fix: `node ${shownPath(scriptPath)} setup` };
   return { ...part, current: launchersCurrent(scriptPath), run: () => (writeLaunchers(scriptPath), launcherDir()) };
 }
 
@@ -320,7 +322,7 @@ function graphifyPart() {
       const uv = uvCommand();
       if (!uv) throw new Error(`uv bulunamadı; graphify ${GRAPHIFY_VERSION} için legacies setup çalıştır`);
       const res = await run(uv, ['tool', 'install', '--force', GRAPHIFY_SPEC], { env: graphifyToolEnv(), timeout: 15 * 60 * 1000 });
-      if (res.code !== 0) throw new Error(`${res.stderr || ''}\n${res.stdout || ''}`.trim().split('\n').filter(Boolean).slice(-3).join(' · ') || 'uv başarısız');
+      if (res.code !== 0) throw new Error(lastLines(res) || 'uv başarısız');
       return `${installed || '?'} → ${GRAPHIFY_VERSION}`;
     },
   };
@@ -442,7 +444,8 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
 
   ui.section('Yapılacaklar', [2, STAGES]);
   if (!pulling) ui.item('skip', 'git pull yapılmayacak', '--no-pull');
-  else if (!pulling.behind) ui.item('ok', `Kopya güncel: ${pulling.branch} = ${pulling.upstream}`, pulling.ahead ? `${pulling.ahead} yerel commit henüz gönderilmemiş` : short(pulling.from));
+  else if (pulling.ahead) ui.item('ok', `Kopya güncel: ${pulling.upstream}'den çekilecek bir şey yok`, `${pulling.ahead} yerel commit henüz gönderilmemiş`);
+  else if (!pulling.behind) ui.item('ok', `Kopya güncel: ${pulling.branch} = ${pulling.upstream}`, short(pulling.from));
   else {
     ui.item('add', `git pull --ff-only: ${pulling.branch} ← ${pulling.upstream}`, `${pulling.behind} commit · ${short(pulling.from)} → ${short(pulling.to)}`);
     for (const line of pulling.log) ui.detail(line);
@@ -466,7 +469,8 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
   }
   // Nothing to pull and nothing that differs: there is no change to ask about.
   if (!all && !runnable(plan).length) {
-    ui.box('Her şey güncel', [pulling ? `Kopya ${pulling.upstream} ile aynı; projelere kopyalananlar da güncel.` : 'Projelere kopyalananlar güncel.', 'Hiçbir şey değiştirilmedi.']);
+    const copy = pulling?.ahead ? `${pulling.upstream}'den çekilecek bir şey yok` : `Kopya ${pulling?.upstream} ile aynı`;
+    ui.box('Her şey güncel', [pulling ? `${copy}; projelere kopyalananlar da güncel.` : 'Projelere kopyalananlar güncel.', 'Hiçbir şey değiştirilmedi.']);
     return undefined;
   }
   // Without a keyboard nothing changes unless --yes says so: the plan alone is no consent.

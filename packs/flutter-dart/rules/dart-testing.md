@@ -80,7 +80,7 @@ testWidgets('CartPage shows item count badge', (tester) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        cartNotifierProvider.overrideWith(() => FakeCartNotifier([testItem])),
+        cartProvider.overrideWith(() => FakeCartNotifier([testItem])),
       ],
       child: const MaterialApp(home: CartPage()),
     ),
@@ -94,7 +94,7 @@ testWidgets('CartPage shows item count badge', (tester) async {
 testWidgets('shows empty state when cart is empty', (tester) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [cartNotifierProvider.overrideWith(() => FakeCartNotifier([]))],
+      overrides: [cartProvider.overrideWith(() => FakeCartNotifier([]))],
       child: const MaterialApp(home: CartPage()),
     ),
   );

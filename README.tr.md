@@ -27,7 +27,7 @@ Model çağırmıyor, kullanırken ağa bağlanmıyor (yalnız kurulum uv ve gra
 | **Node.js 18+** | Zorunlu | Hook'lar, CLI ve kurulum programı | macOS: `brew install node` · Linux: [nvm](https://github.com/nvm-sh/nvm) · Windows: `winget install OpenJS.NodeJS.LTS` |
 | **git** | Zorunlu | Bayatlık tespiti, `.git/info/exclude` | macOS: `xcode-select --install` · Linux: `sudo apt install git` · Windows: `winget install Git.Git` |
 | **Claude Code** | Claude kullanacaksan | Ana plugin, teknoloji paketleri ve Claude hook'ları. 2.1.308 ve sonrasıyla test edildi | macOS/Linux: `curl -fsSL https://claude.ai/install.sh \| bash` · Windows: `irm https://claude.ai/install.ps1 \| iex` |
-| **OpenCode 2** | OpenCode kullanacaksan | V2 server plugin adaptörü ve 16 çekirdek skill. 2.2.5 ve sonrasıyla test edildi | [opencode.ai/docs](https://opencode.ai/docs/) |
+| **OpenCode 2** | OpenCode kullanacaksan | V2 server plugin adaptörü ve 15 çekirdek skill. 2.2.5 ve sonrasıyla test edildi | [opencode.ai/docs](https://opencode.ai/docs/) |
 | **uv** | Kurulum programı kurar | graphify'ı (kod haritası) ve gerekirse onun Python'unu kurar | Elle gerekmez; yoksa kurulum programı sabit sürümünü (0.11.28) resmi kurucusuyla kurar |
 | **graphify** | Kurulum programı kurar | Kod haritası motoru | Elle gerekmez; sabit sürümü (0.9.93) bilgisayara bir kez, legacies'in veri klasörüne kurulur (~140 MB). Senin kurduğun bir graphify'a dokunulmaz |
 | **Codex CLI** | İsteğe bağlı | Codex adaptörü | Codex kuruluysa kurulum programı adaptörü önerir |
@@ -59,7 +59,7 @@ Kurulum programı animasyonlu ve etkileşimli bir terminal arayüzüyle şu sır
    - Etkin plugin'lerin hangi hook'ları kullandığına bakar. Oturum başında bağlam ekleyen ikinci bir hafıza sistemi (örneğin ECC) varsa çakışmayı ve önerilen komutu gösterir.
    - Aynı adlı skill'leri, `settings.json`'daki kendi hook'larını ve bozuk JSON'u kontrol eder.
 3. **Seçenekler:**
-   - **Kapsam:** yalnız bu proje (önerilen) ya da ekiple paylaşılan proje; [global kurulum yok](#kapsam-proje-bazlı). Plugin klasöründe çalışınca varsayılan "hiçbir projeye kurma"dır: yalnız hazırlık yapılır. Ok tuşlarıyla seçilir.
+   - **Kapsam:** yalnız bu proje, yalnız senin için, bu bilgisayarda; [global kurulum yok](#kapsam-proje-bazlı). Plugin klasöründe çalışınca varsayılan "hiçbir projeye kurma"dır: yalnız hazırlık yapılır.
    - **Ek bileşenler:** kurallar, her terminalde `legacies` komutu, bu projenin Codex ve OpenCode adaptörleri, [çoklu ajan düzeni](#çoklu-ajan-düzeni) (açılırsa denge sorulur). Enter ile açılıp kapatılır; bitince listenin en altındaki **[ Onaylıyorum ]** satırında Enter'a basılır. Hiçbir şey hemen değişmez: önce plan gösterilir ve onay sorulur. Kod haritası motoru graphify seçenek değildir, her kurulumda gelir (`--no-graphify` ile atlanır).
    - **Eski global kurulum:** Önceki bir sürümün global kurulumu bulunursa kaldırılması önerilir.
 4. **Plan:** Yapılacakların ve **dokunulmayacakların** tam listesi. Onay vermeden hiçbir şey değişmez.
@@ -114,7 +114,7 @@ Marketplace klonlanmış bir klasör yerine GitHub adresiyle eklendiyse Claude C
 
 ```sh
 claude plugin marketplace update legacies                      # yalnızca listeyi yeniler
-claude plugin update legacies@legacies --scope local           # plugin'i günceller; ekiple paylaşılan kurulumda --scope project
+claude plugin update legacies@legacies --scope local           # plugin'i günceller
 legacies setup                                                 # projenin kurallarını ve adaptörlerini tazeler
 ```
 
@@ -176,10 +176,10 @@ legacies catalog add <klasör|git-url>   # kendi skill'lerin (tek skill, skill k
 ```
 
 - **Tespit:** Şu dosyalar okunur: `package.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`/Gradle, `*.csproj`, `composer.json`, `Gemfile`, `pubspec.yaml` ve docker-compose dosyaları. İşaret dosyaları (`next.config.*`, `angular.json`…) monorepo alt klasörlerinde de bulunur. Her öneri kanıtıyla gelir (`package.json: next`). Yalnızca birkaç dosya uzantısına dayanan zayıf eşleşmeler işaretsiz önerilir. İsimden tahmin yapılmaz: bir MySQL projesine Supabase paketi önerilmez.
-- **Seçim ekranı:** Tespit edilenler üstte ve işaretli gelir. Diğer paketler, kendi eklediklerin ve resmi plugin'ler gruplar halinde altta durur. `a` tuşu imlecin bulunduğu grubun tamamını seçer ya da temizler.
+- **Seçim ekranı:** Tespit edilenler üstte ve işaretli gelir; bu projede kapattıkların işaretsiz kalır. Diğer paketler, kendi eklediklerin ve resmi plugin'ler gruplar halinde altta durur. `a` tuşu imlecin bulunduğu grubun tamamını seçer ya da temizler.
 - **Resmi plugin'ler:** Yalnızca sürpriz yaratmayanlar önceden işaretlenir. Hook ya da MCP sunucusu getirenler ve içeriği yerelde doğrulanamayanlar notuyla birlikte işaretsiz gelir. Dil sunucusu plugin'leri, sunucusu PATH'teyse işaretlenir.
-- **Kapsam:** Varsayılan `local`: yalnız bu projede, yalnız bu bilgisayarda (`.claude/settings.local.json`). Ekiple paylaşmak için `--scope project`.
-- **Kurallar:** Plugin'ler kural taşıyamadığı için paketlerin kuralları projenin `.claude/rules/` klasörüne `legacies-*.md` adlarıyla kopyalanır. `local` kapsamda bu dosyalar git'ten gizlenir. Paket kapanınca kuralları da silinir.
+- **Kapsam:** Paketler yalnız senin için, yalnız bu projede açılır (`.claude/settings.local.json`). legacies projenin ortak `.claude/settings.json` dosyasına hiç yazmaz.
+- **Kurallar:** Plugin'ler kural taşıyamadığı için paketlerin kuralları projenin `.claude/rules/` klasörüne `legacies-*.md` adlarıyla kopyalanır. Bu dosyalar git'ten gizlenir. Paket kapanınca kuralları da silinir. Projenin commit'lediği bir kural dosyası ne değiştirilir ne silinir.
 - **Kendi skill'lerin:** `legacies catalog add` onları bu bilgisayardaki kişisel kataloğa koyar (`~/.claude/legacies-catalog`, marketplace adı `legacies-personal`). Git kaynakları eklendikleri commit'e sabitlenir. Ardından paketler gibi proje başına açılırlar. `legacies uninstall` kişisel kataloğa dokunmaz.
 - **Claude Code içinde:** `/legacies:packs` önerileri gösterir, seçimi sana sorar ve uygular. `/plugin` ekranı da paketleri listeler. Değişikliği açık oturuma yüklemek için `/reload-plugins`.
 
@@ -263,12 +263,13 @@ npm run bench:hooks                                             # hook gecikmele
 
 legacies yalnızca kurulduğu projelerde çalışır; global kurulum yoktur. Her proje çekirdeği ve kendi teknolojilerine uyan paketleri alır; legacies'i kullanmayan projeler bağlam harcamaz. Hafıza da proje başınadır: her projenin kendi `.legacies/` klasörü olur.
 
-Kapsamı kurulum programı sorar. Elle yapmak istersen önce marketplace'i bir kez ekle: `claude plugin marketplace add <plugin klasörü>`. Sonra proje klasöründe:
+Kurulumu `legacies setup` yapar. Elle yapmak istersen önce marketplace'i bir kez ekle: `claude plugin marketplace add <plugin klasörü>`. Sonra proje klasöründe:
 
-| Nasıl | Komut | Nerede etkin | Repo değişir mi? |
-|---|---|---|---|
-| **Yalnız bu bilgisayarda** (önerilen) | `claude plugin install legacies@legacies --scope local` | O projede, yalnız bu bilgisayarda | Hayır; `.claude/settings.local.json` git'e girmez |
-| **Ekiple paylaşılan** | `claude plugin install legacies@legacies --scope project` | O projeyi açan herkes | Evet; `.claude/settings.json` commit'lenir |
+```bash
+claude plugin install legacies@legacies --scope local
+```
+
+Kurulum yalnız senin için, yalnız bu bilgisayardadır. Repo değişmez: `.claude/settings.local.json` git'e girmez, legacies kendi dosyalarını da git'ten gizler.
 
 **Notlar:**
 - **Claude Code'u projenin kök klasöründe aç.** Claude Code proje ayarlarını açıldığı klasörden okur. Alt ya da üst bir klasörde açılan oturum, o projenin kurulumunu görmez.
@@ -283,7 +284,7 @@ Kapsamı kurulum programı sorar. Elle yapmak istersen önce marketplace'i bir k
   - Codex'in global adaptörü.
 
   Kaldırma proje kurulumundan sonra yapılır ve hafızalara dokunmaz. Bırakmak için `--keep-global` ver. legacies'i kullandığın diğer projelerde de bir kez `legacies setup` çalıştır.
-- **Ekiple paylaşım:** `--scope project` başka bilgisayarlarda çalışsın diye marketplace'in herkesin erişebileceği bir yerde olması gerekir, örneğin `claude plugin marketplace add https://github.com/FurkanSahinnn/legacies.git`. Şu anki yerel klasör yolu yalnızca bu bilgisayarda geçerlidir.
+- **Eski ortak kurulum:** Önceki sürümler legacies'i projenin `.claude/settings.json` dosyası üzerinden ekiple de paylaşabiliyordu. legacies artık bunu yapmaz ve o dosyaya dokunmaz; `legacies uninstall` da dokunmaz. Böyle bir kaydı herkes için kaldırmak istersen: `claude plugin uninstall <plugin> --scope project` ya da satırlarını dosyadan sil.
 - **Değişiklikleri yüklemek:** Ardından Claude Code'u yeniden başlat ya da `/reload-plugins` çalıştır. Plugin klasörden doğrudan yüklendiği için kod değişiklikleri sürüm artırmadan devreye girer. Hangi klasörden yüklendiğini `legacies doctor` gösterir; başka bir clone'daki değişiklikler devreye girmez.
 
 ## Bir projede kullanmak
@@ -293,6 +294,8 @@ Kapsamı kurulum programı sorar. Elle yapmak istersen önce marketplace'i bir k
 
 Repodaki hiçbir dosya değişmez: `.legacies/` klasörü, commit'lenen `.gitignore` yerine `.git/info/exclude` dosyasıyla gizlenir.
 
+**Git worktree'leri:** `git worktree add` ile açılan klasörler (`claude --worktree` dahil) ana çalışma klasörünün hafızasını kullanır. Notlar ve devir kartları oraya yazılır, yani worktree silinince kaybolmaz. Notların güncelliği ise worktree'nin kendi dalına göre hesaplanır. Kendi `.legacies/` klasörü olan bir worktree onu kullanmayı sürdürür. Kod grafı ortaktır ve ana klasörün kodundan kurulur. Codex ve OpenCode adaptörleri klasör başına kurulur; bir worktree'de kullanmak için kurulum komutunu orada da çalıştır.
+
 Hangi cümlenin hangi skill'i açtığı, kendiliğinden olanlar ve tüm skill'ler: [Kullanım rehberi](docs/KULLANIM.md), 3. ve 4. bölümler.
 
 ## Kendi CLAUDE.md ve AGENTS.md dosyan
@@ -301,10 +304,10 @@ Projelerin çoğunda senin ya da ekibinin yazdığı bir CLAUDE.md veya AGENTS.m
 
 - **Önce senin dosyaların gelir.** Talimatlar çelişirse önce senin isteğin, sonra senin ve projenin kendi CLAUDE.md, AGENTS.md ve kuralları, en son legacies'in kuralları, skill'leri ve hatırlatmaları geçerlidir. legacies bunu çekirdek kuralında, oturum başında, alt ajanlara ve önce-test ile davranışı-koru hatırlatmalarında söyler. CLAUDE.md'nde testleri QA ekibinin yazdığı yazıyorsa önce-test hatırlatması geri çekilir. [Güvenlik korumaları](#güvenlik-korumaları) buna dahil değildir: onları yalnız kendi ayarları kapatır.
 - **Proje kartı onları kopyalamaz.** İkisi de her oturumda yüklenir ve kopya eskir. Bu yüzden kart dosyayı ve başlığı gösterir, yalnız orada olmayanı yazar. Eski bir karttaki kopyaları `/legacies:memory-update` değiştirir.
-- **`/legacies:instructions` onları inceler ya da yazar** (Codex'te `$legacies:instructions`). Dosyalar varsa her maddeyi bir kararla (kalsın, kısalt, taşı, eskimiş, çelişiyor) ve nedeniyle listeler; çelişkilere sen karar verirsin. Dosya yoksa projede bulduklarını önerir, sen seçersin. Ekibin hangi araçları kullandığını sorar: Claude Code için CLAUDE.md, Codex ve OpenCode için AGENTS.md yazar; ikisi de varsa ortak içerik AGENTS.md'ye, onu içe aktaran kısa bir CLAUDE.md'yle birlikte yazılır. Taslağı gösterir, yalnız sen onaylayınca yazar ve hiç commit yapmaz.
+- **Onları yazmak `/init`'in işidir.** Claude Code'un `/init` komutu CLAUDE.md oluşturur, dosya varsa iyileştirme önerir; Codex'in `/init` komutu AGENTS.md oluşturur, dosya varsa ona dokunmaz. legacies'in bunun için ayrı bir komutu yoktur.
 - **`legacies doctor` iki konuda uyarır** ve hiçbir şeyi değiştirmez: 200 satırı geçen bir talimat dosyası ve yanındaki CLAUDE.md onu içe aktarmadığı ya da ona bağlanmadığı için Claude Code'un okumadığı bir AGENTS.md.
 
-legacies'te projenin CLAUDE.md ya da AGENTS.md dosyasına yazan başka bir şey yoktur.
+legacies'te projenin CLAUDE.md ya da AGENTS.md dosyasına yazan bir şey yoktur.
 
 ## Kalite katmanı (ECC'den seçilip uyarlandı)
 
@@ -334,7 +337,6 @@ Süreç skill'leri [addyosmani/agent-skills](https://github.com/addyosmani/agent
 | `/legacies:spec` | Ne yapılacağını tek tek sorularla netleştirir, kısa bir spec yazar (`.legacies/specs/`), **onay bekler**. Sonraki adım `/legacies:plan` |
 | `/legacies:plan` | Gereksinimi ve riskleri çıkarır, kodu ve hafızayı tarayarak işi kabul kriterli küçük görevlere ve kontrol noktalarına böler (`.legacies/plans/`), **onay bekler** |
 | `/legacies:review-pr` | PR'ı (`gh`) ya da yerel diff'i dosya türüne göre uzman reviewer'lara dağıtır ve yalnızca ≥%80 güvenli bulguları raporlar |
-| `/legacies:instructions` | Projenin kendi CLAUDE.md ve AGENTS.md dosyalarını madde madde inceler ya da projede bulduklarından önerir; taslağı gösterir ve **onay bekler** ([ayrıntılar](#kendi-claudemd-ve-agentsmd-dosyan)) |
 
 **Alt ajanlar** (`legacies:<ad>`): code-reviewer (genel inceleme; diğer alanları uzmanına yönlendirir), silent-failure-hunter, type-design-analyzer. Uzman inceleyiciler paketlerle gelir (`legacies-typescript:typescript-reviewer`, `legacies-react:react-reviewer`, `legacies-go:go-reviewer`…). Projede bir alanın uzmanı yoksa o alana `code-reviewer` bakar. Her alanın tek bir sahibi var, böylece aynı bulgu iki kez raporlanmaz. Ajanlar ana modeli kullanır.
 
@@ -365,7 +367,7 @@ status: active
 Neden doğru olduğu, nerede yaşadığı ve nasıl doğrulanacağı.
 ```
 
-`verified` alanında notun doğrulandığı commit tutulur. O commit'ten sonra `paths` altındaki dosyalar değişirse not, bağlamda **"⚠ doğrulanmalı"** işaretiyle gelir. Notu kodla karşılaştırıp düzelttikten sonra `legacies verify <dosya>` ile işareti kaldırabilirsin.
+`verified` alanında notun doğrulandığı commit tutulur. O commit'ten sonra `paths` altındaki dosyalar değişirse not, bağlamda **"⚠ doğrulanmalı"** işaretiyle gelir. O commit artık repoda yoksa (örneğin rebase sonrası) not yine bu işareti alır. Notu kodla karşılaştırıp düzelttikten sonra `legacies verify <dosya>` ile işareti kaldırabilirsin.
 
 ## CLI
 
@@ -496,7 +498,7 @@ Kuralların neredeyse tamamı **dosya türüne bağlıdır**: TypeScript kuralla
 
 `legacies setup`, OpenCode'u bulursa bu projeye `.opencode/plugins/legacies.js` yükleyicisini ekler. Dosya doğrudan bu checkout'taki V2 server plugin'ine işaret eder ve `.git/info/exclude` ile git'ten gizlenir. OpenCode ayar dosyaları ve diğer plugin'ler değiştirilmez.
 
-OpenCode adaptörü 16 çekirdek skill'i kaydeder; oturum başı hafızayı ve mesajla ilgili notları bağlama ekler, dosya değişikliklerini kaydeder, ortak güvenlik korumalarını uygular ve gerekli olduğunda bir kez devir kartı ister. Kullanıcının prompt metnini değiştirmez. Teknoloji paketleri ile Claude'a özel kural/ajan yönetimi şimdilik Claude/Codex yolunda kalır.
+OpenCode adaptörü 15 çekirdek skill'i kaydeder; oturum başı hafızayı ve mesajla ilgili notları bağlama ekler, dosya değişikliklerini kaydeder, ortak güvenlik korumalarını uygular ve gerekli olduğunda bir kez devir kartı ister. Kullanıcının prompt metnini değiştirmez. Teknoloji paketleri ile Claude'a özel kural/ajan yönetimi şimdilik Claude/Codex yolunda kalır.
 
 Elle yönetmek için projenin klasöründe:
 
@@ -512,7 +514,7 @@ Kurulumdan sonra OpenCode'u proje klasöründe yeniden başlat. `onboard`, `reca
 
 Hafıza düz Markdown olduğu için her AI okuyabilir. Codex desteği iki ayrı parçadır:
 
-1. **Plugin skill'leri:** Çekirdekteki 16 skill ve 72 skill taşıyan paketteki 195 skill, toplam 211 skill aynı kaynak dosyalarından Codex'e sunulur. Claude manifestleri ve hook'ları değiştirilmez.
+1. **Plugin skill'leri:** Çekirdekteki 15 skill ve 72 skill taşıyan paketteki 195 skill, toplam 210 skill aynı kaynak dosyalarından Codex'e sunulur. Claude manifestleri ve hook'ları değiştirilmez.
 2. **Proje hook'ları:** Hafızayı oturum başında yükleyen adaptör proje başınadır. `legacies setup` Codex'i bulursa adaptörü kendisi kurar.
 
 Marketplace'i ve çekirdeği Codex'e eklemek için:
@@ -529,7 +531,7 @@ codex plugin add legacies-react@legacies
 codex plugin add legacies-rust@legacies
 ```
 
-Codex'te Claude'a ait `/legacies:*` slash komutları kullanılmaz. Skill'i `/skills` ekranından seç veya `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns` biçiminde çağır. `spec`, `plan`, `review-pr`, `instructions` ve `memory-update` iki tarafta da yalnız açıkça çağrılır. Yeni plugin/skill'lerin görünmesi için yeni bir Codex oturumu aç.
+Codex'te Claude'a ait `/legacies:*` slash komutları kullanılmaz. Skill'i `/skills` ekranından seç veya `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns` biçiminde çağır. `spec`, `plan`, `review-pr` ve `memory-update` iki tarafta da yalnız açıkça çağrılır. Yeni plugin/skill'lerin görünmesi için yeni bir Codex oturumu aç.
 
 Hook adaptörünü elle kurmak için projenin klasöründe:
 
@@ -600,7 +602,7 @@ claude plugin validate .
 npm run packs:build           # packs/ klasörünü catalog/registry.json, catalog/own/ ve yanındaki ECC
                               # kopyasından yeniden üretir ve marketplace.json'a yazar; bir yama tam bir
                               # kez eşleşmezse ya da kopuk atıf kalırsa durur
-npm run codex:build           # 211 skill için Codex uyumluluk manifestlerini ve ayrı marketplace'i üretir
+npm run codex:build           # 210 skill için Codex uyumluluk manifestlerini ve ayrı marketplace'i üretir
 ```
 
 GitHub Actions her pull request'te ve `main`'e her push'ta Windows, macOS ve Linux'ta `npm test` (Node 24; Linux'ta ayrıca 18, 22 ve 26) ile `claude plugin validate --strict .` çalıştırır: `.github/workflows/ci.yml`.

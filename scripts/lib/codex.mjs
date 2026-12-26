@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { excludePattern, git, isGitRepo, removeExcludePattern } from './project.mjs';
-import { dateStamp, ensureDir, exists, readJson, readText, writeAtomic } from './util.mjs';
+import { dateStamp, ensureDir, exists, readJson, readText, samePath, writeAtomic } from './util.mjs';
 
 export function codexHome() {
   return process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
@@ -27,9 +28,24 @@ const EVENTS = [
 
 const isOurs = (h) => typeof h.command === 'string' && h.command.includes('legacies.mjs') && h.command.includes('--harness codex');
 
-export function hookCommand(scriptPath, event) {
-  return `node "${scriptPath.replace(/\\/g, '/')}" hook ${event} --harness codex`;
+const forwardPath = (p) => p.replace(/\\/g, '/');
+
+// One word for a POSIX shell, which still expands $ and ` between double quotes. Any other path keeps the
+// double quotes it always had: Codex asks for a new approval when the text of a hook changes.
+const shWord = (p) => (/[$`"]/.test(p) ? `'${p.replace(/'/g, "'\\''")}'` : `"${p}"`);
+
+// A path as part of a command shown to the user.
+export const shownPath = (p) => (process.platform === 'win32' ? `"${p}"` : shWord(p));
+
+// The script a launcher or a Codex hook written here runs.
+export function scriptIn(text) {
+  const url = /const u = '(file:[^']+)'/.exec(String(text || ''))?.[1];
+  if (url) return fileURLToPath(url.replace(/%%/g, '%'));
+  const m = /node (?:"([^"]+)"|'((?:[^']|'\\'')+)')/.exec(String(text || ''));
+  return m ? m[1] || m[2].replace(/'\\''/g, "'") : null;
 }
+
+const runsScript = (text, scriptPath) => text.includes(scriptPath) || samePath(scriptIn(text), scriptPath);
 
 // Returns a new hooks.json object: other tools' hooks stay, earlier legacies entries are replaced.
 export function planCodexHooks(existing, scriptPath) {
@@ -42,8 +58,8 @@ export function planCodexHooks(existing, scriptPath) {
     if (hooks[event].length === 0) delete hooks[event];
   }
   for (const [event, matcher, timeout, arg] of EVENTS) {
-    const command = hookCommand(scriptPath, arg);
-    const group = { hooks: [{ type: 'command', command, commandWindows: command, timeout }] };
+    const run = (script) => `node ${script} hook ${arg} --harness codex`;
+    const group = { hooks: [{ type: 'command', command: run(shWord(forwardPath(scriptPath))), commandWindows: run(`"${forwardPath(scriptPath)}"`), timeout }] };
     if (matcher) group.matcher = matcher;
     (hooks[event] ||= []).push(group);
   }
@@ -65,10 +81,10 @@ export function hasOurHooks(data) {
 }
 
 // The protocol block earlier versions wrote into ~/.codex/AGENTS.md; the SessionStart hook now carries it.
-const BLOCK_RE = /<!-- legacies:start -->[\s\S]*?<!-- legacies:end -->\n?/;
+const BLOCK_RE = /(\n*)<!-- legacies:start -->[\s\S]*?<!-- legacies:end -->(\n*)/;
 
 export function removeAgentsBlock(text) {
-  return String(text || '').replace(BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+  return String(text || '').replace(BLOCK_RE, (_, before, after) => '\n'.repeat(Math.min(2, Math.max(before.length, after.length)))).trimEnd() + '\n';
 }
 
 export function backup(file) {
@@ -78,11 +94,17 @@ export function backup(file) {
   return target;
 }
 
+// cmd.exe reads a batch file in the console's code page, not as UTF-8, and expands % in it. As a file URL the
+// path is plain ASCII; `chcp 65001` would leave the user's console in another code page.
+function asciiImport(scriptPath) {
+  const url = pathToFileURL(scriptPath).href.replace(/'/g, '%27').replace(/%/g, '%%');
+  return `-e "const u = '${url}'; process.argv.splice(1, 0, require('url').fileURLToPath(u)); import(u)" --`;
+}
+
 // An sh shim serves macOS, Linux and Git Bash; Windows also gets legacies.cmd for cmd and PowerShell.
-function launcherContents(scriptPath) {
-  const forward = scriptPath.replace(/\\/g, '/');
-  const files = { legacies: `#!/bin/sh\nexec node "${forward}" "$@"\n` };
-  if (process.platform === 'win32') files['legacies.cmd'] = `@echo off\r\nnode "${scriptPath}" %*\r\n`;
+export function launcherContents(scriptPath, platform = process.platform) {
+  const files = { legacies: `#!/bin/sh\nexec node ${shWord(forwardPath(scriptPath))} "$@"\n` };
+  if (platform === 'win32') files['legacies.cmd'] = `@echo off\r\nnode ${/^[\x20-\x24\x26-\x7e]+$/.test(scriptPath) ? `"${scriptPath}"` : asciiImport(scriptPath)} %*\r\n`;
   return files;
 }
 
@@ -102,13 +124,7 @@ export function writeLaunchers(scriptPath) {
 }
 
 export function launcherFiles(scriptPath) {
-  const forward = scriptPath.replace(/\\/g, '/');
-  return ['legacies.cmd', 'legacies']
-    .map((name) => path.join(launcherDir(), name))
-    .filter((file) => {
-      const text = readText(file, '');
-      return text.includes(scriptPath) || text.includes(forward);
-    });
+  return ['legacies.cmd', 'legacies'].map((name) => path.join(launcherDir(), name)).filter((file) => runsScript(readText(file, ''), scriptPath));
 }
 
 export function readJsonStrict(file) {
@@ -194,12 +210,7 @@ export function removeGlobalCodex() {
 }
 
 export function removeLaunchers(scriptPath) {
-  const forward = scriptPath.replace(/\\/g, '/');
-  for (const name of ['legacies.cmd', 'legacies']) {
-    const file = path.join(launcherDir(), name);
-    const text = readText(file, '');
-    if (text.includes(scriptPath) || text.includes(forward)) fs.rmSync(file, { force: true });
-  }
+  for (const file of launcherFiles(scriptPath)) fs.rmSync(file, { force: true });
 }
 
 // Codex runs hooks unless config.toml turns the feature off; codex_hooks is the older name of the same key.

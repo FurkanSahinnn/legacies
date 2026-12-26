@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { roleOf } from '../scripts/lib/multiagent.mjs';
-import { cli, gitRepo, hook, initMemory, tempDir } from './helpers.mjs';
+import { cli, gitRepo, hook, initMemory, tempDir, write } from './helpers.mjs';
 
 const SETTINGS_DRIVER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'drive-settings.mjs');
 
@@ -73,6 +73,44 @@ test('multiagent settings saved under the path as it was typed still apply, and 
   assert.match(m.start(link), /Çoklu ajan düzeni \(açık · Maliyet\)/);
   m.run(link, ['off']);
   assert.doesNotMatch(m.start(link), /Çoklu ajan düzeni/);
+});
+
+test('a settings file saved with a byte order mark still counts and keeps every project', () => {
+  const m = machine();
+  const [first, second] = [project(), project()];
+  m.run(first, ['on', 'maliyet']);
+  const file = path.join(m.env.CLAUDE_CONFIG_DIR, 'legacies-multiagent.json');
+  fs.writeFileSync(file, `\uFEFF${fs.readFileSync(file, 'utf8')}`);
+  assert.match(m.start(first), /\(açık · Maliyet\)/);
+  m.run(second, ['on', 'kalite']);
+  assert.match(m.start(first), /\(açık · Maliyet\)/);
+});
+
+test('multiagent does not write over a settings file it cannot read, and the session still starts', () => {
+  const m = machine();
+  const root = project();
+  const file = path.join(m.env.CLAUDE_CONFIG_DIR, 'legacies-multiagent.json');
+  const broken = '{ "projects": { "/work/web": { "on": true, } } }';
+  fs.writeFileSync(file, broken);
+  for (const args of [['on'], ['default', 'on'], ['reset']]) {
+    const res = cli(root, ['multiagent', ...args], { env: m.env });
+    assert.equal(res.status, 1, args.join(' '));
+    assert.match(res.stderr, /geçerli JSON değil/);
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), broken);
+  assert.match(m.start(root), /legacies/);
+});
+
+test('multiagent status says when the settings file cannot be read instead of passing the defaults off as saved', () => {
+  const m = machine();
+  const root = project();
+  assert.doesNotMatch(m.run(root, ['status']), /geçerli JSON değil/);
+  fs.writeFileSync(path.join(m.env.CLAUDE_CONFIG_DIR, 'legacies-multiagent.json'), '{ "default": { "on": true, } }');
+  for (const args of [['status'], [], ['default', 'status']]) {
+    const text = m.run(root, args);
+    assert.match(text, /legacies-multiagent\.json geçerli JSON değil/, args.join(' '));
+    assert.match(text, /varsayılan ayarlar/);
+  }
 });
 
 test('multiagent off takes the rules away and keeps the chosen balance for next time', () => {
@@ -179,6 +217,19 @@ test('the settings screen changes a row with Enter and saves only after "Emin mi
   assert.equal(chosen.on, true);
   assert.equal(chosen.profile, 'kalite');
   assert.deepEqual(chosen.roles.uygulama, { model: 'inherit', effort: 'high' });
+});
+
+// ↑↑ wraps to the agents row; the user's agent follows Claude Code's own three; Enter gives it the first role.
+test('the settings screen offers the user agents of the Claude config folder in use', () => {
+  const config = tempDir('legacies-config-');
+  write(config, 'agents/my-agent.md', '---\nname: my-agent\n---\n');
+  const [enter, down, up] = [['\r', 'return'], ['', 'down'], ['', 'up']];
+  const keys = [up, up, enter, down, down, down, enter, enter, down, enter, ['e', 'e']];
+  const home = tempDir();
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config, KEYS: JSON.stringify(keys) };
+  const res = spawnSync(process.execPath, [SETTINGS_DRIVER], { cwd: home, encoding: 'utf8', env, timeout: 10000 });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout).agents, { 'my-agent': 'inceleme' });
 });
 
 test("roleOf places agents by their names and lets the user's assignment win", () => {

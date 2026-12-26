@@ -229,7 +229,7 @@ HStack {
 
 ```swift
 Image("myImage")
-    .widgetAccentedRenderingMode(.monochrome)
+    .widgetAccentedRenderingMode(.desaturated)  // or .accented, .accentedDesaturated, .fullColor
 ```
 
 ### Container Background

@@ -69,10 +69,12 @@ if (app()->environment('production')) {
     request()->server->set('HTTPS', 'on');
 }
 
-// config/app.php for trusted proxies (load balancers)
+// bootstrap/app.php: trusted proxies (load balancers)
 // Use specific IP ranges — * trusts all, allowing X-Forwarded-* spoofing
 // AWS: '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'
-'trusted_proxies' => ['10.0.0.0/8', '172.16.0.0/12'],
+->withMiddleware(function (Middleware $middleware): void {
+    $middleware->trustProxies(at: ['10.0.0.0/8', '172.16.0.0/12']);
+})
 
 // Force HTTPS in production via middleware
 // app/Http/Middleware/ForceHttps.php
@@ -95,13 +97,21 @@ public function handle($request, Closure $next)
     '%s%s',
     'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
     env('APP_URL') ? ',' . parse_url(env('APP_URL'), PHP_URL_HOST) : ''
-)));
+))),
 
 'expiration' => 60 * 24, // Token expiration in minutes (null = never)
 'token_prefix' => env('SANCTUM_TOKEN_PREFIX', ''),
 
 // Issuing tokens with abilities
 $token = $user->createToken('api-token', ['read', 'write'])->plainTextToken;
+
+// bootstrap/app.php: the ability middleware has no alias until you register it
+->withMiddleware(function (Middleware $middleware): void {
+    $middleware->alias([
+        'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
+        'ability' => \Laravel\Sanctum\Http\Middleware\CheckForAnyAbility::class,
+    ]);
+})
 
 // Validate abilities on routes
 Route::middleware('auth:sanctum')->group(function () {
@@ -151,15 +161,9 @@ public function rules(): array
     ];
 }
 
-// Rate limit login attempts
-// App\Http\Controllers\Auth\AuthenticatedSessionController
-protected function authenticated(Request $request, $user)
-{
-    if ($user->wasRecentlyLockedOut()) {
-        // Notify user of suspicious login
-        $user->notify(new SuspiciousLoginNotification($request->ip()));
-    }
-}
+// Rate limit login attempts ('auth' is the limiter defined under API Security)
+Route::post('/login', [AuthenticatedSessionController::class, 'store'])
+    ->middleware('throttle:auth');
 ```
 
 ### Session Management
@@ -177,7 +181,7 @@ public function store(LoginRequest $request): RedirectResponse
 {
     $request->authenticate();
     $request->session()->regenerate(); // CRITICAL: prevents session fixation
-    return redirect()->intended(RouteServiceProvider::HOME);
+    return redirect()->intended('/dashboard');
 }
 
 // Invalidate session on logout
@@ -195,7 +199,7 @@ public function destroy(Request $request): RedirectResponse
 ### Gates
 
 ```php
-// App\Providers\AuthServiceProvider
+// App\Providers\AppServiceProvider
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
@@ -223,7 +227,7 @@ public function boot(): void
 public function update(Request $request, Post $post): RedirectResponse
 {
     Gate::authorize('update-post', $post);
-    // Or: $this->authorize('update-post', $post);
+    // Or: $this->authorize('update-post', $post); // needs the AuthorizesRequests trait on the base controller
     // Or: abort_unless(Auth::user()->can('update-post', $post), 403);
     // ...
 }
@@ -273,15 +277,13 @@ class PostPolicy
     }
 }
 
-// Register in AuthServiceProvider
-protected $policies = [
-    Post::class => PostPolicy::class,
-];
+// Found by name (App\Models\Post -> App\Policies\PostPolicy); register others in AppServiceProvider::boot()
+Gate::policy(Post::class, PostPolicy::class);
 
 // Controller usage
 public function show(Post $post): View
 {
-    $this->authorize('view', $post);
+    Gate::authorize('view', $post);
     return view('posts.show', compact('post'));
 }
 
@@ -318,10 +320,10 @@ class CheckRole
     }
 }
 
-// Register in Kernel
-protected $routeMiddleware = [
-    'role' => \App\Http\Middleware\CheckRole::class,
-];
+// Register in bootstrap/app.php
+->withMiddleware(function (Middleware $middleware): void {
+    $middleware->alias(['role' => \App\Http\Middleware\CheckRole::class]);
+})
 
 // Route usage
 Route::middleware(['auth', 'role:admin'])->group(function () {
@@ -398,7 +400,7 @@ final class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'is_admin' => 'boolean', // Cast to boolean prevents string injection
         'settings' => 'array', // Automatically json_encode/json_decode
-        'metadata' => 'encrypted:array', // Laravel 11+ encrypted casting
+        'metadata' => 'encrypted:array', // Encrypted casting
         'password' => 'hashed', // Laravel 10+ auto-hashes on set
     ];
 }
@@ -438,8 +440,7 @@ final class Post extends Model
 ### Default Protection
 
 ```php
-// Laravel CSRF is enabled by default via VerifyCsrfToken middleware
-// app/Http/Kernel.php (protected $middlewareGroups['web'])
+// Laravel CSRF is enabled by default in the web middleware group
 
 // All POST/PUT/PATCH/DELETE forms must include @csrf
 <form method="POST" action="/posts">
@@ -452,16 +453,15 @@ final class Post extends Model
 ### Excluding Routes (Carefully)
 
 ```php
-// app/Http/Middleware/VerifyCsrfToken.php
-class VerifyCsrfToken extends Middleware
-{
+// bootstrap/app.php
+->withMiddleware(function (Middleware $middleware): void {
     // Only exclude routes that have external CSRF protection (webhooks, etc.)
-    protected $except = [
+    $middleware->validateCsrfTokens(except: [
         'stripe/*', // Stripe webhooks use their own signature verification
         // Avoid blanket 'api/*' — stateful Sanctum routes need CSRF.
         // Exclude only specific stateless webhook/endpoint routes.
-    ];
-}
+    ]);
+})
 ```
 
 ### CSRF with JavaScript
@@ -470,7 +470,7 @@ class VerifyCsrfToken extends Middleware
 <meta name="csrf-token" content="{{ csrf_token() }}">
 
 <script>
-// Axios example (Laravel ships with Axios)
+// Axios example (npm install axios; not in the Laravel 13 skeleton)
 axios.defaults.headers.common['X-CSRF-TOKEN'] = document.querySelector(
     'meta[name="csrf-token"]'
 ).getAttribute('content');
@@ -555,7 +555,6 @@ class SecurityHeaders
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'DENY');
-        $response->headers->set('X-XSS-Protection', '1; mode=block');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set(
             'Content-Security-Policy',
@@ -566,10 +565,10 @@ class SecurityHeaders
     }
 }
 
-// Register in kernel
-protected $middleware = [
-    \App\Http\Middleware\SecurityHeaders::class,
-];
+// Register in bootstrap/app.php
+->withMiddleware(function (Middleware $middleware): void {
+    $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+})
 ```
 
 ## Input Validation
@@ -587,7 +586,7 @@ final class StorePostRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'max:255', 'sanitize_html'],
+            'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'max:10000'],
             'image' => [
                 'required',
@@ -658,7 +657,7 @@ class NotBlacklistedDomain implements Rule
 ### Rate Limiting
 
 ```php
-// App/Providers/RouteServiceProvider
+// App/Providers/AppServiceProvider — call this from boot()
 protected function configureRateLimiting(): void
 {
     RateLimiter::for('api', function (Request $request) {
@@ -699,7 +698,6 @@ Route::post('/login', [AuthController::class, 'login'])
 // Sanctum (recommended for most apps — simple, first-party, SPA)
 // config/sanctum.php
 'expiration' => 60 * 24, // Tokens expire after 24 hours
-'model' => User::class,
 
 // Issuing scoped tokens
 $token = $user->createToken('client-name', [
@@ -783,7 +781,7 @@ public function download(Document $document)
     // Requires route-model binding for Document, a persisted $document->path,
     // and a DocumentPolicy::download rule registered with Laravel.
     // Authorize against the model that owns the file, never a path taken from the request
-    $this->authorize('download', $document);
+    Gate::authorize('download', $document);
 
     // Generate the temporary signed URL (expires in 15 minutes) only after authorization
     $url = Storage::disk('s3')->temporaryUrl($document->path, now()->addMinutes(15));
@@ -803,7 +801,7 @@ public function download(Document $document)
     'endpoint' => env('AWS_ENDPOINT'),
     'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
     'throw' => false,
-    'server_side_encryption' => 'AES256', // Encrypt at rest
+    'options' => ['ServerSideEncryption' => 'AES256'], // Encrypt at rest
 ],
 ```
 
@@ -820,7 +818,7 @@ composer audit
 "spatie/laravel-permission": "^6.0"
 
 # Check for abandoned packages
-composer why-not
+composer audit --abandoned=report
 
 # Keep lock file in version control (it pins exact versions)
 # Run `composer update` deliberately, never in CI/CD

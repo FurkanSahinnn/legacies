@@ -81,6 +81,8 @@ class CostTracker:
 Retry only on transient errors. Fail fast on authentication or bad request errors.
 
 ```python
+import time
+
 from anthropic import (
     APIConnectionError,
     InternalServerError,
@@ -102,9 +104,11 @@ def call_with_retry(func, *, max_retries: int = _MAX_RETRIES):
     # AuthenticationError, BadRequestError etc. → raise immediately
 ```
 
+The Anthropic SDK already retries these errors itself, twice by default. Either set the number there (`Anthropic(max_retries=3)`) and skip this wrapper, or use the wrapper with `Anthropic(max_retries=0)` so that the two do not multiply.
+
 ### 4. Prompt Caching
 
-Cache long system prompts to avoid resending them on every request.
+Cache long system prompts so that repeated requests pay the much lower cache-read price for them. The prompt is still sent with every request.
 
 ```python
 messages = [

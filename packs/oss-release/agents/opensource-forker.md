@@ -29,7 +29,7 @@ Read the project to understand stack and sensitive surface area:
 - Docs: `README.md`, `CLAUDE.md`
 
 ```bash
-find SOURCE_DIR -type f | grep -v node_modules | grep -v .git | grep -v __pycache__
+find SOURCE_DIR \( -name node_modules -o -name .git -o -name __pycache__ \) -prune -o -type f -print
 ```
 
 ### Step 2: Create Staging Copy
@@ -61,7 +61,7 @@ AKIA[0-9A-Z]{16}
 eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+
 
 # Private keys
------BEGIN (RSA |EC |DSA )?PRIVATE KEY-----
+-----BEGIN\s+(RSA\s+|EC\s+|DSA\s+|OPENSSH\s+)?PRIVATE KEY-----
 
 # GitHub tokens (personal, server, OAuth, user-to-server)
 gh[pousr]_[A-Za-z0-9_]{36,}
@@ -78,7 +78,7 @@ https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+
 SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}
 key-[A-Za-z0-9]{32}
 
-# Generic env file secrets (WARNING — manual review, do NOT auto-strip)
+# Generic env file secrets (WARNING — manual review, do NOT auto-strip; look-ahead needs `grep -P` or `rg -P`)
 ^[A-Z_]+=((?!true|false|yes|no|on|off|production|development|staging|test|debug|info|warn|error|localhost|0\.0\.0\.0|127\.0\.0\.1|\d+$).{16,})$
 ```
 

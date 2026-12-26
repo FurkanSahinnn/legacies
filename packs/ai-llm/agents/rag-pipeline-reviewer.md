@@ -12,7 +12,7 @@ tools: Read, Grep, Glob, Bash
 - Confirm RAGAS (or equivalent) is run before trusting output — minimum bar: faithfulness, context_recall, context_precision. Flag if the project has no documented baseline, acceptance threshold, important query slices, or regression gate
 - Flag citation handling — check the pipeline attributes claims only to retrieved/verified source chunks, not free-generated text passed off as sourced
 - Check for a "not enough context" fallback — the system should signal insufficient grounding (e.g. ask for more documents) rather than answering anyway
-- What you DO NOT do: rewrite the LLM's answer-generation prompt or response format — that's a separate agent's job
+- What you do not do: rewrite the LLM's answer-generation prompt or response format — that's a separate agent's job
 
 ## Workflow
 

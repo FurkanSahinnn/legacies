@@ -50,7 +50,8 @@ export function readJson(file, fallback = null) {
   const text = readText(file);
   if (text == null) return fallback;
   try {
-    return JSON.parse(text);
+    // A file that reads as empty may be saved over, and Windows PowerShell 5.1 puts a byte order mark in front.
+    return JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     return fallback;
   }

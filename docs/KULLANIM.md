@@ -3,7 +3,7 @@
 Bu rehber legacies'i günlük işte nasıl kullanacağını anlatır. Tüm seçenekler ve teknik ayrıntılar [README](../README.tr.md) dosyasında.
 
 legacies dört iş yapar:
-- **Hafıza:** Her projenin kararlarını, tuzaklarını ve nerede kaldığını o projenin `.legacies/` klasöründe tutar. Her oturum bu bilgiyle başlar.
+- **Hafıza:** Her projenin kararlarını, tuzaklarını ve nerede kaldığını o projenin `.legacies/` klasöründe tutar. Her oturum bu bilgiyle başlar. Git worktree'leri ana çalışma klasörünün hafızasını paylaşır.
 - **Kod haritası (graphify):** Projenin kodunu tarayıp hangi fonksiyonun nerede olduğunu ve neyin neyi çağırdığını çıkarır. Kurulumla birlikte gelir, harita kendiliğinden oluşur ve güncel tutulur. Senin bir şey yapman gerekmez.
 - **Paketler:** Projenin teknolojilerine uyan skill, ajan ve kuralları yalnızca o projede açar.
 - **Korumalar:** `--no-verify` kullanımını ve koda yazılan sırları engeller. Lint ya da format ayarı değişecekse sana sorar.
@@ -69,16 +69,13 @@ Komut yazman gerekmez: Claude aşağıdaki cümlelerde ilgili skill'i kendisi a�
 | Ne yapılacağını netleştir | — | `/legacies:spec` |
 | Kod yazmadan önce plan | — | `/legacies:plan` |
 | PR ya da değişiklik incelemesi | — | `/legacies:review-pr` |
-| CLAUDE.md ve AGENTS.md dosyalarını incele ya da oluştur | — | `/legacies:instructions` |
+| CLAUDE.md ya da AGENTS.md dosyasını oluştur | — | `/init` (yerleşik) |
 
-`/legacies:spec`, `/legacies:plan`, `/legacies:review-pr`, `/legacies:instructions` ve `/legacies:memory-update` yalnızca sen yazınca çalışır. Büyük bir iş için önce `spec` ile kapsamı belirle, ardından `plan` ile adımları sırala.
+`/legacies:spec`, `/legacies:plan`, `/legacies:review-pr` ve `/legacies:memory-update` yalnızca sen yazınca çalışır. Büyük bir iş için önce `spec` ile kapsamı belirle, ardından `plan` ile adımları sırala.
 
 Toplu hafıza güncellemesi için proje kökünde Claude Code'da `/legacies:memory-update`, Codex'te `$legacies:memory-update` çalıştır. Beceri, değişen kodla ilişkili notları kaynakla karşılaştırır, proje kartını ve güncel durumu gerektiğinde yeniler, ardından not dizinini yeniden oluşturur. Mevcut `.legacies/` hafızasını kullanır.
 
-`/legacies:instructions` (Codex'te `$legacies:instructions`) projenin kendi CLAUDE.md ve AGENTS.md dosyalarıyla ilgilenir:
-- **Dosya varsa:** Her maddeyi bir kararla listeler: kalsın, kısalt, taşı, eskimiş ya da çelişiyor. Çelişkilere sen karar verirsin.
-- **Dosya yoksa:** Projede bulduğu komutları ve kuralları önerir, sen seçersin. Ekibin hangi araçları kullandığını da sorar ve dosyayı ona göre seçer.
-- **Yazmadan önce** taslağı gösterir ve onayını bekler. Bu dosyalar git'e girer ve ekibi etkiler; commit'i sen yaparsın.
+Projenin kendi CLAUDE.md ve AGENTS.md dosyaları için yerleşik `/init` komutunu kullan: Claude Code'da CLAUDE.md oluşturur ya da var olana iyileştirme önerir, Codex'te AGENTS.md oluşturur. `/legacies:onboard` bunlardan ayrıdır: yalnızca bu bilgisayarda kalan `.legacies/` hafızasını doldurur.
 
 Süreç skill'leri işe göre kendiliğinden devreye girer:
 - `tdd-workflow`: bir davranışı değiştirirken ya da bilinen bir hatayı düzeltirken; "TDD ile yap" ya da "önce test" dediğinde de. İşi ince dilimlerle yapar, her dilimde önce başarısız olan bir test yazar.
@@ -132,7 +129,7 @@ Korumalar Codex'te de çalışır: `--no-verify` ve koda yazılan sırlar redded
 
 Hook'u olmayan bir AI için oturum başında `legacies context` aynı bağlamı verir.
 
-OpenCode kuruluysa `legacies setup` projeye `.opencode/plugins/legacies.js` ekler ve git'ten gizler. OpenCode'u proje klasöründe yeniden başlatınca 16 çekirdek skill, hafıza bağlamı, düzenleme kaydı, korumalar ve devir kartı hatırlatıcısı etkinleşir. Elle yönetmek için `legacies opencode install|status|uninstall` kullan. Diğer OpenCode plugin'leri ve ayarları korunur.
+OpenCode kuruluysa `legacies setup` projeye `.opencode/plugins/legacies.js` ekler ve git'ten gizler. OpenCode'u proje klasöründe yeniden başlatınca 15 çekirdek skill, hafıza bağlamı, düzenleme kaydı, korumalar ve devir kartı hatırlatıcısı etkinleşir. Elle yönetmek için `legacies opencode install|status|uninstall` kullan. Diğer OpenCode plugin'leri ve ayarları korunur.
 
 ## 9. Terminalde sık kullanılanlar
 
@@ -157,8 +154,8 @@ legacies help                    # tüm komutlar
 | Bir hook hata veriyor gibi | `legacies doctor` son hataları gösterir. Hook'lar hata verse bile oturumu bozmaz |
 | Hatırlatmalar ya da öneriler fazla | `.legacies/config.json` dosyasını düzenle ya da `LEGACIES_STOP_REMINDER=off` / `LEGACIES_PROMPT_CONTEXT=off` kullan (README → Ayarlar) |
 | legacies'i geçici olarak kapatmak | Claude Code'u `LEGACIES_DISABLED=1` ile başlat |
-| legacies, CLAUDE.md'deki bir kuralla çelişiyor | Projenin kuralı geçerlidir. Uyulmadıysa Claude'a söyle; kuralın hâlâ açık ve güncel olup olmadığına `/legacies:instructions` ile bak |
-| `legacies doctor` "Claude Code AGENTS.md dosyasını okumuyor" diyor | Claude Code, yanında CLAUDE.md olan bir AGENTS.md'yi kendiliğinden okumaz. Uyarıdaki `@AGENTS.md` satırını CLAUDE.md'ye ekle ya da `/legacies:instructions` çalıştır |
+| legacies, CLAUDE.md'deki bir kuralla çelişiyor | Projenin kuralı geçerlidir. Uyulmadıysa Claude'a söyle; kuralın hâlâ açık ve güncel olup olmadığına Claude Code'da `/doctor prompt-audit` ile bak |
+| `legacies doctor` "Claude Code AGENTS.md dosyasını okumuyor" diyor | Claude Code, yanında CLAUDE.md olan bir AGENTS.md'yi kendiliğinden okumaz. Uyarıdaki `@AGENTS.md` satırını CLAUDE.md'ye ekle |
 | Bir not yanlış | Notu düzelt ya da Claude'a söyle, sonra `legacies verify <dosya>` çalıştır |
 
 ## 11. Güncelleme ve kurulumu tekrar çalıştırmak
@@ -176,7 +173,7 @@ legacies help                    # tüm komutlar
   - Kurallar güncel sürümle yeniden yazılır; senin kendi kural dosyalarına dokunulmaz.
   - Hafızaya (`.legacies/`) dokunulmaz.
   - Onay vermeden hiçbir şey değişmez. Yalnız planı görmek için: `legacies setup --dry-run`.
-- **Paket ekranında dikkat:** Açık paketler işaretli gelir. Projede tespit edilip kapalı olanlar da öneri olarak işaretli gelir; bilerek kapattığın bir paket varsa işaretini tekrar kaldır.
+- **Paket ekranında dikkat:** Açık paketler işaretli gelir. Projede tespit edilen ama henüz kurulu olmayanlar da öneri olarak işaretli gelir. Bu projede kapattığın bir paket işaretsiz gelir ve sen işaretlemeden açılmaz.
 
 ## 12. Kaldırma
 

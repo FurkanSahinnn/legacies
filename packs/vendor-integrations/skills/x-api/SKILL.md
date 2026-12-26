@@ -48,30 +48,26 @@ resp = requests.get(
 tweets = resp.json()
 ```
 
-### OAuth 1.0a (User Context)
+### OAuth 2.0 User Context (Authorization Code Flow with PKCE)
 
 Required for: posting tweets, managing account, DMs, and any write flow.
 
 ```bash
-# Environment setup — source before use
-export X_CONSUMER_KEY="your-consumer-key"
-export X_CONSUMER_SECRET="your-consumer-secret"
-export X_ACCESS_TOKEN="your-access-token"
-export X_ACCESS_TOKEN_SECRET="your-access-token-secret"
+# A user access token from the PKCE flow; request the scopes you need,
+# e.g. tweet.read tweet.write users.read media offline.access
+export X_USER_ACCESS_TOKEN="your-user-access-token"
 ```
 
-Legacy aliases such as `X_API_KEY`, `X_API_SECRET`, and `X_ACCESS_SECRET` may exist in older setups. Prefer the `X_CONSUMER_*` and `X_ACCESS_TOKEN_SECRET` names when documenting or wiring new flows.
+The token is valid for two hours; with the `offline.access` scope you also get a refresh token to renew it.
+
+OAuth 1.0a (`X_CONSUMER_*`, `X_ACCESS_TOKEN*` in older setups) is disabled for newly created apps and retires on March 31, 2027, so migrate apps that still use it.
 
 ```python
 import os
-from requests_oauthlib import OAuth1Session
+import requests
 
-oauth = OAuth1Session(
-    os.environ["X_CONSUMER_KEY"],
-    client_secret=os.environ["X_CONSUMER_SECRET"],
-    resource_owner_key=os.environ["X_ACCESS_TOKEN"],
-    resource_owner_secret=os.environ["X_ACCESS_TOKEN_SECRET"],
-)
+oauth = requests.Session()
+oauth.headers["Authorization"] = f"Bearer {os.environ['X_USER_ACCESS_TOKEN']}"
 ```
 
 ## Core Operations
@@ -159,14 +155,15 @@ resp = requests.get(
 ### Upload Media and Post
 
 ```python
-# Media upload uses v1.1 endpoint
-
-# Step 1: Upload media
-media_resp = oauth.post(
-    "https://upload.twitter.com/1.1/media/upload.json",
-    files={"media": open("image.png", "rb")}
-)
-media_id = media_resp.json()["media_id_string"]
+# Step 1: Upload an image (videos need the chunked upload endpoints)
+with open("image.png", "rb") as f:
+    media_resp = oauth.post(
+        "https://api.x.com/2/media/upload",
+        files={"media": f},
+        data={"media_category": "tweet_image"},
+    )
+media_resp.raise_for_status()
+media_id = media_resp.json()["data"]["id"]
 
 # Step 2: Post with media
 resp = oauth.post(

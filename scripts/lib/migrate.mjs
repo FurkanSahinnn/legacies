@@ -5,8 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { scanProject } from './detect.mjs';
+import { withLock } from './lock.mjs';
 import { baseName, classify, normalizeName } from './routekeys.mjs';
-import { ensureDir, readJson, slugify, writeAtomic } from './util.mjs';
+import { ensureDir, exists, readJson, slugify, writeAtomic } from './util.mjs';
 
 export const STATUSES = ['todo', 'partial', 'done', 'skip'];
 const MARK = { todo: '[ ]', partial: '[~]', done: '[x]', skip: '[-]' };
@@ -49,16 +50,21 @@ function countKinds(units) {
 }
 
 // Server API handlers do not move into a mobile app, so they stay out unless `kinds` asks for them.
-function buildItems(fromRoot, toRoot, kinds = null) {
+// `previous` items keep their ids while their file is there, so a status never moves to a file with the same name.
+function buildItems(fromRoot, toRoot, kinds = null, previous = []) {
   const targetFacts = scanProject(toRoot);
   const wanted = kinds || KINDS.filter((k) => k !== 'api' || !isMobileApp(targetFacts));
   const all = inventory(fromRoot);
   const source = all.filter((u) => wanted.includes(u.kind));
   const targets = inventory(toRoot, targetFacts);
-  const used = new Set();
+  const itemKey = (kind, file) => `${kind} ${file}`;
+  const present = new Set(source.map((u) => itemKey(u.kind, u.file)));
+  const known = new Map(previous.map((i) => [itemKey(i.kind, i.source), i.id]).filter(([key]) => present.has(key)));
+  const used = new Set(known.values());
   const items = source.map((unit) => {
-    let id = `${unit.kind}:${unit.key.replace(/^\//, '') || 'home'}`;
-    for (let n = 2; used.has(id); n += 1) id = `${unit.kind}:${unit.key.replace(/^\//, '') || 'home'}-${n}`;
+    const own = known.get(itemKey(unit.kind, unit.file));
+    let id = own || `${unit.kind}:${unit.key.replace(/^\//, '') || 'home'}`;
+    for (let n = 2; !own && used.has(id); n += 1) id = `${unit.kind}:${unit.key.replace(/^\//, '') || 'home'}-${n}`;
     used.add(id);
     return { id, kind: unit.kind, source: unit.file, ...matchTarget(unit, targets, targetFacts.files), status: 'todo', note: '' };
   });
@@ -116,25 +122,36 @@ export function startMigration(paths, { name, from, to, kinds = null }) {
   return savePlan(paths, { name: slug, from: path.resolve(from), to: path.resolve(to), createdAt: new Date().toISOString(), ...built });
 }
 
+// `change` gets the plan as it is on disk and returns its new items. Sessions of both projects mark items of one
+// plan; without the lock the later save would undo the earlier one.
+function changePlan(paths, name, change) {
+  const missing = `"${name}" adında bir göç yok`;
+  if (!exists(planFile(paths, name))) throw new Error(missing);
+  return withLock(path.join(paths.migrations, `${name}.lock`), () => {
+    const plan = readPlan(paths, name);
+    if (!plan) throw new Error(missing);
+    return savePlan(paths, { ...plan, items: change(plan) });
+  });
+}
+
 // Keeps every status and note; new source files join as todo, and items whose file is gone are flagged.
 export function refreshMigration(paths, name) {
-  const plan = readPlan(paths, name);
-  if (!plan) throw new Error(`"${name}" adında bir göç yok`);
-  const fresh = buildItems(plan.from, plan.to, plan.kinds).items;
-  const old = new Map(plan.items.map((i) => [i.id, i]));
-  const items = fresh.map((i) => (old.has(i.id) ? { ...i, status: old.get(i.id).status, note: old.get(i.id).note } : i));
-  for (const i of plan.items) if (!fresh.some((f) => f.id === i.id)) items.push({ ...i, gone: true });
-  return savePlan(paths, { ...plan, items });
+  return changePlan(paths, name, (plan) => {
+    const fresh = buildItems(plan.from, plan.to, plan.kinds, plan.items).items;
+    const old = new Map(plan.items.map((i) => [i.id, i]));
+    const items = fresh.map((i) => (old.has(i.id) ? { ...i, status: old.get(i.id).status, note: old.get(i.id).note } : i));
+    for (const i of plan.items) if (!fresh.some((f) => f.id === i.id)) items.push({ ...i, gone: true });
+    return items;
+  });
 }
 
 export function setStatus(paths, name, ids, status, note = '') {
   if (!STATUSES.includes(status)) throw new Error(`Durum şunlardan biri olmalı: ${STATUSES.join(', ')}`);
-  const plan = readPlan(paths, name);
-  if (!plan) throw new Error(`"${name}" adında bir göç yok`);
-  const unknown = ids.filter((id) => !plan.items.some((i) => i.id === id));
-  if (unknown.length) throw new Error(`Planda yok: ${unknown.join(', ')}`);
-  const items = plan.items.map((i) => (ids.includes(i.id) ? { ...i, status, note: note || i.note } : i));
-  return savePlan(paths, { ...plan, items });
+  return changePlan(paths, name, (plan) => {
+    const unknown = ids.filter((id) => !plan.items.some((i) => i.id === id));
+    if (unknown.length) throw new Error(`Planda yok: ${unknown.join(', ')}`);
+    return plan.items.map((i) => (ids.includes(i.id) ? { ...i, status, note: note || i.note } : i));
+  });
 }
 
 export function countByStatus(plan) {

@@ -29,7 +29,7 @@ It calls no model, makes no network connection while in use (only setup download
 | **Node.js 18+** | Required | Hooks, the CLI and the setup program | macOS: `brew install node` · Linux: [nvm](https://github.com/nvm-sh/nvm) · Windows: `winget install OpenJS.NodeJS.LTS` |
 | **git** | Required | Staleness detection, `.git/info/exclude` | macOS: `xcode-select --install` · Linux: `sudo apt install git` · Windows: `winget install Git.Git` |
 | **Claude Code** | If you use Claude | The main plugin, technology packs and Claude hooks. Tested with 2.1.308 and later | macOS/Linux: `curl -fsSL https://claude.ai/install.sh \| bash` · Windows: `irm https://claude.ai/install.ps1 \| iex` |
-| **OpenCode 2** | If you use OpenCode | The V2 server plugin adapter and the 16 core skills. Tested with 2.2.5 and later | [opencode.ai/docs](https://opencode.ai/docs/) |
+| **OpenCode 2** | If you use OpenCode | The V2 server plugin adapter and the 15 core skills. Tested with 2.2.5 and later | [opencode.ai/docs](https://opencode.ai/docs/) |
 | **uv** | Installed by setup | Installs graphify (the code map) and, if needed, its Python | Nothing to do by hand; if it is missing, setup installs the pinned version (0.11.28) with the official installer |
 | **graphify** | Installed by setup | The code map engine | Nothing to do by hand; the pinned version (0.9.93) is installed once per computer into legacies' data folder (~140 MB). A graphify you installed yourself is left alone |
 | **Codex CLI** | Optional | The Codex adapter | If Codex is installed, setup offers the adapter |
@@ -61,7 +61,7 @@ The setup program runs in an animated, interactive terminal interface, in this o
    - It looks at which hooks the enabled plugins use. If there is a second memory system that adds context at session start (for example ECC), it shows the conflict and the suggested command.
    - It checks for skills with the same name, your own hooks in `settings.json`, and broken JSON.
 3. **Options:**
-   - **Scope:** this project only (recommended) or a project shared with the team; [there is no global install](#scope-per-project). When run in the plugin folder the default is "install into no project": only the preparation is done. Chosen with the arrow keys.
+   - **Scope:** only this project, only for you, on this computer; [there is no global install](#scope-per-project). When run in the plugin folder the default is "install into no project": only the preparation is done.
    - **Extra components:** rules, the `legacies` command in every terminal, this project's Codex and OpenCode adapters, the [multi-agent setup](#multi-agent-setup) (if turned on, the balance is asked). Enter toggles an item; when you are done, press Enter on the **[ Onaylıyorum ]** ("I confirm") line at the bottom. Nothing changes right away: the plan is shown first and you are asked to confirm. The code map engine graphify is not an option; it comes with every install (skip it with `--no-graphify`).
    - **Old global install:** if a global install from an earlier version is found, removing it is suggested.
 4. **Plan:** the full list of what will be done and what **will not be touched**. Nothing changes until you confirm.
@@ -116,7 +116,7 @@ If the marketplace was added with a GitHub address instead of a cloned folder, C
 
 ```sh
 claude plugin marketplace update legacies                      # refreshes the listing only
-claude plugin update legacies@legacies --scope local           # updates the plugin; --scope project if it is shared with the team
+claude plugin update legacies@legacies --scope local           # updates the plugin
 legacies setup                                                 # refreshes the project's rules and adapters
 ```
 
@@ -178,10 +178,10 @@ legacies catalog add <folder|git-url>   # your own skills (one skill, a folder o
 ```
 
 - **Detection:** these files are read: `package.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`/Gradle, `*.csproj`, `composer.json`, `Gemfile`, `pubspec.yaml` and docker-compose files. Marker files (`next.config.*`, `angular.json`…) are also found in monorepo subfolders. Every suggestion comes with its evidence (`package.json: next`). Weak matches that rest on only a few file extensions are suggested unselected. Nothing is guessed from names: a MySQL project is not offered the Supabase pack.
-- **Selection screen:** detected packs come at the top, selected. Other packs, your own additions and official plugins sit below in groups. The `a` key selects or clears the whole group the cursor is in.
+- **Selection screen:** detected packs come at the top, selected, except ones you turned off in this project. Other packs, your own additions and official plugins sit below in groups. The `a` key selects or clears the whole group the cursor is in.
 - **Official plugins:** only the ones that bring no surprises are pre-selected. Those that bring hooks or an MCP server, and those whose content could not be verified locally, come unselected with a note. Language server plugins are selected if their server is on PATH.
-- **Scope:** the default is `local`: only in this project, only on this computer (`.claude/settings.local.json`). To share with the team, use `--scope project`.
-- **Rules:** because plugins cannot carry rules, the packs' rules are copied into the project's `.claude/rules/` folder under `legacies-*.md` names. In `local` scope these files are hidden from git. When a pack is turned off, its rules are deleted too.
+- **Scope:** packs are turned on only for you, only in this project (`.claude/settings.local.json`). legacies never writes to the project's shared `.claude/settings.json`.
+- **Rules:** because plugins cannot carry rules, the packs' rules are copied into the project's `.claude/rules/` folder under `legacies-*.md` names. These files are hidden from git. When a pack is turned off, its rules are deleted too. A rule file that the project commits is neither changed nor deleted.
 - **Your own skills:** `legacies catalog add` puts them in the personal catalog on this computer (`~/.claude/legacies-catalog`, marketplace name `legacies-personal`). Git sources are pinned to the commit they were added at. After that they are turned on per project, like packs. `legacies uninstall` does not touch the personal catalog.
 - **Inside Claude Code:** `/legacies:packs` shows the suggestions, asks you for the selection and applies it. The `/plugin` screen lists the packs too. To load the change into an open session, run `/reload-plugins`.
 
@@ -265,12 +265,13 @@ npm run bench:hooks                                             # hook latency
 
 legacies runs only in the projects it is installed in; there is no global install. Each project gets the core and the packs that fit its own technologies; projects that do not use legacies spend no context. The memory is per project too: each project has its own `.legacies/` folder.
 
-The setup program asks for the scope. To do it by hand, first add the marketplace once: `claude plugin marketplace add <plugin folder>`. Then, in the project folder:
+`legacies setup` installs it. To do it by hand, first add the marketplace once: `claude plugin marketplace add <plugin folder>`. Then, in the project folder:
 
-| How | Command | Where it is active | Does the repository change? |
-|---|---|---|---|
-| **This computer only** (recommended) | `claude plugin install legacies@legacies --scope local` | In that project, on this computer only | No; `.claude/settings.local.json` does not go into git |
-| **Shared with the team** | `claude plugin install legacies@legacies --scope project` | Everyone who opens that project | Yes; `.claude/settings.json` is committed |
+```bash
+claude plugin install legacies@legacies --scope local
+```
+
+The install is only for you, only on this computer. The repository does not change: `.claude/settings.local.json` does not go into git, and legacies keeps its own files out of git too.
 
 **Notes:**
 - **Open Claude Code in the project's root folder.** Claude Code reads project settings from the folder it is opened in. A session opened in a subfolder or a parent folder does not see that project's install.
@@ -285,7 +286,7 @@ The setup program asks for the scope. To do it by hand, first add the marketplac
   - Codex's global adapter.
 
   The removal happens after the project install and does not touch the memories. To leave it in place, pass `--keep-global`. Run `legacies setup` once in the other projects where you use legacies as well.
-- **Sharing with the team:** for `--scope project` to work on other computers, the marketplace has to be somewhere everyone can reach, for example `claude plugin marketplace add https://github.com/FurkanSahinnn/legacies.git`. The current local folder path is valid on this computer only.
+- **Old shared install:** earlier versions could also share legacies with a team through the project's `.claude/settings.json`. legacies no longer does that and does not touch that file, not even in `legacies uninstall`. To remove such an entry for everyone: `claude plugin uninstall <plugin> --scope project`, or delete its lines from the file.
 - **Loading changes:** afterwards restart Claude Code or run `/reload-plugins`. Because the plugin is loaded straight from the folder, code changes take effect without a version bump. `legacies doctor` shows which folder it is loaded from; changes in another clone do not take effect.
 
 ## Using it in a project
@@ -295,6 +296,8 @@ The setup program asks for the scope. To do it by hand, first add the marketplac
 
 No file in the repository changes: the `.legacies/` folder is hidden through `.git/info/exclude` rather than the committed `.gitignore`.
 
+**Git worktrees:** folders made with `git worktree add` (`claude --worktree` included) use the memory of the main checkout. Notes and handoff cards are written there, so they outlive the worktree. Whether a note is stale is worked out against the worktree's own branch. A worktree that has a `.legacies/` folder of its own keeps using it. The code graph is shared and built from the main checkout's code. The Codex and OpenCode adapters are installed per folder; to use them in a worktree, run the install command there as well.
+
 Which sentence opens which skill, what happens on its own, and all the skills: [User guide](docs/KULLANIM.md) (in Turkish), sections 3 and 4.
 
 ## Your own CLAUDE.md and AGENTS.md
@@ -303,10 +306,10 @@ A project often has its own CLAUDE.md or AGENTS.md, written by you or your team.
 
 - **Your files come first.** When instructions disagree, your request wins, then your own and the project's CLAUDE.md, AGENTS.md and rules, and last legacies' rules, skills and reminders. legacies says so in its core rule, at session start, to subagents and in the test-first and keep-the-behavior reminders. If your CLAUDE.md says that the QA team writes the tests, the test-first reminder gives way. The [safety guards](#safety-guards) are not part of this: only their own settings turn them off.
 - **The project card does not copy them.** Both load in every session and a copy goes stale, so the card points to the file and the heading, and records only what is missing there. `/legacies:memory-update` replaces copies in an older card.
-- **`/legacies:instructions` reviews or writes them** (`$legacies:instructions` in Codex). If the files exist, it lists every item with a verdict (keep, shorten, move, outdated, contradicts) and the reason; you decide the contradictions. If there are none, it proposes what it finds in the project and you pick. It asks which tools the team uses: Claude Code gets CLAUDE.md, Codex and OpenCode get AGENTS.md, and for both the shared content goes into AGENTS.md with a short CLAUDE.md that imports it. It shows the draft, writes only after you approve and never commits.
+- **Writing them is `/init`'s job.** Claude Code's `/init` creates CLAUDE.md and suggests improvements to an existing one; Codex's `/init` creates AGENTS.md and leaves an existing one alone. legacies has no command of its own for this.
 - **`legacies doctor` warns about two things** and changes nothing: an instruction file over 200 lines, and an AGENTS.md that Claude Code does not read because the CLAUDE.md next to it neither imports nor links to it.
 
-Nothing else in legacies writes to the project's CLAUDE.md or AGENTS.md.
+Nothing in legacies writes to the project's CLAUDE.md or AGENTS.md.
 
 ## Quality layer (selected and adapted from ECC)
 
@@ -336,7 +339,6 @@ The process skills were adapted from [addyosmani/agent-skills](https://github.co
 | `/legacies:spec` | Clarifies what is to be done with one question at a time, writes a short spec (`.legacies/specs/`), **waits for approval**. The next step is `/legacies:plan` |
 | `/legacies:plan` | Draws out the requirements and risks, scans the code and the memory, and splits the work into small tasks with acceptance criteria and checkpoints (`.legacies/plans/`), **waits for approval** |
 | `/legacies:review-pr` | Hands the PR (`gh`) or the local diff to specialist reviewers by file type and reports only findings with ≥80% confidence |
-| `/legacies:instructions` | Reviews the project's own CLAUDE.md and AGENTS.md item by item, or proposes them from what it finds in the project; shows the draft and **waits for approval** ([details](#your-own-claudemd-and-agentsmd)) |
 
 **Subagents** (`legacies:<name>`): code-reviewer (general review; it routes other areas to their specialist), silent-failure-hunter, type-design-analyzer. Specialist reviewers come with the packs (`legacies-typescript:typescript-reviewer`, `legacies-react:react-reviewer`, `legacies-go:go-reviewer`…). If the project has no specialist for an area, `code-reviewer` covers it. Each area has a single owner, so the same finding is not reported twice. The agents use the main model.
 
@@ -367,7 +369,7 @@ status: active
 Why it is true, where it lives and how to verify it.
 ```
 
-The `verified` field holds the commit at which the note was verified. If files under `paths` change after that commit, the note arrives in the context marked **"⚠ doğrulanmalı"** ("needs verification"). After comparing the note with the code and correcting it, you can clear the mark with `legacies verify <file>`.
+The `verified` field holds the commit at which the note was verified. If files under `paths` change after that commit, the note arrives in the context marked **"⚠ doğrulanmalı"** ("needs verification"). It gets the same mark when the repository no longer has that commit, for example after a rebase. After comparing the note with the code and correcting it, you can clear the mark with `legacies verify <file>`.
 
 ## CLI
 
@@ -498,7 +500,7 @@ Almost all of the rules are **tied to a file type**: the TypeScript rules load o
 
 If `legacies setup` finds OpenCode, it adds the `.opencode/plugins/legacies.js` loader to this project. The file points straight at the V2 server plugin in this checkout and is hidden from git through `.git/info/exclude`. OpenCode's config files and other plugins are not changed.
 
-The OpenCode adapter registers the 16 core skills; it adds the session-start memory and the notes related to the message to the context, records file changes, applies the shared safety guards and asks for a handoff card once when one is needed. It does not change the text of the user's prompt. Technology packs and the Claude-specific rule/agent management stay on the Claude/Codex path for now.
+The OpenCode adapter registers the 15 core skills; it adds the session-start memory and the notes related to the message to the context, records file changes, applies the shared safety guards and asks for a handoff card once when one is needed. It does not change the text of the user's prompt. Technology packs and the Claude-specific rule/agent management stay on the Claude/Codex path for now.
 
 To manage it by hand, in the project's folder:
 
@@ -514,7 +516,7 @@ After installing, restart OpenCode in the project folder. You can use skills suc
 
 Because the memory is plain Markdown, any AI can read it. Codex support has two separate parts:
 
-1. **Plugin skills:** the 16 skills in the core and the 195 skills in the 72 packs that carry skills, 211 skills in total, are offered to Codex from the same source files. The Claude manifests and hooks are not changed.
+1. **Plugin skills:** the 15 skills in the core and the 195 skills in the 72 packs that carry skills, 210 skills in total, are offered to Codex from the same source files. The Claude manifests and hooks are not changed.
 2. **Project hooks:** the adapter that loads the memory at session start is per project. If `legacies setup` finds Codex, it installs the adapter itself.
 
 To add the marketplace and the core to Codex:
@@ -531,7 +533,7 @@ codex plugin add legacies-react@legacies
 codex plugin add legacies-rust@legacies
 ```
 
-Claude's `/legacies:*` slash commands are not used in Codex. Pick the skill from the `/skills` screen or invoke it as `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns`. `spec`, `plan`, `review-pr`, `instructions` and `memory-update` are invoked only explicitly on both sides. Open a new Codex session for new plugins and skills to appear.
+Claude's `/legacies:*` slash commands are not used in Codex. Pick the skill from the `/skills` screen or invoke it as `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns`. `spec`, `plan`, `review-pr` and `memory-update` are invoked only explicitly on both sides. Open a new Codex session for new plugins and skills to appear.
 
 To install the hook adapter by hand, in the project's folder:
 
@@ -603,7 +605,7 @@ claude plugin validate .
 npm run packs:build           # regenerates the packs/ folder from catalog/registry.json, catalog/own/ and
                               # the ECC checkout next to it, and writes marketplace.json; it stops if a
                               # patch does not match exactly once or a dangling reference remains
-npm run codex:build           # generates the Codex compatibility manifests for the 211 skills and the
+npm run codex:build           # generates the Codex compatibility manifests for the 210 skills and the
                               # separate marketplace
 ```
 

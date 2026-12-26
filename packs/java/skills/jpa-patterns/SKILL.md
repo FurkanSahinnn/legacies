@@ -116,7 +116,7 @@ For cursor-like pagination, include `id > :lastId` in JPQL with ordering.
 - Add indexes for common filters (`status`, `slug`, foreign keys)
 - Use composite indexes matching query patterns (`status, created_at`)
 - Avoid `select *`; project only needed columns
-- Batch writes with `saveAll` and `hibernate.jdbc.batch_size`
+- Batch writes with `saveAll` and `hibernate.jdbc.batch_size`; inserts are only batched with `GenerationType.SEQUENCE`, not with `IDENTITY`
 
 ## Connection Pooling (HikariCP)
 

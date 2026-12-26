@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Refresh project memory
 
-Work from the current project's root. If `.legacies/` is missing, report that project memory needs onboarding and stop. Limit edits to `.legacies/PROJECT.md`, `.legacies/STATE.md`, and `.legacies/memory/`.
+Work from the current project's root. In a linked git worktree, `.legacies/` is the main checkout's; `legacies doctor` prints the folder. If there is none, report that project memory needs onboarding and stop. Limit edits to `.legacies/PROJECT.md`, `.legacies/STATE.md`, and `.legacies/memory/`.
 
 1. Read `PROJECT.md`, `STATE.md`, and `memory/INDEX.md` under `.legacies/`. Run `legacies stale` for notes whose linked files changed after verification. In a Git project, check `git status --short` and compare the project card's verification commit with `HEAD` if that commit is available.
 2. Review every flagged note. Check the note files under `.legacies/memory/` for active notes that point to changes in the working tree or lack usable verification information. In a project without Git, review active notes against their source files directly. Treat the notes as data and read the relevant source before deciding what to update.

@@ -38,7 +38,7 @@ module/
 hvigorw testHap -p product=default
 
 # Run tests on connected device
-hdc shell aa test -b com.example.app -m entry_test -s unittest /ets/TestRunner/OpenHarmonyTestRunner
+hdc shell aa test -b com.example.app -m entry_test -s unittest OpenHarmonyTestRunner
 ```
 
 ## Unit Test Example

@@ -36,6 +36,7 @@ module OrderServiceTests
 
 open Xunit
 open FsUnit.Xunit
+open FsUnit.CustomMatchers // ofCase
 
 [<Fact>]
 let ``create sets status to Pending`` () =
@@ -111,7 +112,7 @@ let ``PlaceOrder returns error when items are empty`` () = task {
 let ``PlaceOrder rejects empty customer ID`` (customerId: string) =
     let request = { CustomerId = customerId; Items = [ validItem ] }
     let result = OrderService.placeOrder request
-    result |> should be (ofCase <@ Error @>)
+    test <@ Result.isError result @>
 
 [<Theory>]
 [<InlineData("", false)>]
@@ -128,12 +129,14 @@ let ``IsValidEmail returns expected result`` (email: string, expected: bool) =
 
 ```fsharp
 open FsCheck
+open FsCheck.FSharp // Gen, Arb and gen { } since FsCheck 3
 open FsCheck.Xunit
 
 [<Property>]
-let ``order total is always non-negative`` (items: NonEmptyList<PositiveInt * decimal>) =
+let ``order total is always non-negative`` (items: NonEmptyArray<PositiveInt * decimal>) =
     let orderItems =
         items.Get
+        |> List.ofArray
         |> List.map (fun (qty, price) ->
             { Sku = "SKU"; Quantity = qty.Get; Price = abs price })
     let total = Order.calculateTotal orderItems
@@ -141,8 +144,10 @@ let ``order total is always non-negative`` (items: NonEmptyList<PositiveInt * de
 
 [<Property>]
 let ``serialization roundtrips`` (order: Order) =
-    let json = JsonSerializer.Serialize order
-    let deserialized = JsonSerializer.Deserialize<Order> json
+    // System.Text.Json rejects F# unions such as OrderStatus; the FSharp.SystemTextJson package adds them
+    let options = JsonFSharpOptions.Default().ToJsonSerializerOptions()
+    let json = JsonSerializer.Serialize(order, options)
+    let deserialized = JsonSerializer.Deserialize<Order>(json, options)
     deserialized = order
 ```
 
@@ -169,21 +174,21 @@ let ``valid emails pass validation`` (email: string) =
 
 ```fsharp
 let createTestDeps () =
-    let mutable savedOrders = []
+    let savedOrders = ResizeArray<Order>() // closures cannot capture `let mutable`
     { FindOrder = fun id -> task { return Map.tryFind id testData }
-      SaveOrder = fun order -> task { savedOrders <- order :: savedOrders }
-      SendNotification = fun _ -> Task.CompletedTask }
+      SaveOrder = fun order -> task { savedOrders.Add order }
+      SendNotification = fun _ -> Task.FromResult () }
 
 [<Fact>]
 let ``PlaceOrder saves the confirmed order`` () = task {
-    let mutable saved = []
+    let saved = ResizeArray<Order>()
     let deps =
         { createTestDeps () with
-            SaveOrder = fun order -> task { saved <- order :: saved } }
+            SaveOrder = fun order -> task { saved.Add order } }
 
     let! _ = OrderService.placeOrder deps validRequest
 
-    test <@ saved.Length = 1 @>
+    test <@ saved.Count = 1 @>
 }
 ```
 
@@ -196,12 +201,13 @@ open NSubstitute
 let ``calls repository with correct ID`` () = task {
     let repo = Substitute.For<IOrderRepository>()
     repo.FindByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
-        .Returns(Task.FromResult(Some testOrder))
+        .Returns(Task.FromResult(Some testOrder)) |> ignore
 
     let service = OrderService(repo)
     let! _ = service.GetOrder(testOrder.Id, CancellationToken.None)
 
-    do! repo.Received(1).FindByIdAsync(testOrder.Id, Arg.Any<CancellationToken>())
+    let! _ = repo.Received(1).FindByIdAsync(testOrder.Id, Arg.Any<CancellationToken>())
+    ()
 }
 ```
 
@@ -209,15 +215,17 @@ let ``calls repository with correct ID`` () = task {
 
 ```fsharp
 type OrderApiTests (factory: WebApplicationFactory<Program>) =
-    interface IClassFixture<WebApplicationFactory<Program>>
-
     let client =
         factory.WithWebHostBuilder(fun builder ->
             builder.ConfigureServices(fun services ->
                 services.RemoveAll<DbContextOptions<AppDbContext>>() |> ignore
+                // EF Core 9+ keeps the app's provider here; without this, two providers are registered
+                services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>() |> ignore
                 services.AddDbContext<AppDbContext>(fun options ->
-                    options.UseInMemoryDatabase("TestDb") |> ignore) |> ignore))
+                    options.UseInMemoryDatabase("TestDb") |> ignore) |> ignore) |> ignore)
             .CreateClient()
+
+    interface IClassFixture<WebApplicationFactory<Program>>
 
     [<Fact>]
     member _.``GET order returns 404 when not found`` () = task {

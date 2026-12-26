@@ -197,8 +197,12 @@ expect fun PlatformStatusBar(darkIcons: Boolean)
 // androidMain
 @Composable
 actual fun PlatformStatusBar(darkIcons: Boolean) {
-    val systemUiController = rememberSystemUiController()
-    SideEffect { systemUiController.setStatusBarColor(Color.Transparent, darkIcons) }
+    // Call enableEdgeToEdge() in the Activity; Accompanist's SystemUiController was removed
+    val view = LocalView.current
+    val window = (view.context as Activity).window
+    SideEffect {
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons
+    }
 }
 
 // iosMain
@@ -249,7 +253,7 @@ val showScrollToTop by remember {
 ### Avoid Allocations in Recomposition
 
 ```kotlin
-// BAD — new lambda and list every recomposition
+// BAD — new list every recomposition, and rows without a key
 items.filter { it.isActive }.forEach { ActiveItem(it, onClick = { handle(it) }) }
 
 // GOOD — key each item so callbacks stay attached to the right row

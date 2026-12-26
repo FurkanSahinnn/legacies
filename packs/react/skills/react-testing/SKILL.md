@@ -122,7 +122,7 @@ export const handlers = [
     HttpResponse.json({ id: params.id, name: "Alice" }),
   ),
   http.post("/api/users", async ({ request }) => {
-    const body = await request.json();
+    const body = (await request.json()) as { name: string };
     return HttpResponse.json({ id: "new-id", ...body }, { status: 201 });
   }),
 ];
@@ -183,7 +183,7 @@ Then `import { renderWithProviders, screen } from "test-utils"` in every test fi
 
 ### Next.js App Router notes
 
-- Components that call `useRouter`, `usePathname` or `useSearchParams` from `next/navigation` throw outside a mounted app router ("invariant expected app router to be mounted"). Mock that one module at the boundary and keep everything else real:
+- Components that call `useRouter` from `next/navigation` throw outside a mounted app router ("invariant expected app router to be mounted"); `usePathname` and `useSearchParams` return `null` there. Mock that one module at the boundary and keep everything else real:
 
   ```tsx
   vi.mock("next/navigation", () => ({
@@ -241,7 +241,7 @@ test("useUser fetches user data", async () => {
 ## Accessibility Assertions
 
 ```tsx
-import { axe, toHaveNoViolations } from "jest-axe"; // or vitest-axe
+import { axe, toHaveNoViolations } from "jest-axe"; // vitest-axe exports the matcher from "vitest-axe/matchers"
 expect.extend(toHaveNoViolations);
 
 test("UserCard has no a11y violations", async () => {
@@ -400,7 +400,7 @@ test("submits user form and shows success", async () => {
 ### Testing an error boundary
 
 ```tsx
-function Broken() {
+function Broken(): never {
   throw new Error("boom");
 }
 

@@ -56,7 +56,7 @@ function checkInteractions(
   currentMedications: string[],
   allergyList: string[]
 ): InteractionAlert[] {
-  if (!newDrug) return [];
+  if (!newDrug) throw new Error('Drug name is required'); // [] would read as "no interactions"
   const alerts: InteractionAlert[] = [];
   for (const current of currentMedications) {
     const interaction = findInteraction(newDrug, current);
@@ -96,6 +96,10 @@ function validateDose(
   patientAge?: number,
   renalFunction?: number
 ): DoseValidationResult {
+  // NaN > max is false, so without this check a malformed dose would pass every limit below
+  if (!Number.isFinite(dose) || dose <= 0) {
+    return { valid: false, message: `Invalid dose: ${dose}`, suggestedRange: null, factors: ['dose_invalid'] };
+  }
   const rules = getDoseRules(drug, route);
   if (!rules) return { valid: true, message: 'No validation rules available', suggestedRange: null, factors: [] };
   const factors: string[] = [];
@@ -151,7 +155,7 @@ function validateDose(
 interface NEWS2Input {
   respiratoryRate: number; oxygenSaturation: number; supplementalOxygen: boolean;
   temperature: number; systolicBP: number; heartRate: number;
-  consciousness: 'alert' | 'voice' | 'pain' | 'unresponsive';
+  consciousness: 'alert' | 'new-confusion' | 'voice' | 'pain' | 'unresponsive'; // ACVPU
 }
 interface NEWS2Result {
   total: number;           // 0-20
@@ -171,7 +175,7 @@ Scoring tables must match the Royal College of Physicians specification exactly.
 | Major | Warning banner inline. Orange. | Must acknowledge before proceeding |
 | Minor | Info note inline. Yellow. | Awareness only, no action required |
 
-Critical alerts must NEVER be auto-dismissed or implemented as toast notifications. Override reasons must be stored in the audit trail.
+Critical alerts must never be auto-dismissed or implemented as toast notifications. Override reasons must be stored in the audit trail.
 
 ### Testing CDSS (Zero Tolerance for False Negatives)
 
@@ -193,8 +197,9 @@ describe('CDSS — Patient Safety', () => {
     expect(result.valid).toBe(false);
     expect(result.factors).toContain('weight_missing');
   });
-  it('handles malformed drug data gracefully', () => {
-    expect(() => checkInteractions('', [], [])).not.toThrow();
+  it('rejects malformed input instead of passing it', () => {
+    expect(() => checkInteractions('', [], [])).toThrow();
+    expect(validateDose('paracetamol', NaN, 'oral').valid).toBe(false);
   });
 });
 ```
@@ -224,10 +229,10 @@ const alerts = checkInteractions('warfarin', ['aspirin', 'metformin'], ['penicil
 
 ```typescript
 const ok = validateDose('paracetamol', 1000, 'oral', 70, 45);
-// { valid: true, suggestedRange: { min: 500, max: 4000, unit: 'mg' } }
+// { valid: true, suggestedRange: { min: 500, max: 1000, unit: 'mg' } }  (single dose; 4 g is the daily maximum)
 
 const bad = validateDose('paracetamol', 5000, 'oral', 70, 45);
-// { valid: false, message: 'Exceeds absolute max 4000mg' }
+// { valid: false, message: 'Exceeds absolute max 1000mg' }
 
 const noWeight = validateDose('gentamicin', 300, 'iv');
 // { valid: false, factors: ['weight_missing'] }

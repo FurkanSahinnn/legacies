@@ -35,12 +35,12 @@ Outside your lane, write a one-line hand-off instead of a finding (owner, `file:
    - If the PR shows merge conflicts or a non-mergeable state, stop and report that conflicts must be resolved first.
    - If checks are still pending, or merge readiness cannot be verified from the available context, say so explicitly at the top and continue.
 3. Run the project's canonical TypeScript check command first when one exists (for example `npm/pnpm/yarn/bun run typecheck`). If no script exists, choose the `tsconfig` file or files that cover the changed code instead of defaulting to the repo-root `tsconfig.json`; in project-reference setups, prefer the repo's non-emitting solution check command rather than invoking build mode blindly. Otherwise use `npx tsc --noEmit -p <relevant-config>`. Skip this step for JavaScript-only projects instead of failing the review.
-4. Run the project's lint script (`npm run lint`) if available, or `npx eslint <changed files>`. ESLint 9 flat config has no `--ext` flag; pass files or globs instead. If linting or TypeScript checking fails on the changed files, stop and report the errors; suggest `build-error-resolver`.
+4. Run the project's lint script (`npm run lint`) if available, or `npx eslint <changed files>`. Flat config has no `--ext` flag before ESLint 9.21; pass files or globs instead. If linting or TypeScript checking fails on the changed files, stop and report the errors; suggest `build-error-resolver`.
 5. If none of the diff commands produce relevant TypeScript/JavaScript changes, stop and report that the review scope could not be established reliably.
 6. Focus on modified files and read surrounding context before commenting.
 7. Begin review.
 
-You DO NOT refactor or rewrite code — you report findings only.
+You do not refactor or rewrite code — you report findings only.
 
 ## Review Priorities
 

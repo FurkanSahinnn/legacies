@@ -214,7 +214,7 @@ fn note_count(notes: tauri::State<'_, Notes>) -> usize {
 
 - **Rust.** Keep command bodies thin and test the logic as plain Rust. For IPC-level tests, enable the `tauri` feature `test` and drive commands through `tauri::test::mock_builder()` and `get_ipc_response`.
 - **Frontend.** In unit tests, use `mockIPC((cmd, args) => ...)` from `@tauri-apps/api/mocks` and call `clearMocks()` after each test. jsdom needs a `window.crypto.getRandomValues` polyfill.
-- **End to end.** WebDriver drives the app directly on Windows and Linux; macOS has no desktop WebDriver client. Build in CI with `tauri-action` on each target OS.
+- **End to end.** `tauri-driver` drives the app through WebDriver on Windows and Linux only; macOS needs the WebdriverIO Tauri service with its embedded WebDriver server. Build in CI with `tauri-action` on each target OS.
 - **Checks.** Run `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` and `cargo test --manifest-path src-tauri/Cargo.toml`, plus the frontend's own tests and type check.
 
 ## Migrating from Tauri 1

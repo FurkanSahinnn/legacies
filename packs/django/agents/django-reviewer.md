@@ -42,7 +42,7 @@ When invoked:
       print(order.user.email)
   ```
 - **Missing `atomic()` for multi-step writes**: Use `transaction.atomic()` for any sequence of DB writes
-- **`bulk_create` without `update_conflicts`**: Silent data loss on duplicate keys
+- **`bulk_create(ignore_conflicts=True)`**: Silently drops rows with duplicate keys
 - **`get()` without `DoesNotExist` handling**: Unhandled exception risk
 - **Queryset used after `delete()`**: Stale queryset reference
 
@@ -65,7 +65,7 @@ When invoked:
 ### HIGH — Performance
 
 - **Queryset evaluated in template context**: Use `.values()` or pass list; avoid lazy evaluation in templates
-- **Missing `db_index` on FK/filter fields**: Full table scan on filtered queries
+- **Missing index on filter fields**: Full table scan on filtered queries (a `ForeignKey` is indexed by default)
 - **Synchronous external API call in view**: Blocks the request thread — offload to Celery
 - **`len(queryset)` instead of `.count()`**: Forces full fetch
 - **`exists()` not used for existence checks**: `if queryset:` fetches objects unnecessarily
@@ -103,7 +103,7 @@ When invoked:
 - **Accessing `request.user` in serializer `validate()`**: Pass via context, not direct access
 - **`print()` instead of `logger`**: Use `logging.getLogger(__name__)`
 - **Missing `related_name`**: Reverse accessors like `user_set` are confusing
-- **`blank=True` without `null=True` on non-string fields**: DB stores empty string for non-string types
+- **`blank=True` without `null=True` on non-string fields**: The form accepts an empty value, then saving it raises `IntegrityError`
 - **Hardcoded URLs**: Use `reverse()` or `reverse_lazy()`
 - **Missing `__str__` on models**: Django admin and logging are broken without it
 - **App not using `AppConfig.ready()`**: Signal receivers not connected properly
@@ -112,7 +112,7 @@ When invoked:
 
 - **No test for permission boundary**: Verify unauthorized access returns 403/401
 - **`force_authenticate` instead of proper token**: Tests skip auth logic entirely
-- **Missing `@pytest.mark.django_db`**: Tests silently hit no DB
+- **Missing `@pytest.mark.django_db`**: Tests that touch the DB fail with "Database access not allowed"
 - **Factory not used**: Raw `Model.objects.create()` in tests is fragile
 
 ## Diagnostic Commands

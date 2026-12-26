@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { claudeConfigDir, pathKey, readJson, writeAtomic, writtenPathKey } from './util.mjs';
+import { readJsonStrict } from './codex.mjs';
+import { claudeConfigDir, pathKey, writeAtomic, writtenPathKey } from './util.mjs';
 
 // The multi-agent setup: when it is on, the lead (the main session) is told which model and effort to
 // give each subagent by its role, how many may run at once and when to retry a stronger way. Users pick
@@ -46,17 +47,25 @@ function setOwnSettings(store, root, settings) {
   if (settings) store.projects[pathKey(root)] = settings;
 }
 
+// Throws when the file is not valid JSON: writing over it would lose the settings of every project.
 function readStore() {
-  const data = readJson(settingsFile(), null) || {};
+  const data = readJsonStrict(settingsFile()) || {};
   return { default: data.default || {}, projects: data.projects || {} };
 }
 
 // The settings in force for a project (or, without one, for the computer), and which keys the project
-// itself set.
+// itself set. `problem` says why the settings file could not be read; the settings are the built-in ones then.
 export function effectiveSettings(root = null) {
-  const store = readStore();
+  let store = { default: {}, projects: {} };
+  let problem = null;
+  try {
+    store = readStore();
+  } catch (err) {
+    problem = err.message;
+    // Session start reads this too, and a broken settings file must not cost it the rest of its context.
+  }
   const own = root ? ownSettings(store, root) : {};
-  return { settings: { ...BUILTIN, ...store.default, ...own }, fromProject: new Set(Object.keys(own)) };
+  return { settings: { ...BUILTIN, ...store.default, ...own }, fromProject: new Set(Object.keys(own)), problem };
 }
 
 // `target` is 'project' (needs a root) or 'default'. `change` holds only the keys to set.

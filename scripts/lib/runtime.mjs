@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { appendLine, claudeConfigDir, ensureDir, readJson, readText, samePath, writeAtomic } from './util.mjs';
+import { appendLine, claudeConfigDir, ensureDir, exists, readJson, readText, samePath, writeAtomic } from './util.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -75,22 +75,53 @@ export function pluginDataDir() {
 
 const registryFile = () => path.join(pluginDataDir(), 'projects.json');
 
+const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+// A file that is not valid JSON comes with `broken`, its text, and with the projects its text still names: the
+// registry's only absolute paths are its keys. null when there is a file that cannot be read.
+function readRegistry() {
+  let text = '';
+  try {
+    text = fs.readFileSync(registryFile(), 'utf8');
+  } catch (err) {
+    return err.code === 'ENOENT' ? { projects: {} } : null;
+  }
+  try {
+    const data = JSON.parse(text.replace(/^\uFEFF/, ''));
+    if (isObject(data)) return { ...data, projects: isObject(data.projects) ? data.projects : {} };
+  } catch {
+    // Read below.
+  }
+  const named = [...text.matchAll(/"(?:[^"\\]|\\.)*"(?=\s*:\s*\{)/g)].flatMap(([key]) => {
+    try {
+      return [JSON.parse(key)];
+    } catch {
+      return [];
+    }
+  });
+  return { projects: Object.fromEntries(named.filter((p) => path.isAbsolute(p)).map((p) => [p, {}])), broken: text };
+}
+
 // Projects that have memory, so the uninstaller can offer to remove it; the plugin never scans the disk.
 export function registerProject(root, flags = {}) {
   try {
-    const data = readJson(registryFile(), { projects: {} }) || { projects: {} };
+    const registry = readRegistry();
+    if (!registry) return;
+    const { broken, ...data } = registry;
     const key = path.resolve(root);
     const before = JSON.stringify(data.projects[key] || null);
     data.projects[key] = { ...(data.projects[key] || {}), ...flags, seenAt: data.projects[key]?.seenAt || new Date().toISOString() };
-    if (JSON.stringify(data.projects[key]) !== before) writeAtomic(registryFile(), JSON.stringify(data, null, 2));
+    if (broken === undefined && JSON.stringify(data.projects[key]) === before) return;
+    // Throws when the copy cannot be made, and then the broken file stays as it is.
+    if (broken?.trim()) fs.writeFileSync(`${registryFile()}.broken-${Date.now()}-${process.pid}`, broken, { flag: 'wx' });
+    writeAtomic(registryFile(), JSON.stringify(data, null, 2));
   } catch {
     // The registry is a convenience; a write failure must never break a hook.
   }
 }
 
 export function registeredProjects() {
-  const data = readJson(registryFile(), { projects: {} }) || { projects: {} };
-  return Object.keys(data.projects || {});
+  return Object.keys(readRegistry()?.projects || {});
 }
 
 // Projects a session works in besides the one it started in: added with /add-dir, opened as part of a
@@ -164,10 +195,20 @@ export function logError(err, where = '') {
   }
 }
 
+// The caches of linked worktrees git no longer has. Without the repository's list of them, none is removed.
+function pruneWorktreeCaches(paths) {
+  const dir = path.join(paths.runtime, 'worktrees');
+  if (!exists(dir) || !exists(path.join(paths.home, '.git'))) return;
+  for (const name of fs.readdirSync(dir)) {
+    if (!exists(path.join(paths.home, '.git', 'worktrees', name))) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+  }
+}
+
 // Deletes per-session runtime files older than maxAgeDays; cards and notes are never touched here.
 export function pruneRuntime(paths, maxAgeDays = 14) {
   const cutoff = Date.now() - maxAgeDays * DAY_MS;
   let removed = 0;
+  pruneWorktreeCaches(paths);
   for (const dir of [path.join(paths.runtime, 'sessions'), path.join(paths.runtime, 'checkpoints')]) {
     let entries = [];
     try {

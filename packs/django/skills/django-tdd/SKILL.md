@@ -21,8 +21,8 @@ Test-driven development for Django applications using pytest, factory_boy, and D
 
 ```python
 # Step 1: RED - Write failing test
-def test_user_creation():
-    user = User.objects.create_user(email='test@example.com', password='testpass123')
+def test_user_creation(db):
+    user = User.objects.create_user(username='test', email='test@example.com', password='testpass123')
     assert user.email == 'test@example.com'
     assert user.check_password('testpass123')
     assert not user.is_staff
@@ -168,7 +168,7 @@ class UserFactory(factory.django.DjangoModelFactory):
 
     email = factory.Sequence(lambda n: f"user{n}@example.com")
     username = factory.Sequence(lambda n: f"user{n}")
-    password = factory.PostGenerationMethodCall('set_password', 'testpass123')
+    password = factory.django.Password('testpass123')  # factory_boy 3.3+
     first_name = factory.Faker('first_name')
     last_name = factory.Faker('last_name')
     is_active = True
@@ -214,6 +214,8 @@ class ProductFactory(factory.django.DjangoModelFactory):
 # tests/test_models.py
 import pytest
 from tests.factories import ProductFactory, UserFactory
+
+pytestmark = pytest.mark.django_db
 
 def test_product_creation():
     """Test product creation using factory."""
@@ -502,9 +504,9 @@ class TestProductAPI:
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data['name'] == 'Test Product'
 
-    def test_update_product(self, authenticated_api_client, db):
+    def test_update_product(self, authenticated_api_client, user, db):
         """Test updating a product."""
-        product = ProductFactory(created_by=authenticated_api_client.user)
+        product = ProductFactory(created_by=user)
 
         url = reverse('api:product-detail', kwargs={'pk': product.id})
         data = {'name': 'Updated Product'}
@@ -514,9 +516,9 @@ class TestProductAPI:
         assert response.status_code == status.HTTP_200_OK
         assert response.data['name'] == 'Updated Product'
 
-    def test_delete_product(self, authenticated_api_client, db):
+    def test_delete_product(self, authenticated_api_client, user, db):
         """Test deleting a product."""
-        product = ProductFactory(created_by=authenticated_api_client.user)
+        product = ProductFactory(created_by=user)
 
         url = reverse('api:product-detail', kwargs={'pk': product.id})
         response = authenticated_api_client.delete(url)

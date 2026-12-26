@@ -1,11 +1,11 @@
 ---
 name: godot-gdscript
-description: Godot 4.x GDScript (4.7 current) covering static typing and its speed-up, scene composition, Godot 4 signal and await syntax, resources, autoloads, _process vs _physics_process, input handling, @export annotations, Godot 3 to 4 renames, performance basics, export presets and headless CI exports, .godot/ and .uid version control, and GUT or gdUnit4 tests. Use when editing .gd, .tscn, .tres or project.godot files, porting Godot 3 code, or writing gameplay code in Godot 4.
+description: Godot 4.x GDScript (4.8 current) covering static typing and its speed-up, scene composition, Godot 4 signal and await syntax, resources, autoloads, _process vs _physics_process, input handling, @export annotations, Godot 3 to 4 renames, performance basics, export presets and headless CI exports, .godot/ and .uid version control, and GUT or gdUnit4 tests. Use when editing .gd, .tscn, .tres or project.godot files, porting Godot 3 code, or writing gameplay code in Godot 4.
 ---
 
-# Godot 4 GDScript (Godot 4.7)
+# Godot 4 GDScript (Godot 4.8)
 
-The current release is Godot 4.7 (June 2026). 4.6 also has full support, 4.5 gets security fixes only, and 4.8 is expected in Q4 2026. The project's version appears in `project.godot` as `config/features=PackedStringArray("4.7", …)`; check it before using newer features:
+The current release is Godot 4.8 (December 2026). 4.7 also has full support, 4.6 gets security and platform fixes only, and 4.5 and older are no longer supported. The project's version appears in `project.godot` as `config/features=PackedStringArray("4.8", …)`; check it before using newer features:
 
 - **4.2:** typed `for` loop variables.
 - **4.3:** `TileMapLayer` nodes replace `TileMap`; 2D physics interpolation; web exports are single-threaded by default.
@@ -13,6 +13,7 @@ The current release is Godot 4.7 (June 2026). 4.6 also has full support, 4.5 get
 - **4.5:** `@abstract` classes and methods, variadic functions (`func sum(first: float, ...rest: Array)`), and `duplicate_deep()`.
 - **4.6:** Jolt becomes the default 3D physics engine for new projects. Scenes store unique node IDs; resave them with Project > Tools > Upgrade Project Files.
 - **4.7:** an override of a method with a typed return inherits that type, so it needs an explicit `return`. Mouse and keyboard events use `InputEvent.DEVICE_ID_MOUSE` and `DEVICE_ID_KEYBOARD` instead of device 0.
+- **4.8:** a script can't inherit from its own inner class. Alt+Enter toggles fullscreen through the built-in `ui_toggle_fullscreen` action, so remove custom toggles. C# projects need .NET 10.
 
 ## Godot 3 habits to replace
 

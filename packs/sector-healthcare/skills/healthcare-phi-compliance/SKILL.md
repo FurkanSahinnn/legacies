@@ -41,7 +41,8 @@ CREATE POLICY "staff_read_own_facility"
     WHERE user_id = auth.uid() AND role IN ('doctor','nurse','lab_tech','admin')
   ));
 
--- Audit log: insert-only (tamper-proof)
+-- Audit log: insert-only. Without ENABLE the policies below have no effect.
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "audit_insert_only" ON audit_log FOR INSERT
   TO authenticated WITH CHECK (user_id = auth.uid());
 CREATE POLICY "audit_no_modify" ON audit_log FOR UPDATE USING (false);

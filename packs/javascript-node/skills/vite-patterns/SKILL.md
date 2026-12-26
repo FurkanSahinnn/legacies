@@ -22,8 +22,8 @@ Build tool and dev server patterns for Vite 8+ projects. Covers configuration, e
 ## How It Works
 
 - **Dev mode** serves source files as native ESM — no bundling. Transforms happen on-demand per module request, which is why cold starts are fast and HMR is precise.
-- **Build mode** uses Rolldown (v7+) or Rollup (v5–v6) to bundle the app for production with tree-shaking, code-splitting, and Oxc-based minification.
-- **Dependency pre-bundling** converts CJS/UMD deps to ESM once via esbuild and caches the result under `node_modules/.vite`, so subsequent starts skip the work.
+- **Build mode** uses Rolldown (v8+) or Rollup (v5–v7) to bundle the app for production with tree-shaking, code-splitting, and Oxc-based minification.
+- **Dependency pre-bundling** converts CJS/UMD deps to ESM once via Rolldown (esbuild before v8) and caches the result under `node_modules/.vite`, so subsequent starts skip the work.
 - **Plugins** share a unified interface across dev and build — the same plugin object works for both the dev server's on-demand transforms and the production pipeline.
 - **Environment variables** are statically inlined at build time. `VITE_`-prefixed vars become public constants in the bundle; everything unprefixed is invisible to client code.
 
@@ -35,13 +35,14 @@ Build tool and dev server patterns for Vite 8+ projects. Covers configuration, e
 
 ```typescript
 // vite.config.ts
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { '@': new URL('./src', import.meta.url).pathname },
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
 })
 ```
@@ -85,11 +86,10 @@ Most plugin needs are covered by a handful of well-maintained packages. Reach fo
 
 | Plugin | Purpose | When to use |
 |--------|---------|-------------|
-| `@vitejs/plugin-react-swc` | React HMR + Fast Refresh via SWC | Default for React apps (faster than Babel variant) |
-| `@vitejs/plugin-react` | React HMR + Fast Refresh via Babel | Only if you need Babel plugins (emotion, MobX decorators) |
+| `@vitejs/plugin-react` | React HMR + Fast Refresh via Oxc | Default for React apps |
+| `@vitejs/plugin-react-swc` | React HMR + Fast Refresh via SWC | Only if you need SWC plugins |
 | `@vitejs/plugin-vue` | Vue 3 SFC support | Vue apps |
 | `vite-plugin-checker` | Runs `tsc` + ESLint in worker thread with HMR overlay | **Any TypeScript app** — Vite does NOT type-check during `vite build` |
-| `vite-tsconfig-paths` | Honors `tsconfig.json` `paths` aliases | Any time you already have aliases in `tsconfig.json` |
 | `vite-plugin-dts` | Emits `.d.ts` files in library mode | Publishing TypeScript libraries |
 | `vite-plugin-svgr` | Imports SVGs as React components | React apps using SVGs as components |
 | `rollup-plugin-visualizer` | Bundle treemap/sunburst report | Periodic bundle size audits (use `enforce: 'post'`) |
@@ -116,7 +116,7 @@ function myPlugin(): Plugin {
 }
 ```
 
-**Key hooks:** `transform` (modify source), `resolveId` + `load` (virtual modules), `transformIndexHtml` (inject into HTML), `configureServer` (add dev middleware), `hotUpdate` (custom HMR — replaces deprecated `handleHotUpdate` in v7+).
+**Key hooks:** `transform` (modify source), `resolveId` + `load` (virtual modules), `transformIndexHtml` (inject into HTML), `configureServer` (add dev middleware), `handleHotUpdate` (custom HMR; `hotUpdate` is its per-environment successor, v6+).
 
 **Virtual modules** use the `\0` prefix convention — `resolveId` returns `'\0virtual:my-id'` so other plugins skip it. User code imports `'virtual:my-id'`.
 
@@ -181,7 +181,7 @@ export default defineConfig(({ mode }) => {
 
 Any variable prefixed with `VITE_` is **statically inlined into the client bundle at build time**. Minification, base64 encoding, and disabling source maps do NOT hide it. A determined attacker can extract any `VITE_` var from the shipped JavaScript.
 
-**Rule:** Only public values (API URLs, feature flags, public keys) go in `VITE_` vars. Secrets (API tokens, database URLs, private keys) MUST live server-side behind an API or serverless function.
+**Rule:** Only public values (API URLs, feature flags, public keys) go in `VITE_` vars. Secrets (API tokens, database URLs, private keys) must live server-side behind an API or serverless function.
 
 #### The `loadEnv('')` Trap
 
@@ -238,21 +238,15 @@ For WebSocket proxying, add `ws: true` to the route config.
 build: {
   rolldownOptions: {
     output: {
-      // Object form: group specific packages
-      manualChunks: {
-        'react-vendor': ['react', 'react-dom'],
-        'ui-vendor': ['@radix-ui/react-dialog', '@radix-ui/react-popover'],
+      // Vite 8+: the object form of manualChunks fails the build and the function form is deprecated
+      codeSplitting: {
+        groups: [
+          { name: 'react-vendor', test: /node_modules[\\/](react|react-dom)[\\/]/ },
+          { name: 'vendor', test: /node_modules/ },
+        ],
       },
     },
   },
-}
-```
-
-```typescript
-// Function form: split by heuristic
-manualChunks(id) {
-  if (id.includes('node_modules/react')) return 'react-vendor'
-  if (id.includes('node_modules')) return 'vendor'
 }
 ```
 
@@ -306,7 +300,7 @@ When `vite dev` feels slow, start with `vite --profile`, interact with the app, 
 When publishing an npm package, use `build.lib`. Two footguns matter more than config detail:
 
 1. **Types are not emitted** — add `vite-plugin-dts` or run `tsc --emitDeclarationOnly` separately.
-2. **Peer dependencies MUST be externalized** — unlisted peers get bundled into your library, causing duplicate-runtime errors in consumers.
+2. **Externalize peer dependencies** — unlisted peers get bundled into your library, causing duplicate-runtime errors in consumers.
 
 ```typescript
 // vite.config.ts
@@ -356,14 +350,14 @@ optimizeDeps: {
 
 #### Dev Does Not Match Build
 
-Dev uses esbuild/Rolldown for transforms; build uses Rolldown for bundling. CJS libraries can behave differently between the two. Always verify with `vite build && vite preview` before deploying.
+Dev serves source files unbundled; build bundles them with Rolldown. CJS libraries can behave differently between the two. Always verify with `vite build && vite preview` before deploying.
 
 #### Stale Chunks After Deployment
 
-New builds produce new chunk hashes. Users with active sessions request old filenames that no longer exist. Vite has no built-in solution. Mitigations:
+New builds produce new chunk hashes. Users with active sessions request old filenames that no longer exist. Vite emits `vite:preloadError` on `window` but does not recover by itself. Mitigations:
 
 - Keep old `dist/assets/` files live for a deployment window
-- Catch dynamic import errors in your router and force a page reload
+- Listen for `vite:preloadError` and reload the page
 
 #### Docker and Containers
 
@@ -379,7 +373,7 @@ server: {
 
 #### Monorepo File Access
 
-Vite restricts file serving to the project root. Packages outside root are blocked:
+Vite restricts file serving to the workspace root it detects (`pnpm-workspace.yaml`, `lerna.json` or a `workspaces` field), otherwise to the project root. Packages outside it are blocked:
 
 ```typescript
 // vite.config.ts — monorepo file access
@@ -400,10 +394,8 @@ envPrefix: ''
 const lib = require('some-lib')                // use import instead
 
 // BAD: Splitting every node_module into its own chunk — creates hundreds of tiny files
-manualChunks(id) {
-  if (id.includes('node_modules')) {
-    return id.split('node_modules/')[1].split('/')[0]   // one chunk per package
-  }
+codeSplitting: {
+  groups: [{ test: /node_modules/, name: (id) => id.split('node_modules/')[1].split('/')[0] }]   // one chunk per package
 }
 
 // BAD: Not externalizing peer deps in library mode — causes duplicate runtime errors
@@ -422,7 +414,7 @@ import.meta.hot.data.count = 0                 // CORRECT
 - **`vite preview` is NOT a production server** — it is a smoke test for the built bundle. Deploy `dist/` to a real static host (NGINX, Cloudflare Pages, Vercel static) or use a multi-stage Dockerfile.
 - **Expecting `vite build` to type-check** — it only transpiles. Type errors silently ship to production. Add `vite-plugin-checker` or run `tsc --noEmit` in CI.
 - **Shipping `@vitejs/plugin-legacy` by default** — it bloats bundles ~40%, breaks source-map bundle analyzers, and is unnecessary for the 95%+ of users on modern browsers. Gate it on real analytics, not assumption.
-- **Hand-rolling 30+ `resolve.alias` entries that duplicate `tsconfig.json` paths** — use `vite-tsconfig-paths` instead. Observed in Excalidraw and PostHog; avoid in new projects.
+- **Hand-rolling 30+ `resolve.alias` entries that duplicate `tsconfig.json` paths** — set `resolve.tsconfigPaths: true` (Vite 8+; the `vite-tsconfig-paths` plugin before that). Observed in Excalidraw and PostHog; avoid in new projects.
 - **Leaving stale `node_modules/.vite` after dep changes** — pre-bundle cache causes phantom errors. Clear it when switching branches or after patching deps.
 
 ## Quick Reference
@@ -432,13 +424,13 @@ import.meta.hot.data.count = 0                 // CORRECT
 | `defineConfig` | Always — provides type inference |
 | `loadEnv(mode, root, ['VITE_'])` | Access env vars in config (explicit prefix) |
 | `vite-plugin-checker` | Any TypeScript app (fills the type-check gap) |
-| `vite-tsconfig-paths` | Instead of hand-rolled `resolve.alias` |
+| `resolve.tsconfigPaths` | Instead of hand-rolled `resolve.alias` |
 | `optimizeDeps.include` | CJS deps causing interop issues |
 | `server.proxy` | Route API requests to backend in dev |
 | `server.host: true` | Docker, containers, remote access |
 | `server.warmup.clientFiles` | Pre-transform hot-path routes |
 | `build.lib` + `external` | Publishing npm packages |
-| `manualChunks` (object) | Vendor bundle splitting |
+| `codeSplitting.groups` | Vendor bundle splitting |
 | `vite --profile` | Debug slow dev server |
 | `vite build && vite preview` | Smoke-test prod bundle locally (NOT a prod server) |
 

@@ -11,6 +11,8 @@ argument-hint: "[PR number or URL] [--focus=code,ts,react,db,security,errors,typ
 
 Arguments: $ARGUMENTS
 
+Codex leaves the line above as a placeholder: there, take the arguments from the text after the skill's name in the user's message.
+
 Run a comprehensive multi-perspective review. This skill only reviews: don't edit files, commit, push or post to GitHub unless the user asks.
 
 ## 1. Pick the target
@@ -60,7 +62,7 @@ Run only the reviewers whose lane has changed files, or the ones `--focus` names
 
 ## 4. Run the reviewers in parallel
 
-Send all Agent calls in one message. Give each agent:
+Send all Agent calls in one message. When the multi-agent rules in this session cap how many agents run at once, send them in batches of that size. Give each agent:
 
 - **the target**: PR number and URL, base branch, `headRefOid` and how to read PR-version files; or, in local mode, the diff commands;
 - **its files**: the changed files in its lane, plus the full list for context;

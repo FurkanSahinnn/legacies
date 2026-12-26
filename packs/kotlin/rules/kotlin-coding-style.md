@@ -24,7 +24,7 @@ paths:
 Follow Kotlin conventions:
 - `camelCase` for functions and properties
 - `PascalCase` for classes, interfaces, objects, and type aliases
-- `SCREAMING_SNAKE_CASE` for constants (`const val` or `@JvmStatic`)
+- `SCREAMING_SNAKE_CASE` for constants (`const val`, or a top-level or object `val` holding deeply immutable data)
 - Prefix interfaces with behavior, not `I`: `Clickable` not `IClickable`
 
 ## Null Safety
@@ -74,8 +74,8 @@ Use the right scope function:
 ## Error Handling
 
 - Use `Result<T>` or custom sealed types
-- Use `runCatching {}` for wrapping throwable code
-- Never catch `CancellationException` — always rethrow it
+- Use `runCatching {}` for wrapping throwable code; around suspend calls it also catches `CancellationException`
+- Never swallow `CancellationException` — always rethrow it
 - Avoid `try-catch` for control flow
 
 ```kotlin

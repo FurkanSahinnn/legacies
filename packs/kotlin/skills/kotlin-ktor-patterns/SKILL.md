@@ -58,9 +58,8 @@ src/test/kotlin/
 
 ```kotlin
 // Application.kt
-fun main() {
-    embeddedServer(Netty, port = 8080, module = Application::module).start(wait = true)
-}
+// EngineMain loads application.yaml (port, modules, jwt.*); embeddedServer() does not
+fun main(args: Array<String>) = io.ktor.server.netty.EngineMain.main(args)
 
 fun Application.module() {
     configureSerialization()
@@ -185,7 +184,7 @@ data class UserResponse(
 data class CreateUserRequest(
     val name: String,
     val email: String,
-    val role: Role = Role.USER,
+    // no role here: a client could make itself an admin
 )
 
 @Serializable
@@ -421,8 +420,6 @@ fun Route.userRoutes() {
 
 ```kotlin
 class UserServiceTest : FunSpec(), KoinTest {
-    override fun extensions() = listOf(KoinExtension(testModule))
-
     private val testModule = module {
         single<UserRepository> { mockk() }
         single { UserService(get()) }
@@ -432,6 +429,8 @@ class UserServiceTest : FunSpec(), KoinTest {
     private val service by inject<UserService>()
 
     init {
+        extension(KoinExtension(testModule)) // extensions() is final since Kotest 6
+
         test("getUser returns user") {
             coEvery { repository.findById("1") } returns testUser
             service.getById("1") shouldBe testUser
@@ -532,6 +531,10 @@ class UserRoutesTest : FunSpec({
                 configureRouting()
             }
 
+            // The default test client can't decode or send JSON objects
+            val client = createClient {
+                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }
+            }
             val response = client.get("/users")
 
             response.status shouldBe HttpStatusCode.OK
@@ -585,9 +588,18 @@ class UserRoutesTest : FunSpec({
 ### Testing Authenticated Routes
 
 ```kotlin
+// testApplication doesn't load application.yaml, so supply the keys the module reads
+private val testConfig = MapApplicationConfig(
+    "jwt.secret" to "test-secret",
+    "jwt.issuer" to "test-issuer",
+    "jwt.audience" to "test-audience",
+    "jwt.realm" to "test",
+)
+
 class AuthenticatedRoutesTest : FunSpec({
     test("protected route requires JWT") {
         testApplication {
+            environment { config = testConfig }
             application {
                 install(Koin) { modules(testModule) }
                 configureSerialization()
@@ -595,10 +607,7 @@ class AuthenticatedRoutesTest : FunSpec({
                 configureRouting()
             }
 
-            val response = client.post("/users") {
-                contentType(ContentType.Application.Json)
-                setBody(CreateUserRequest("Alice", "alice@example.com"))
-            }
+            val response = client.post("/users")
 
             response.status shouldBe HttpStatusCode.Unauthorized
         }
@@ -606,6 +615,7 @@ class AuthenticatedRoutesTest : FunSpec({
 
     test("protected route succeeds with valid JWT") {
         testApplication {
+            environment { config = testConfig }
             application {
                 install(Koin) { modules(testModule) }
                 configureSerialization()
@@ -665,7 +675,7 @@ fun Application.configureDI() {
 
     install(Koin) {
         modules(module {
-            single { DatabaseConfig(dbUrl, dbDriver, maxPoolSize) }
+            single { DatabaseConfig(url = dbUrl, driver = dbDriver, maxPoolSize = maxPoolSize) }
             single { DatabaseFactory.create(get()) }
         })
     }

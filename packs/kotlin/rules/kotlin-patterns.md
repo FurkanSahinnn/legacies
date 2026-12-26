@@ -97,7 +97,7 @@ expect class SecureStorage {
 // androidMain
 actual fun platformName(): String = "Android"
 actual class SecureStorage {
-    actual fun save(key: String, value: String) { /* EncryptedSharedPreferences */ }
+    actual fun save(key: String, value: String) { /* encrypt with an Android Keystore key */ }
     actual fun get(key: String): String? = null /* ... */
 }
 

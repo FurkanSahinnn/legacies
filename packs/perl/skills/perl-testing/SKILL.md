@@ -344,7 +344,7 @@ subtest 'mock external API' => sub {
 };
 
 # Bad: Monkey-patching without restoration
-# *MyApp::API::fetch_user = sub { ... };  # NEVER — leaks across tests
+# *MyApp::API::fetch_user = sub { ... };  # Leaks across tests
 ```
 
 For lightweight mock objects, use `Test::MockObject` to create injectable test doubles with `->mock()` and verify calls with `->called_ok()`.
@@ -369,8 +369,8 @@ open cover_db/coverage.html
 cover -test -report text | grep 'Total'
 
 # CI-friendly: fail under threshold
-cover -test && cover -report text -select '^lib/' \
-  | perl -ne 'if (/Total.*?(\d+\.\d+)/) { exit 1 if \$1 < 80 }'
+cover -test && cover -report text -select_re '^lib/' \
+  | perl -ne 'if (/Total.*?(\d+\.\d+)/) { exit 1 if ${1} < 80 }'
 ```
 
 ### Integration Testing

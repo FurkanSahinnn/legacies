@@ -260,7 +260,7 @@ result.shouldBeInstanceOf<User>()
 
 // Numbers
 count shouldBeGreaterThan 0
-price shouldBeInRange 1.0..100.0
+price shouldBeIn 1.0..100.0
 
 // Exceptions
 shouldThrow<IllegalArgumentException> {
@@ -421,6 +421,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class FlowServiceTest : FunSpec({
@@ -446,6 +447,7 @@ class FlowServiceTest : FunSpec({
             val job = launch {
                 service.searchUsers(queries).collect { results.add(it) }
             }
+            runCurrent() // let the collector subscribe before emitting
 
             queries.emit("a")
             queries.emit("ab")
@@ -479,6 +481,7 @@ class DispatcherTest : FunSpec({
 
             completed shouldBe false
             advanceTimeBy(1000)
+            runCurrent() // advanceTimeBy stops just before tasks due at exactly 1000 ms
             completed shouldBe true
         }
     }
@@ -722,6 +725,9 @@ class ApiRoutesTest : FunSpec({
                 configureSerialization()
             }
 
+            val client = createClient {
+                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }
+            }
             val response = client.get("/users")
 
             response.status shouldBe HttpStatusCode.OK
@@ -737,6 +743,9 @@ class ApiRoutesTest : FunSpec({
                 configureSerialization()
             }
 
+            val client = createClient {
+                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }
+            }
             val response = client.post("/users") {
                 contentType(ContentType.Application.Json)
                 setBody(CreateUserRequest("Alice", "alice@example.com"))
