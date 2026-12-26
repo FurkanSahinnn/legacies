@@ -56,6 +56,7 @@ function resolveCommand(name, override) {
 }
 
 export const claudeCommand = () => resolveCommand('claude', process.env.LEGACIES_CLAUDE_BIN);
+export const codexCommand = () => resolveCommand('codex', process.env.LEGACIES_CODEX_BIN);
 export const openCodeCommand = () => resolveCommand('opencode', process.env.LEGACIES_OPENCODE_BIN);
 
 // uv's installer puts it in ~/.local/bin (or XDG_BIN_HOME); a shell started before the install may not
@@ -167,7 +168,7 @@ const newer = (a, b) => {
 export function detectEnvironment() {
   const nodeMajor = Number(process.versions.node.split('.')[0]);
   const claudeCmd = claudeCommand();
-  const codexCmd = resolveCommand('codex', process.env.LEGACIES_CODEX_BIN);
+  const codexCmd = codexCommand();
   const openCodeCmd = openCodeCommand();
   const codex = codexStatus();
   // A command that is on PATH but does not run (WSL sees Windows' npm shims) counts as missing.

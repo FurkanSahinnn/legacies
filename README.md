@@ -104,6 +104,7 @@ legacies update --yes
 - **Which copy:** the folder Claude Code loads legacies from, that is, the folder the marketplace is registered from, is updated. If the command runs from another copy (for example a second clone for development), it says so and leaves that copy alone. `legacies doctor` also shows which folder Claude Code loads and how many commits that folder is behind this copy. Without Claude Code (OpenCode or Codex only), the copy the command runs from is updated. If Claude Code loads legacies from a git address, it manages that copy itself, and `legacies update` leaves it alone; see [Installed from a git address](#installed-from-a-git-address).
 - **Pulling:** only a fast-forward is done (`git pull --ff-only`). If there are uncommitted changes, a detached HEAD, a branch without an upstream or a diverged history, the reason is shown and nothing changes. legacies does not stash, reset or force anything.
 - **Refreshing:** the pulled code runs in a separate process and renews only what is already there: the rules copied into the projects (`.claude/rules/legacies-*.md`, pack rules included), the project's Codex hooks and OpenCode adapter, the `legacies` command, and legacies' own graphify (if the pinned version changed).
+- **Codex:** Codex loads skills from a copy of its own, which a pull does not change. The core and the packs that are on in Codex are copied again with `codex plugin add` when their files differ. A plugin that is off in Codex is left alone, because adding it would turn it on. If Codex got legacies from another folder or a git address, the summary names the commands that renew it.
 - **What is not touched:** a component a project does not have is not added. The memory (`.legacies/`), whether plugins and packs are on or off, and files tracked in git are not touched. Hooks that run another copy and tracked rules are listed in the summary under "Elle bakılacaklar" ("to check by hand"), together with what to do.
 - **Errors:** a project whose folder was deleted is skipped with a note. If one project fails, the others are still refreshed; the summary says which one failed.
 - **Refresh only:** `--no-pull` only refreshes, without pulling (for example if you ran `git pull` by hand).
@@ -533,7 +534,7 @@ codex plugin add legacies-react@legacies
 codex plugin add legacies-rust@legacies
 ```
 
-Claude's `/legacies:*` slash commands are not used in Codex. Pick the skill from the `/skills` screen or invoke it as `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns`. `spec`, `plan`, `review-pr` and `memory-update` are invoked only explicitly on both sides. Open a new Codex session for new plugins and skills to appear.
+Claude's `/legacies:*` slash commands are not used in Codex. Pick the skill from the `/skills` screen or invoke it as `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns`. `spec`, `plan`, `review-pr` and `memory-update` are invoked only explicitly on both sides. Open a new Codex session for new plugins and skills to appear. Codex keeps its own copy of each plugin; `legacies update` renews it, and so does running `codex plugin add` again.
 
 To install the hook adapter by hand, in the project's folder:
 

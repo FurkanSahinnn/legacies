@@ -102,6 +102,7 @@ legacies update --yes
 - **Hangi kopya:** Claude Code'un legacies'i yüklediği klasör, yani marketplace'in kayıtlı olduğu klasör güncellenir. Komut başka bir kopyadan çalıştırılırsa (örneğin geliştirme için ikinci bir clone) bu söylenir ve o kopyaya dokunulmaz. Claude Code'un hangi klasörü yüklediğini ve o klasörün bu kopyanın kaç commit gerisinde olduğunu `legacies doctor` da gösterir. Claude Code yoksa (yalnız OpenCode ya da Codex) komutun çalıştığı kopya güncellenir. Claude Code legacies'i bir git adresinden yüklüyorsa o kopyayı kendisi yönetir ve `legacies update` ona dokunmaz; bkz. [Git adresinden kurulduysa](#git-adresinden-kurulduysa).
 - **Çekme:** Yalnızca fast-forward yapılır (`git pull --ff-only`). Commit'lenmemiş değişiklik, ayrık HEAD (detached), upstream'i olmayan bir dal ya da ayrışmış bir geçmiş varsa nedeni gösterilir ve hiçbir şey değişmez. legacies stash, reset ya da zorlama yapmaz.
 - **Tazeleme:** Çekilen kod ayrı bir süreçte çalışır ve yalnızca zaten var olanı yeniler: projelere kopyalanan kurallar (`.claude/rules/legacies-*.md`, paket kuralları dahil), projenin Codex hook'ları ve OpenCode adaptörü, `legacies` komutu ve legacies'in kendi graphify'ı (sabitlenen sürüm değiştiyse).
+- **Codex:** Codex skill'leri kendi kopyasından yükler; `git pull` bu kopyayı değiştirmez. Codex'te açık olan çekirdek ve paketler, dosyaları farklıysa `codex plugin add` ile yeniden kopyalanır. Codex'te kapalı olan bir plugin'e dokunulmaz, çünkü eklemek onu yeniden açar. Codex legacies'i başka bir klasörden ya da git adresinden aldıysa özet, yenileyen komutları yazar.
 - **Dokunulmayanlar:** Projede olmayan bir bileşen eklenmez. Hafızaya (`.legacies/`), plugin'lerin ve paketlerin açık/kapalı durumuna ve git'te takip edilen dosyalara dokunulmaz. Başka bir kopyayı çalıştıran hook'lar ve takip edilen kurallar özette "Elle bakılacaklar" altında, ne yapılacağıyla birlikte listelenir.
 - **Hatalar:** Klasörü silinmiş bir proje not düşülerek atlanır. Bir projede hata olsa da diğerleri tazelenir; özet hangisinin başarısız olduğunu söyler.
 - **Yalnız tazelemek:** `--no-pull` çekmeden yalnızca tazeler (örneğin `git pull`'u elle yaptıysan).
@@ -531,7 +532,7 @@ codex plugin add legacies-react@legacies
 codex plugin add legacies-rust@legacies
 ```
 
-Codex'te Claude'a ait `/legacies:*` slash komutları kullanılmaz. Skill'i `/skills` ekranından seç veya `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns` biçiminde çağır. `spec`, `plan`, `review-pr` ve `memory-update` iki tarafta da yalnız açıkça çağrılır. Yeni plugin/skill'lerin görünmesi için yeni bir Codex oturumu aç.
+Codex'te Claude'a ait `/legacies:*` slash komutları kullanılmaz. Skill'i `/skills` ekranından seç veya `$legacies:recall`, `$legacies:plan`, `$legacies-react:react-patterns` biçiminde çağır. `spec`, `plan`, `review-pr` ve `memory-update` iki tarafta da yalnız açıkça çağrılır. Yeni plugin/skill'lerin görünmesi için yeni bir Codex oturumu aç. Codex her plugin'in kendi kopyasını tutar; bu kopyayı `legacies update` ya da `codex plugin add` komutunu yeniden çalıştırmak yeniler.
 
 Hook adaptörünü elle kurmak için projenin klasöründe:
 
