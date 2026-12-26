@@ -69,22 +69,12 @@ Komut yazman gerekmez: Claude aşağıdaki cümlelerde ilgili skill'i kendisi a�
 | Paketleri gör ya da değiştir | "hangi skill'ler kurulu", "bu projeye ne lazım" | `/legacies:packs` |
 | Başka bir projeye taşı | "mobile'a geçir", "ne kaldı" | `/legacies:migrate` |
 | Bir hatanın nedenini bul | "neden bozuldu", "test kırıldı", "hata veriyor" | `/legacies:debugging` |
-| Yanlış bir çıktının ya da kodun nedenini, göremediği veriyi senden isteyerek araştır | — | `/legacies:why` |
 | Ne yapılacağını netleştir | — | `/legacies:spec` |
 | Kod yazmadan önce plan | — | `/legacies:plan` |
 | PR ya da değişiklik incelemesi | — | `/legacies:review-pr` |
 | CLAUDE.md ya da AGENTS.md dosyasını oluştur | — | `/init` (yerleşik) |
 
-`/legacies:spec`, `/legacies:plan`, `/legacies:why`, `/legacies:review-pr` ve `/legacies:memory-update` yalnızca sen yazınca çalışır. Büyük bir iş için önce `spec` ile kapsamı belirle, ardından `plan` ile adımları sırala.
-
-**Neden araştırması:** `/legacies:why "48213 numaralı faturanın toplamı neden iki kat?"` yaz.
-
-1. İlk seferde kaynaklarını sorar (şema, loglar, dokümanlar, istenmeyecek kolonlar) ve `.legacies/SOURCES.md` dosyasına yazar. Bir daha anlatman gerekmez.
-2. Koda ve şemaya bakar. Gerçek veri gerekiyorsa yalnız okuyan sorgular yazar; her biri için neden gerektiğini ve sonucu hangi dosyaya koyacağını söyler, sonra bekler. **Hiçbir sorguyu kendisi çalıştırmaz.**
-3. Sorguları çalıştır, çıktıları `.legacies/cases/<araştırma>/results/` klasörüne koy ve "koydum" yaz.
-4. Sonuçlarla nedenleri eler ve nedeni kanıtıyla, bir çözüm önerisiyle yazar. Kodu onayından sonra değiştirir.
-
-Klasöre koyduğun veriyi model okur: kişisel veriyi önce maskele. Sorguları yalnız okuma yetkili bir hesapla çalıştır; `legacies sql-check` metne bakar, bu yüzden tek başına kesin güvence değildir. Başka bir oturumda sürdürmek için `/legacies:why <araştırma klasörünün adı>` yaz.
+`/legacies:spec`, `/legacies:plan`, `/legacies:review-pr` ve `/legacies:memory-update` yalnızca sen yazınca çalışır. Büyük bir iş için önce `spec` ile kapsamı belirle, ardından `plan` ile adımları sırala.
 
 Toplu hafıza güncellemesi için proje kökünde Claude Code'da `/legacies:memory-update`, Codex'te `$legacies:memory-update` çalıştır. Beceri, değişen kodla ilişkili notları kaynakla karşılaştırır, proje kartını ve güncel durumu gerektiğinde yeniler, ardından not dizinini yeniden oluşturur. Mevcut `.legacies/` hafızasını kullanır.
 
@@ -150,7 +140,6 @@ OpenCode kuruluysa `legacies setup` projeye `.opencode/plugins/legacies.js` ekle
 legacies search "<terimler>"     # hafızada ara
 legacies map "<ad ya da konu>"   # kodun yerini bul
 legacies graph affected "<ad>"   # bu değişirse neyi etkiler
-legacies sql-check <klasör>      # .sql dosyaları yalnız okuyor mu (metne bakar)
 legacies graph status            # kod haritasının durumu
 legacies multiagent              # çoklu ajan düzeni: aç/kapat, ayar ekranı
 legacies doctor                  # bu projede eklenti açık mı, Claude Code hangi kopyayı yüklüyor, hafıza ve hook sağlığı, CLAUDE.md/AGENTS.md uyarıları

@@ -31,7 +31,6 @@ import { commitsSince, excludePattern, findProjectRoot, git, gitHead, hasMemory,
 import { bundledRules, installedRuleName, installRules, projectRulesDir, removedRules, uninstallRules, unscopedBytes } from './lib/rules.mjs';
 import { currentSessionFile, logError, pluginDataDir, record, registerProject } from './lib/runtime.mjs';
 import { listCards, writeCard } from './lib/sessions.mjs';
-import { checkSql } from './lib/sqlcheck.mjs';
 import { cliCommand, compareCopies, copyInfo, loadedCopy, REMOTE_UPDATE, runUpdate } from './lib/update.mjs';
 import { claudeConfigDir, dateStamp, ensureDir, exists, readJson, readText, samePath, slugify, toPosix, writeAtomic } from './lib/util.mjs';
 import { addToWorkspace, deleteWorkspace, listWorkspaces, readWorkspace, removeFromWorkspace, WORKSPACE_ENV, workspacePaths, workspacesOf } from './lib/workspace.mjs';
@@ -341,28 +340,6 @@ function cmdVerify(args) {
   writeAtomic(file, stringifyFrontmatter(data, body));
   if (file.startsWith(paths.memory)) refreshIndex(paths);
   out(`Doğrulandı: ${shownPath(paths, file)} → ${data.verified}`);
-}
-
-// For the queries the why skill writes and the user runs. A refused file makes the exit code 1.
-function cmdSqlCheck(args) {
-  const targets = args._.slice(1);
-  if (!targets.length) throw new UsageError('Kullanım: legacies sql-check <dosya.sql | klasör> [...]');
-  const files = targets.flatMap((target) => {
-    if (!exists(target)) throw new UsageError(`Böyle bir dosya ya da klasör yok: ${target}`);
-    if (!fs.statSync(target).isDirectory()) return [target];
-    return fs.readdirSync(target).filter((name) => /\.sql$/i.test(name)).sort().map((name) => path.join(target, name));
-  });
-  if (!files.length) throw new UsageError(`Klasörde .sql dosyası yok: ${targets.join(', ')}`);
-  let refused = 0;
-  for (const file of files) {
-    const { errors, warnings } = checkSql(fs.readFileSync(file, 'utf8'));
-    if (errors.length) refused += 1;
-    out(`${errors.length ? '✗' : '✔'} ${toPosix(file)}${errors.length ? '' : ' · yalnız okuyor'}`);
-    for (const line of errors) out(`    ${line}`);
-    for (const line of warnings) out(`    ⚠ ${line}`);
-  }
-  out('Yalnız metin denetlendi, veritabanına bağlanılmadı. Kesin güvence, sorguyu yalnız okuma yetkili bir hesapla çalıştırmaktır.');
-  if (refused) process.exitCode = 1;
 }
 
 const GRAPH_QUESTIONS = ['explain', 'path', 'affected', 'query'];
@@ -856,7 +833,6 @@ Kullanım:
   legacies handoff                 bu oturumun devir kartını yaz (stdin, --text, --file)
   legacies handoff --skip "<neden>"  bu değişiklikler için kartı bilerek atla
   legacies verify <dosya>          notu (ya da PROJECT.md'yi) bugün ve HEAD ile doğrulanmış işaretle
-  legacies sql-check <dosya|klasör>  .sql dosyaları yalnız okuyor mu (metne bakar, veritabanına bağlanmaz)
   legacies stale                   doğrulandıktan sonra kodu değişmiş notlar
   legacies index                   memory/INDEX.md'yi yeniden üret
   legacies map "<soru>" [--deep]   ilgili sembolleri (kod grafı) ve dosyaları bul
@@ -896,7 +872,6 @@ const COMMANDS = {
   index: cmdIndex,
   stale: cmdStale,
   verify: cmdVerify,
-  'sql-check': cmdSqlCheck,
   map: cmdMap,
   vocab: cmdVocab,
   graph: cmdGraph,
