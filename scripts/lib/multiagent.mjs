@@ -123,15 +123,20 @@ export function policyText(settings, harness = 'claude') {
   } else {
     lines.push('## Çoklu ajan düzeni (açık)', 'Alt ajanlara görev verirken Codex oturumunda kullanılabilen yerel rolleri ve ayarları kullan. Oturumun yetki ve eşzamanlılık sınırlarına uy.');
   }
-  // When not to fan out, and how writers stay apart: the parts of ruflo's and ECC's orchestration rules
-  // that cost almost nothing and save the most tokens and broken merges.
+  // When not to fan out, how writers stay apart and what counts as done: the parts of the orchestration rules
+  // around that cost almost nothing and save the most tokens, broken merges and unproven results.
   lines.push(
     '- Tek dosyalık ya da birkaç satırlık değişiklik, belge ya da ayar düzenlemesi ve kısa sorular için ajan açma; kendin yap.',
     `- Aynı anda en fazla ${settings.maxParallel} ajan çalıştır. Her ajana farklı ve bağımsız bir soru ver. Bir adım diğerinin sonucuna bağlıysa sırayla ilerle.`,
-    '- Göreve bakılacak alanı, yazma yetkisini ve beklenen çıktıyı ekle. İnceleme çıktısında bulgu, dosya:satır kanıtı ve doğrulanamayan noktalar iste.',
-    '- Yalnız okuyan ajanlar aynı çalışma kopyasını paylaşabilir. Yazan her ajanın dosyaları ayrı olsun. Çakışma riski varsa ayrı worktree ver. Paket tanımı ve kilit dosyalarını (package.json, pyproject.toml, go.mod, *.lock) ve ortak ayarları yalnız sen değiştir.',
+    '- Her göreve hedefi, bakılacak alanı, dokunulmayacak yeri, yazma yetkisini, beklenen çıktıyı ve işin ne zaman bitmiş sayılacağını ekle. İş bir plana ya da spec\'e dayanıyorsa dosyasının yolunu ver. İnceleme çıktısında bulgu, dosya:satır kanıtı ve doğrulanamayan noktalar iste.',
+    '- Yalnız okuyan ajanlar aynı çalışma kopyasını paylaşabilir. Aynı anda tek ajan yazsın; ikincisini ancak işleri birbirinden bağımsızsa aç. Yazan her ajanın dosyaları ayrı olsun. Çakışma riski varsa ayrı worktree ver. Paket tanımı ve kilit dosyalarını (package.json, pyproject.toml, go.mod, *.lock) ve ortak ayarları yalnız sen değiştir.',
+  );
+  lines.push(
+    '- Yazan ajandan çalıştırdığı komutları ve sonuçlarını iste. "Bitti" ya da "testler geçti" sözü kanıt değildir: diff\'i kendin oku, bitiş ölçütünü gösteren kontrolü kendin çalıştır. Çalıştırılmayanı kullanıcıya söyle.',
+    '- İnceleme gerekiyorsa kodu yazan ajana değil, yeni bir ajana yaptır; ona kabul ölçütlerini, diff\'i ve test sonucunu ver, yazanın gerekçelerini ya da kendi kanaatini verme.',
   );
   if (settings.escalate) lines.push('- Sonuç yetersizse önce görev kapsamını ve eldeki kanıtı kontrol et. Sorun muhakeme derinliğiyse bir kez daha bir üst effort ile dene. Eksik dosya veya yetki sorununu doğrudan ele al.');
+  lines.push(`- ${settings.escalate ? 'O da' : 'Sonuç'} yetmezse yeni ajan ekleme: dur, neyin denendiğini ve neyin eksik kaldığını kullanıcıya bildir.`);
   lines.push('- Çelişen bulguların kaynağını aç ve sonucu kendin doğrula. Kullanıcıya tek bir sonuç sun. Sorarsa hangi işi hangi ajan yaptı, nasıl doğrulandı açıkla.');
   return lines.join('\n');
 }

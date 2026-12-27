@@ -174,6 +174,26 @@ test('the lead is told to end with which agent did what and how it was checked',
   assert.match(leadRules(), /hangi işi hangi ajan yaptı, nasıl doğrulandı/);
 });
 
+test('the lead gives a task an end, keeps one writer and asks for proof of a finished one', () => {
+  const text = leadRules();
+  assert.match(text, /hedefi.*dokunulmayacak yeri.*ne zaman bitmiş sayılacağını/);
+  assert.match(text, /Aynı anda tek ajan yazsın/);
+  assert.match(text, /kanıt değildir.*kontrolü kendin çalıştır/);
+});
+
+test('the lead has new code reviewed by an agent that did not write it and does not hear its reasons', () => {
+  assert.match(leadRules(), /kodu yazan ajana değil, yeni bir ajana yaptır.*kabul ölçütlerini, diff'i ve test sonucunu ver, yazanın gerekçelerini/);
+});
+
+test('the lead stops and reports instead of adding agents, with and without the retry rule', () => {
+  const m = machine();
+  const root = project();
+  m.run(root, ['on']);
+  assert.match(m.start(root), /bir üst effort ile dene[^\n]*\n- O da yetmezse yeni ajan ekleme: dur/);
+  m.run(root, ['set', 'yukselt', 'off']);
+  assert.match(m.start(root), /- Sonuç yetmezse yeni ajan ekleme: dur/);
+});
+
 test('Claude delegation asks for separate questions and source evidence before synthesis', () => {
   const text = leadRules();
   assert.match(text, /farklı ve bağımsız bir soru/);
