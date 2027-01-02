@@ -144,3 +144,15 @@ test('legacies update does not pull the repository around a copy that is no chec
   assert.equal(isGitRepo(copy), true);
   assert.match(pullPlan(copy).refuse[0], /git deposu değil/);
 });
+
+test('an empty .git directory does not turn a parent into a checkout', () => {
+  const parent = tempDir();
+  const child = path.join(parent, 'child');
+  fs.mkdirSync(path.join(parent, '.git'));
+  fs.mkdirSync(child);
+  assert.equal(findProjectRoot(child), null);
+  assert.equal(isGitRepo(child), false);
+  assert.equal(cli(child, ['init']).status, 0);
+  assert.ok(fs.existsSync(path.join(child, '.legacies/PROJECT.md')));
+  assert.ok(!fs.existsSync(path.join(parent, '.legacies')));
+});

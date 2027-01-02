@@ -428,7 +428,7 @@ async function uninstall(flags) {
   if (failures) ui.box('Kaldırma kısmen tamamlandı', [`${failures} adım başarısız oldu; yukarıdaki hataları kontrol et.`, ...(leftBehind ? [`Düzeltince plugin klasöründe ${uninstaller} çalıştır: kalanları bulup kaldırır.`] : [])], { tone: 'warn' });
   else {
     ui.box('legacies kaldırıldı', [
-      "Claude Code/OpenCode'u yeniden başlat; legacies'in hook'ları ve skill'leri artık yüklenmez.",
+      'Kaldırılan bileşenlerin devreden çıkması için açık Claude Code, Codex ve OpenCode oturumlarını yeniden başlat.',
       memories.length ? `${memories.length} projenin hafızası silindi.` : 'Proje hafızaları korundu (.legacies/ klasörleri).',
       'Çalışma alanlarının ortak hafızası (~/.claude/legacies-workspaces) ve kişisel katalog (~/.claude/legacies-catalog) da korundu.',
       '',

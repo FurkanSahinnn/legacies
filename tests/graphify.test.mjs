@@ -115,3 +115,14 @@ test('graph build shows graphify progress but not its hint about commands legaci
   assert.match(res.stdout, /1 nodes/);
   assert.doesNotMatch(res.stdout, /cluster-only/);
 });
+
+test('a zombie process cannot keep a graph lock on Linux', { skip: process.platform !== 'linux' }, async (t) => {
+  const { takeLock } = await import('../scripts/lib/lock.mjs');
+  const lock = path.join(tempDir(), '.update-running');
+  assert.equal(takeLock(lock), true);
+  assert.equal(takeLock(lock), false, 'a living owner keeps the lock');
+  const read = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (file, ...args) =>
+    file === `/proc/${process.pid}/status` ? 'Name:\tgraphify\nState:\tZ (zombie)\n' : read(file, ...args));
+  assert.equal(takeLock(lock), true);
+});

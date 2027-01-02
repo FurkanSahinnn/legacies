@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scanProject } from './detect.mjs';
 import { withLock } from './lock.mjs';
-import { baseName, classify, normalizeName } from './routekeys.mjs';
+import { baseName, classify, normalizeName, withoutLocale } from './routekeys.mjs';
 import { ensureDir, exists, readJson, slugify, writeAtomic } from './util.mjs';
 
 export const STATUSES = ['todo', 'partial', 'done', 'skip'];
@@ -49,6 +49,18 @@ function countKinds(units) {
   return counts;
 }
 
+// A page moving under [locale] keeps its identity only if both inventories
+// have a single route at that path. Exact file matches always take priority.
+function uniqueRoutes(items) {
+  const routes = new Map();
+  for (const item of items) {
+    if (item.kind !== 'route') continue;
+    const key = withoutLocale(item.source ?? item.file);
+    routes.set(key, routes.has(key) ? null : item);
+  }
+  return routes;
+}
+
 // Server API handlers do not move into a mobile app, so they stay out unless `kinds` asks for them.
 // `previous` items keep their ids while their file is there, so a status never moves to a file with the same name.
 function buildItems(fromRoot, toRoot, kinds = null, previous = []) {
@@ -58,9 +70,14 @@ function buildItems(fromRoot, toRoot, kinds = null, previous = []) {
   const source = all.filter((u) => wanted.includes(u.kind));
   const targets = inventory(toRoot, targetFacts);
   const itemKey = (kind, file) => `${kind} ${file}`;
-  const present = new Set(source.map((u) => itemKey(u.kind, u.file)));
-  const known = new Map(previous.map((i) => [itemKey(i.kind, i.source), i.id]).filter(([key]) => present.has(key)));
+  // Gone files still own their ids, status and notes, even after several refreshes.
+  const known = new Map(previous.map((i) => [itemKey(i.kind, i.source), i.id]));
   const used = new Set(known.values());
+  const oldRoutes = uniqueRoutes(previous);
+  for (const [key, route] of uniqueRoutes(source)) {
+    const old = oldRoutes.get(key);
+    if (route && old && !old.gone) known.set(itemKey(route.kind, route.file), old.id);
+  }
   const items = source.map((unit) => {
     const own = known.get(itemKey(unit.kind, unit.file));
     let id = own || `${unit.kind}:${unit.key.replace(/^\//, '') || 'home'}`;

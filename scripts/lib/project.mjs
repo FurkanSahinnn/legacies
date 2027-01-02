@@ -10,7 +10,7 @@ export const MEMORY_DIRNAME = '.legacies';
 export function findProjectRoot(start) {
   let dir = path.resolve(start || process.cwd());
   for (;;) {
-    if (exists(path.join(dir, MEMORY_DIRNAME)) || exists(path.join(dir, '.git'))) return dir;
+    if (exists(path.join(dir, MEMORY_DIRNAME)) || isCheckout(dir)) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
@@ -37,6 +37,16 @@ export function gitDir(root) {
   }
   const m = /^gitdir:\s*(.+)/.exec(readText(dotGit, ''));
   return m ? path.resolve(root, m[1].trim()) : null;
+}
+
+// Sandboxes can create empty .git mount points. Check the Git metadata, including the
+// shared object store of a linked worktree, without starting a process on every hook.
+export function isCheckout(root) {
+  const dir = gitDir(root);
+  if (!dir || !exists(path.join(dir, 'HEAD'))) return false;
+  const shared = readText(path.join(dir, 'commondir'))?.trim();
+  const common = shared ? path.resolve(dir, shared) : dir;
+  return exists(path.join(common, 'objects')) && exists(path.join(common, 'refs'));
 }
 
 // The main checkout of a linked worktree (`git worktree add`), or null for any other folder. Only a worktree's
@@ -96,13 +106,26 @@ export function sameMemory(a, b) {
 export function gitTop(root) {
   if (root == null) return null;
   for (let dir = path.resolve(root); ; dir = path.dirname(dir)) {
-    if (exists(path.join(dir, '.git'))) return dir;
+    if (isCheckout(dir)) return dir;
     if (path.dirname(dir) === dir) return null;
   }
 }
 
 export function isGitRepo(root) {
   return gitTop(root) != null;
+}
+
+// An empty result means the path is untracked. A failed lookup must never allow a write.
+export function trackedPaths(root, rel) {
+  if (!isGitRepo(root)) return [];
+  const out = git(root, ['ls-files', '-z', '--', rel], { timeout: 15000, trim: false });
+  return out === null ? null : out.split('\0').filter(Boolean);
+}
+
+export function fileTracked(root, rel) {
+  const files = trackedPaths(root, rel);
+  if (files === null) throw new Error(`${rel}: git durumu okunamadı, dosyaya dokunulmadı.`);
+  return files.length > 0;
 }
 
 // Claude Code caps a hook's context at 10,000 characters; both budgets stay below it.

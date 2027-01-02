@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { excludePattern, git, isGitRepo, removeExcludePattern } from './project.mjs';
+import { excludePattern, fileTracked, isGitRepo, removeExcludePattern } from './project.mjs';
 import { dateStamp, ensureDir, exists, readJson, readText, samePath, writeAtomic } from './util.mjs';
 
 export function codexHome() {
@@ -166,7 +166,7 @@ const CODEX_EXCLUDE = `/${PROJECT_CODEX_HOOKS}`;
 export const projectCodexFile = (root) => path.join(root, '.codex', 'hooks.json');
 
 // A hooks.json the team commits is theirs; legacies never writes into a tracked file.
-export const codexFileTracked = (root) => isGitRepo(root) && git(root, ['ls-files', '--error-unmatch', PROJECT_CODEX_HOOKS]) !== null;
+export const codexFileTracked = (root) => fileTracked(root, PROJECT_CODEX_HOOKS);
 
 export const hasProjectCodex = (root) => hasOurHooks(readJson(projectCodexFile(root), {}));
 
@@ -180,6 +180,7 @@ export function installProjectCodex(scriptPath, root) {
 }
 
 export function uninstallProjectCodex(root) {
+  if (codexFileTracked(root)) return { skipped: `${PROJECT_CODEX_HOOKS} git'te takip ediliyor, dokunulmadı.` };
   const file = projectCodexFile(root);
   const current = readJsonStrict(file);
   if (!hasOurHooks(current)) return false;

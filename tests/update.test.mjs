@@ -190,7 +190,9 @@ test('update refreshes the rules of one pack next to committed rules of another'
   assert.match(read(root, '.claude/rules/legacies-go.md'), /NEW RULE FROM UPSTREAM/);
   assert.match(boxed(r.stdout), /paket kuralları \(react\): git'te takip ediliyor/);
   assert.equal(git(root, 'status', '--porcelain', '-uall'), '', 'nothing of the committed pack changes, and no file is added to it');
-  assert.match(s.update([]).stdout, /Her şey güncel/);
+  const again = s.update([]);
+  assert.doesNotMatch(again.stdout, /Her şey güncel|Güncelleme başlasın mı/);
+  assert.match(boxed(again.stdout), /paket kuralları \(react\): git'te takip ediliyor/);
 });
 
 test('the refresh runs the pulled code, not the code the update started with', () => {
@@ -523,6 +525,9 @@ test('a stale Codex plugin that update cannot renew comes with the commands that
   assert.ok(holds(plan(), `Codex plugin'i legacies: dokunulmaz · başka bir klasörden kurulu: ${p.publisher}`), plan());
   const done = s.update(['--yes', '--no-pull']);
   assert.doesNotMatch(done.stdout, /plugin add legacies@legacies · /);
+  assert.doesNotMatch(done.stdout, /Her şey güncel/);
+  assert.match(boxed(done.stdout), /Elle bakılacaklar/);
+  assert.ok(holds(boxed(done.stdout), 'codex plugin add legacies@legacies'), done.stdout);
   codex.edit(() => original.replace('"local"', '"git"').replace(`'${p.loaded}'`, '"https://example.com/legacies.git"'));
   assert.ok(holds(plan(), 'bir git adresinden kurulu: https://example.com/legacies.git'), plan());
   codex.edit(() => original);

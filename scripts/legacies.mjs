@@ -132,9 +132,16 @@ function sessionIdFor(args) {
 }
 
 function resolveMemoryFile(paths, target) {
-  const clean = String(target).replace(/\\/g, '/').replace(new RegExp(`^(\\./)?${MEMORY_DIRNAME}/`), '');
-  const candidates = [path.resolve(target), path.join(paths.base, clean), path.join(paths.memory, clean)];
-  return candidates.find((c) => c.startsWith(paths.base) && exists(c) && fs.statSync(c).isFile()) || null;
+  const clean = target.replace(/\\/g, '/').replace(/^(?:\.\/)?\.legacies\//, '');
+  const candidates = [path.resolve(target), path.resolve(paths.base, clean), path.resolve(paths.memory, clean)];
+  const base = fs.realpathSync(paths.base);
+  return candidates.find((file) => {
+    const rel = path.relative(paths.base, file);
+    const note = rel.startsWith('memory' + path.sep) && file.endsWith('.md') && path.basename(file) !== 'INDEX.md';
+    if (file !== paths.project && !note) return false;
+    // A link in the note path must not redirect a write to another file.
+    return exists(file) && fs.statSync(file).isFile() && samePath(fs.realpathSync(file), path.join(base, rel));
+  }) || null;
 }
 
 function projectTemplate(root) {
@@ -335,7 +342,7 @@ function cmdVerify(args) {
   if (!target) throw new UsageError('Kullanım: legacies verify <PROJECT.md | memory/<tür>/<not>.md>');
   const file = resolveMemoryFile(paths, target);
   if (!file) throw new UsageError(`Hafızada böyle bir dosya yok: ${target}`);
-  const { data, body } = parseFrontmatter(readText(file, ''));
+  const { data, body } = parseFrontmatter(fs.readFileSync(file, 'utf8'));
   data.verified = stamp(paths.root);
   writeAtomic(file, stringifyFrontmatter(data, body));
   if (file.startsWith(paths.memory)) refreshIndex(paths);
@@ -485,7 +492,9 @@ function cmdCodex(args) {
   if (action !== 'install' && action !== 'uninstall') throw new UsageError('Kullanım: legacies codex [status|install|uninstall]');
   if (!root) throw new UsageError('Codex adaptörü proje başına kurulur; bir proje klasöründe (.git ya da .legacies olan) çalıştır.');
   if (action === 'uninstall') {
-    out(uninstallProjectCodex(root) ? `legacies hook'ları kaldırıldı (${PROJECT_CODEX_HOOKS}); diğer hook'lara dokunulmadı.` : "Bu projede legacies'in Codex hook'u yok.");
+    const result = uninstallProjectCodex(root);
+    if (result.skipped) return out(result.skipped);
+    out(result ? `legacies hook'ları kaldırıldı (${PROJECT_CODEX_HOOKS}); diğer hook'lara dokunulmadı.` : "Bu projede legacies'in Codex hook'u yok.");
     return;
   }
   if (!fs.existsSync(codexHome())) throw new UsageError(`Codex klasörü bulunamadı: ${codexHome()}`);
@@ -509,7 +518,9 @@ function cmdOpenCode(args) {
   if (action !== 'install' && action !== 'uninstall') throw new UsageError('Kullanım: legacies opencode [status|install|uninstall]');
   if (!root) throw new UsageError('OpenCode adaptörü proje başına kurulur; bir proje klasöründe (.git ya da .legacies olan) çalıştır.');
   if (action === 'uninstall') {
-    out(uninstallProjectOpenCode(root) ? `OpenCode adaptörü kaldırıldı (${PROJECT_OPENCODE_LOADER}); diğer plugin'lere dokunulmadı.` : "Bu projede legacies'in OpenCode adaptörü yok.");
+    const result = uninstallProjectOpenCode(root);
+    if (result.skipped) return out(result.skipped);
+    out(result ? `OpenCode adaptörü kaldırıldı (${PROJECT_OPENCODE_LOADER}); diğer plugin'lere dokunulmadı.` : "Bu projede legacies'in OpenCode adaptörü yok.");
     return;
   }
   const entry = path.join(PLUGIN_ROOT, 'opencode', 'index.mjs');
@@ -549,6 +560,7 @@ function cmdRules(args) {
   }
   if (action === 'install') {
     const r = installRules(PLUGIN_ROOT, target, { projectRoot });
+    if (r.skipped) return out(r.skipped);
     out(`${r.count} kural kuruldu: ${target} (legacies-*.md)`);
     if (r.git) out(`Git: ${r.git}`);
     if (projectRoot) registerProject(projectRoot, { rules: true });

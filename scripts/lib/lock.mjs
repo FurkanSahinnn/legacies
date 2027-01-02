@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ensureDir, exists, mtimeMs, readJson } from './util.mjs';
+import { ensureDir, exists, mtimeMs, readJson, readText } from './util.mjs';
 
 // A lock file that names the process holding it, so it stops counting as soon as that process ends; a lock
 // older than any real run never counts.
@@ -12,6 +12,9 @@ function processAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
+    // A container's PID 1 may leave an exited child in the process table. Signal 0
+    // still succeeds for it. Keep the lock if procfs is unavailable or restricted.
+    if (process.platform === 'linux' && /^State:\s*[ZX]\b/m.test(readText(`/proc/${pid}/status`, ''))) return false;
     return true;
   } catch (err) {
     return err.code === 'EPERM';

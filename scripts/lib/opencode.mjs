@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { excludePattern, git, isGitRepo, removeExcludePattern } from './project.mjs';
+import { excludePattern, fileTracked, isGitRepo, removeExcludePattern } from './project.mjs';
 import { exists, readText, writeAtomic } from './util.mjs';
 
 export const PROJECT_OPENCODE_LOADER = '.opencode/plugins/legacies.js';
@@ -16,7 +16,7 @@ function isOurLoader(text) {
   return /^\/\/ Managed by legacies; machine-local OpenCode adapter\.\r?\nexport \{ default \} from "file:\/\/.*\/opencode\/index\.mjs";\r?\n?$/.test(String(text || '').replace(/\\/g, '/'));
 }
 
-export const openCodeFileTracked = (root) => isGitRepo(root) && git(root, ['ls-files', '--error-unmatch', PROJECT_OPENCODE_LOADER]) !== null;
+export const openCodeFileTracked = (root) => fileTracked(root, PROJECT_OPENCODE_LOADER);
 
 export const hasProjectOpenCode = (root) => isOurLoader(readText(openCodeLoaderFile(root), ''));
 
@@ -33,6 +33,7 @@ export function installProjectOpenCode(entryFile, root) {
 }
 
 export function uninstallProjectOpenCode(root) {
+  if (openCodeFileTracked(root)) return { skipped: `${PROJECT_OPENCODE_LOADER} git'te takip ediliyor, dokunulmadı.` };
   const file = openCodeLoaderFile(root);
   if (!hasProjectOpenCode(root)) return false;
   fs.rmSync(file, { force: true });

@@ -1158,3 +1158,63 @@ test('uninstall finds a project that has only the rules of a local pack', () => 
 test('the last lines of a failed command are its last lines with text, also with Windows line ends', () => {
   assert.equal(lastLines({ stderr: 'one\r\ntwo\r\n\r\nthree\r\n\r\n', stdout: '' }), 'one · two · three');
 });
+
+test('core rule installation checks the whole set before touching tracked or unrelated files', () => {
+  const s = sandbox();
+  for (const name of [CORE_RULE, '.claude/rules/.legacies-rules.json', '.claude/rules/legacies-retired.md']) {
+    const root = gitRepo();
+    const file = write(root, name, 'team version\n');
+    commit(root, 'shared rules');
+    if (name.includes('retired')) write(root, '.claude/rules/.legacies-rules.json', JSON.stringify({ files: [path.basename(name)] }));
+    fs.appendFileSync(file, 'local change\n');
+    const res = s.cli(['rules', 'install'], root);
+    assert.match(res.stdout + res.stderr, /takip ediliyor/);
+    assert.equal(fs.readFileSync(file, 'utf8'), 'team version\nlocal change\n');
+    assert.ok(!fs.existsSync(path.join(root, '.claude/rules/legacies-common-coding-style.md')));
+  }
+  const root = gitRepo();
+  const file = write(root, CORE_RULE, 'unmanaged');
+  const res = installLocal(s, root);
+  assert.match(res.stdout, /dokunulmadı/);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'unmanaged');
+
+  const installed = gitRepo();
+  assert.equal(s.cli(['rules', 'install'], installed).status, 0);
+  const edited = write(installed, CORE_RULE, 'local edit');
+  assert.match(s.cli(['rules', 'install'], installed).stdout, /dokunulmadı/);
+  assert.equal(fs.readFileSync(edited, 'utf8'), 'local edit');
+});
+
+test('adapter removal leaves tracked files untouched from both the CLI and setup', () => {
+  const s = sandbox();
+  const root = gitRepo();
+  fs.mkdirSync(s.env.CODEX_HOME, { recursive: true });
+  const files = ['.codex/hooks.json', '.opencode/plugins/legacies.js'];
+  write(root, files[0], JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: 'other' }] }] } }));
+  for (const name of ['codex', 'opencode']) assert.equal(s.cli([name, 'install'], root).status, 0);
+  run(root, 'git', ['add', '-f', ...files]);
+  commit(root, 'team adapters');
+  for (const name of ['codex', 'opencode']) {
+    const res = s.cli([name, 'uninstall'], root);
+    assert.match(res.stdout, /takip ediliyor/);
+  }
+  const result = s.setup(['uninstall', '--yes']);
+  assert.equal(result.status, 0, result.stdout);
+  assert.match(result.stdout, /takip ediliyor/);
+  assert.equal(run(root, 'git', ['status', '--porcelain']), '');
+});
+
+test('an unreadable Git index does not give permission to replace or remove project files', () => {
+  const s = sandbox();
+  const root = gitRepo();
+  assert.equal(s.cli(['rules', 'install'], root).status, 0);
+  assert.equal(s.cli(['opencode', 'install'], root).status, 0);
+  const file = write(root, CORE_RULE, 'mine');
+  write(root, '.git/index', 'broken index');
+  for (const args of [['rules', 'install'], ['rules', 'uninstall'], ['opencode', 'uninstall']]) {
+    const r = s.cli(args, root);
+    assert.match(r.stderr + r.stdout, /git durumu okunamadı/i);
+  }
+  assert.ok(fs.existsSync(path.join(root, '.opencode/plugins/legacies.js')));
+  assert.equal(fs.readFileSync(file, 'utf8'), 'mine');
+});

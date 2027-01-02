@@ -10,7 +10,7 @@ import { codexPluginParts } from './codexplugins.mjs';
 import { GRAPHIFY_SPEC, GRAPHIFY_VERSION, graphifyCommand, graphifyToolEnv } from './graphify.mjs';
 import { claudeCommand, lastLines, MARKETPLACE, readManifest, run, uvCommand } from './installer.mjs';
 import { hasProjectOpenCode, installProjectOpenCode, openCodeFileTracked, openCodeLoaderCurrent, openCodeLoaderFile, PROJECT_OPENCODE_LOADER } from './opencode.mjs';
-import { isGitRepo, MEMORY_DIRNAME } from './project.mjs';
+import { isCheckout, MEMORY_DIRNAME } from './project.mjs';
 import { bundledRules, installedRuleName, installedRules, installRules, packRules, projectRulesDir, syncPackRules, trackedRules } from './rules.mjs';
 import { registeredProjects } from './runtime.mjs';
 import * as ui from './tui.mjs';
@@ -28,10 +28,6 @@ function gitRun(root, args, timeout = 15000) {
   const ok = !res.error && res.status === 0;
   return { ok, out: String(res.stdout || '').trim(), err: String(res.stderr || res.error?.message || '').trim() };
 }
-
-// A copy without a .git of its own may lie inside another repository, whose commits are not legacies' and
-// which must never be pulled.
-const isCheckout = (root) => exists(path.join(root, '.git'));
 
 const short = (sha) => (sha ? sha.slice(0, 8) : '?');
 const lastLine = (text) => String(text || '').split('\n').filter(Boolean).slice(-1)[0] || '';
@@ -219,7 +215,12 @@ function rulesParts(pluginRoot, root) {
   const parts = [];
   if (core.length) {
     const names = [...core, ...bundledRules(pluginRoot).map((r) => installedRuleName(r.rel)), RULES_MANIFEST];
-    parts.push(guarded({ id: 'rules', label: 'kodlama kuralları', fix: 'legacies setup', current: coreRulesCurrent(pluginRoot, dir, core) }, tracked, names, () => `${installRules(pluginRoot, dir, { projectRoot: root }).count} kural`));
+    const refresh = () => {
+      const result = installRules(pluginRoot, dir, { projectRoot: root, refresh: true });
+      if (result.skipped) throw new Error(result.skipped);
+      return `${result.count} kural`;
+    };
+    parts.push(guarded({ id: 'rules', label: 'kodlama kuralları', current: coreRulesCurrent(pluginRoot, dir, core) }, tracked, names, refresh));
   }
   // Pack by pack: committed rules of one pack must not keep those of another from being refreshed.
   const nameSets = packIds.map((id) => [id, [...packs[id], ...packRuleNames(pluginRoot, id)]]);
@@ -283,8 +284,13 @@ function openCodePart(pluginRoot, scriptPath, root) {
 
 export function projectPlan(pluginRoot, scriptPath, root) {
   if (!exists(root)) return { root, missing: true, parts: [] };
-  const parts = [...rulesParts(pluginRoot, root), codexPart(scriptPath, root), openCodePart(pluginRoot, scriptPath, root)].filter(Boolean);
-  return { root, missing: false, parts };
+  try {
+    const parts = [...rulesParts(pluginRoot, root), codexPart(scriptPath, root), openCodePart(pluginRoot, scriptPath, root)].filter(Boolean);
+    return { root, missing: false, parts };
+  } catch (err) {
+    // A project with an unreadable index must not prevent other projects from refreshing.
+    return { root, missing: false, parts: [{ label: 'proje', blocked: err.message }] };
+  }
 }
 
 function launcherPart(scriptPath) {
@@ -343,6 +349,12 @@ const blockedParts = (plan) => [
   ...plan.projects.flatMap((pr) => pr.parts.filter((p) => p.blocked).map((p) => ({ ...p, title: `${pr.root} · ${p.label}` }))),
 ];
 
+function manualSteps(plan) {
+  const parts = blockedParts(plan);
+  if (!parts.length) return [];
+  return ['Elle bakılacaklar (legacies bunlara dokunmadı):', ...parts.map((m) => `- ${m.title}: ${m.blocked}${m.fix ? ` → ${m.fix}` : ''}`)];
+}
+
 function showRefreshPlan(plan, all) {
   for (const p of plan.machine.filter(due(all))) ui.item('add', p.label, p.hint);
   const idle = [];
@@ -351,7 +363,7 @@ function showRefreshPlan(plan, all) {
     const parts = pr.parts.filter(due(all));
     if (parts.length) ui.item('add', pr.root, parts.map((p) => p.label).join(', '));
     else if (!pr.parts.length) idle.push(pr.root);
-    else if (pr.parts.some((p) => p.run)) upToDate.push(pr.root);
+    else if (!pr.parts.some((p) => p.blocked)) upToDate.push(pr.root);
   }
   for (const p of blockedParts(plan)) ui.item('warn', `${p.title}: dokunulmaz`, p.blocked);
   if (upToDate.length) {
@@ -395,11 +407,8 @@ async function refresh({ pluginRoot, scriptPath }) {
     lines.push('', 'Başarısız (diğerleri yine de yapıldı):');
     for (const f of failed) lines.push(`- ${f.title}: ${oneLine(f.error?.message || f.error, 160)}`);
   }
-  const manual = blockedParts(plan);
-  if (manual.length) {
-    lines.push('', 'Elle bakılacaklar (legacies bunlara dokunmadı):');
-    for (const m of manual) lines.push(`- ${m.title}: ${m.blocked}${m.fix ? ` → ${m.fix}` : ''}`);
-  }
+  const manual = manualSteps(plan);
+  if (manual.length) lines.push('', ...manual);
   const missing = plan.projects.filter((p) => p.missing);
   if (missing.length) lines.push('', `Klasörü olmayan ${missing.length} proje atlandı: ${missing.map((p) => p.root).join(', ')}`);
   const adapters = [['codex', 'Codex'], ['opencode', 'OpenCode']].filter(([id]) => steps.some((s) => s.id === id)).map(([, name]) => name);
@@ -463,6 +472,11 @@ export async function runUpdate({ pluginRoot, scriptPath, dryRun = false, yes = 
   }
   // Nothing to pull and nothing that differs: there is no change to ask about.
   if (!all && !runnable(plan).length) {
+    const manual = manualSteps(plan);
+    if (manual.length) {
+      ui.box('Otomatik güncellenemeyen bileşenler var', [...manual, '', 'Hiçbir şey değiştirilmedi.'], { tone: 'warn' });
+      return undefined;
+    }
     const copy = pulling?.ahead ? `${pulling.upstream}'den çekilecek bir şey yok` : `Kopya ${pulling?.upstream} ile aynı`;
     ui.box('Her şey güncel', [pulling ? `${copy}; projelere kopyalananlar da güncel.` : 'Projelere kopyalananlar güncel.', 'Hiçbir şey değiştirilmedi.']);
     return undefined;

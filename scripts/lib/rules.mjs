@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { listMarkdown } from './notes.mjs';
-import { excludePattern, git, isGitRepo, removeExcludePattern } from './project.mjs';
+import { excludePattern, isGitRepo, removeExcludePattern, trackedPaths } from './project.mjs';
 import { claudeConfigDir, ensureDir, exists, readJson, readText, toPosix, writeAtomic } from './util.mjs';
 
 export const RULES_EXCLUDE = '/.claude/rules/*legacies*';
@@ -46,9 +47,14 @@ export function installedRules(dir) {
 
 // Basenames of the files the project commits under .claude/rules, or null when git cannot say.
 export function trackedRules(root) {
-  if (!isGitRepo(root)) return new Set();
-  const out = git(root, ['ls-files', '-z', '--', '.claude/rules'], { timeout: 15000 });
-  return out === null ? null : new Set(out.split('\0').filter(Boolean).map((f) => path.posix.basename(f)));
+  const files = trackedPaths(root, '.claude/rules');
+  return files === null ? null : new Set(files.map((f) => path.posix.basename(f)));
+}
+
+function checkedRules(root) {
+  const tracked = trackedRules(root);
+  if (!tracked) throw new Error(`${root}: git durumu okunamadı, kurallara dokunulmadı.`);
+  return tracked;
 }
 
 const manifestPacks = (root, name) => Object.fromEntries(Object.entries(readJson(path.join(projectRulesDir(root), name), null)?.packs || {}).filter(([id]) => /^[\w-]+$/.test(id)).map(([id, names]) => [id, ourNames(names)]));
@@ -60,15 +66,37 @@ export function packRules(root) {
   return { ...Object.fromEntries(listed), ...manifestPacks(root, OWN_PACK_RULES_MANIFEST) };
 }
 
-export function installRules(pluginRoot, dir, { projectRoot = null } = {}) {
+const digest = (text) => createHash('sha256').update(text).digest('hex');
+
+export function installRules(pluginRoot, dir, { projectRoot = null, refresh = false } = {}) {
   const rules = bundledRules(pluginRoot);
-  const previous = installedRules(dir);
+  const manifest = readJson(path.join(dir, MANIFEST));
+  const previous = ourNames(manifest?.files);
   const names = rules.map((r) => installedRuleName(r.rel));
+  // Check every write and removal before changing even the first file.
+  const tracked = checkedRules(projectRoot);
+  const shared = [...previous, ...names, MANIFEST].find((name) => tracked.has(name));
+  if (shared) return { skipped: `.claude/rules/${shared} git'te takip ediliyor, kurallara dokunulmadı.` };
+  const conflict = names.find((name) => !previous.includes(name) && exists(path.join(dir, name)));
+  if (conflict) return { skipped: `${conflict} legacies tarafından kurulmamış, kurallara dokunulmadı.` };
+  const hashes = Object.fromEntries(rules.map((r, i) => [names[i], digest(r.text)]));
+  // Setup may be repeated for an unrelated component. Only an explicit update
+  // refreshes manually edited copies. Older manifests have no content hashes.
+  if (!refresh) {
+    for (const name of previous) {
+      const file = path.join(dir, name);
+      if (!exists(file)) continue;
+      const expected = manifest.hashes?.[name] ?? hashes[name];
+      if (digest(fs.readFileSync(file)) !== expected) {
+        return { skipped: `${name} içeriği farklı, kurallara dokunulmadı. Yerel değişiklikleri yedekledikten sonra yenilemek için legacies update --no-pull çalıştır.` };
+      }
+    }
+  }
   ensureDir(dir);
   rules.forEach((r, i) => writeAtomic(path.join(dir, names[i]), r.text));
   for (const name of previous) if (!names.includes(name)) fs.rmSync(path.join(dir, name), { force: true });
   // Not a .md file, so Claude Code never loads it as a rule.
-  writeAtomic(path.join(dir, MANIFEST), JSON.stringify({ files: names, installedAt: new Date().toISOString() }, null, 2));
+  writeAtomic(path.join(dir, MANIFEST), JSON.stringify({ files: names, hashes, installedAt: new Date().toISOString() }, null, 2));
   const git = projectRoot && isGitRepo(projectRoot) ? excludePattern(projectRoot, RULES_EXCLUDE, '.claude/rules/legacies-common-core.md') : null;
   return { count: rules.length, unscoped: unscopedBytes(rules), git };
 }
@@ -87,7 +115,7 @@ function deleteRules(dir, names, tracked) {
 }
 
 export function uninstallRules(dir, { projectRoot = null } = {}) {
-  const tracked = (projectRoot && trackedRules(projectRoot)) || new Set();
+  const tracked = checkedRules(projectRoot);
   const result = deleteRules(dir, installedRules(dir), tracked);
   if (!tracked.has(MANIFEST)) fs.rmSync(path.join(dir, MANIFEST), { force: true });
   if (projectRoot) unhideWhenEmpty(projectRoot);
@@ -99,7 +127,10 @@ export function uninstallRules(dir, { projectRoot = null } = {}) {
 // are left alone altogether. `left` counts the committed files that would otherwise have gone.
 export function syncPackRules(pluginRoot, root, packIds, { untouched = [] } = {}) {
   const dir = projectRulesDir(root);
-  const tracked = trackedRules(root) || new Set();
+  const tracked = checkedRules(root);
+  if (tracked.has(PACK_RULES_MANIFEST) && tracked.has(OWN_PACK_RULES_MANIFEST)) {
+    throw new Error(`${OWN_PACK_RULES_MANIFEST} git'te takip ediliyor, paket kurallarına dokunulmadı.`);
+  }
   const previous = packRules(root);
   const packs = Object.fromEntries(untouched.filter((id) => previous[id]).map((id) => [id, previous[id]]));
   const written = [];
@@ -110,7 +141,7 @@ export function syncPackRules(pluginRoot, root, packIds, { untouched = [] } = {}
     packs[id] = files.map((file) => `legacies-${file}`);
     for (const file of files) {
       const target = path.join(dir, `legacies-${file}`);
-      if (!(tracked.has(`legacies-${file}`) && exists(target))) writeAtomic(target, fs.readFileSync(path.join(src, file), 'utf8'));
+      if (!tracked.has(`legacies-${file}`)) writeAtomic(target, fs.readFileSync(path.join(src, file), 'utf8'));
       written.push(`legacies-${file}`);
     }
   }
@@ -132,7 +163,8 @@ export const removedRules = ({ removed, left }) => `${removed} dosya${left ? `; 
 
 // The files legacies may delete here: what the project commits is not among them.
 const uncommitted = (root, names) => {
-  const tracked = trackedRules(root) || new Set();
+  if (!names.length) return [];
+  const tracked = checkedRules(root);
   return names.filter((name) => !tracked.has(name));
 };
 export const ownRules = (root) => uncommitted(root, installedRules(projectRulesDir(root)));

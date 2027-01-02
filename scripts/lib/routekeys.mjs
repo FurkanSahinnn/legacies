@@ -9,6 +9,8 @@ const EXPO_SPECIAL = /^(_layout|\+html|\+not-found)$/;
 // i18n segments such as [locale] are not part of what a screen shows.
 const LOCALE_SEGMENT = /^\[(locale|lang|lng|language)\]$/i;
 
+export const withoutLocale = (file) => file.split('/').filter((s) => !LOCALE_SEGMENT.test(s)).join('/');
+
 // Route groups `(auth)` vanish, `[id]` becomes `:id`, and index files name their folder.
 function routeKey(segments) {
   const parts = segments

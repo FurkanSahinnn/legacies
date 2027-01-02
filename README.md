@@ -386,7 +386,7 @@ While the plugin is enabled, the `legacies` command is on the Bash tool's PATH.
 | `legacies search "<terms>"` | Searches the notes, PROJECT/STATE and the handoff cards |
 | `legacies add --type gotcha --title "..." --paths "src/**"` | Adds a note; the body is given through stdin, `--text` or `--file` |
 | `legacies handoff` | Writes this session's card. `--skip "<reason>"` skips the card on purpose |
-| `legacies verify <file>` | Marks the note as verified with today's date and HEAD |
+| `legacies verify <file>` | Verifies `PROJECT.md`, a workspace's `WORKSPACE.md` or a Markdown note under `memory/`. It rejects generated indexes and settings files. |
 | `legacies stale` | Lists the notes whose code has changed |
 | `legacies index` | Regenerates the index |
 | `legacies map "<question>"` | Finds the related symbols (`file:line`) and files. With `--deep`, the nearest callers and callees of the symbols found come too |
@@ -496,6 +496,8 @@ legacies rules install     # installs into this project's .claude/rules/ under l
 legacies rules uninstall   # removes only what legacies installed
 ```
 
+`rules install` and `setup` skip the core rules if Git tracks a target file, an unrelated file has the same name, or you edited a previously installed rule. `legacies update` refreshes the untracked copies that Legacies manages. Move edits you want to keep into a separate rule file before updating.
+
 Almost all of the rules are **tied to a file type**: the TypeScript rules load only when a `.ts`/`.tsx` file is read. The unscoped part added to every session is limited to a few KB.
 
 ## Codex, OpenCode and other AIs
@@ -513,6 +515,8 @@ legacies opencode install
 legacies opencode status
 legacies opencode uninstall
 ```
+
+Installation and removal both preserve `.opencode/plugins/legacies.js` when Git tracks it.
 
 After installing, restart OpenCode in the project folder. You can use skills such as `onboard`, `recall`, `remember` and `handoff` in natural language or through OpenCode's skill selection. OpenCode is supported on its own too; if Claude Code is not installed, setup creates no `.claude/` files.
 

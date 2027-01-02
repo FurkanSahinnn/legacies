@@ -482,7 +482,10 @@ export function planInstall({ pluginRoot, env, report, options }) {
       title: 'Kodlama kuralları',
       detail: `${rules.length} dosya → ${dir} (legacies-*.md; her oturuma ~${Math.round(unscopedBytes(rules) / 4)} token)`,
       change: true,
-      run: async () => `${installRules(pluginRoot, dir, { projectRoot }).count} kural`,
+      run: async () => {
+        const result = installRules(pluginRoot, dir, { projectRoot });
+        return result.skipped ? result : `${result.count} kural`;
+      },
     });
   }
 
@@ -705,10 +708,16 @@ export function planUninstall({ pluginRoot, found, options }) {
     steps.push({ title: `Paket kuralları: ${p.root}`, run: async () => removedRules(syncPackRules(pluginRoot, p.root, [])) });
   }
   for (const p of found.projects.filter((x) => x.codex)) {
-    steps.push({ title: `Codex hook'ları: ${p.root}`, run: async () => (uninstallProjectCodex(p.root), 'diğer hook\'lar korundu') });
+    steps.push({ title: `Codex hook'ları: ${p.root}`, run: async () => {
+      const result = uninstallProjectCodex(p.root);
+      return result.skipped ? result : 'diğer hook\'lar korundu';
+    } });
   }
   for (const p of found.projects.filter((x) => x.opencode)) {
-    steps.push({ title: `OpenCode adaptörü: ${p.root}`, run: async () => (uninstallProjectOpenCode(p.root), 'diğer OpenCode plugin\'leri korundu') });
+    steps.push({ title: `OpenCode adaptörü: ${p.root}`, run: async () => {
+      const result = uninstallProjectOpenCode(p.root);
+      return result.skipped ? result : 'diğer OpenCode plugin\'leri korundu';
+    } });
   }
   if (found.launchers.length) steps.push({ title: "'legacies' komutu", run: async () => (removeLaunchers(scriptPath), launcherDir()) });
   if (found.codex) steps.push({ title: "Codex'in eski global adaptörü", run: async () => (removeGlobalCodex(), 'diğer Codex ayarları korundu') });

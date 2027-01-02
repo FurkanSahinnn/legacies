@@ -384,7 +384,7 @@ Plugin etkinken `legacies` komutu Bash aracının PATH'inde bulunur.
 | `legacies search "<terimler>"` | Notlarda, PROJECT/STATE'te ve devir kartlarında arar |
 | `legacies add --type gotcha --title "..." --paths "src/**"` | Not ekler; gövde stdin, `--text` ya da `--file` ile verilir |
 | `legacies handoff` | Bu oturumun kartını yazar. `--skip "<neden>"` kartı bilerek atlar |
-| `legacies verify <dosya>` | Notu bugünün tarihi ve HEAD ile doğrulanmış işaretler |
+| `legacies verify <dosya>` | `PROJECT.md`, çalışma alanında `WORKSPACE.md` veya `memory/` altındaki Markdown notunu doğrular. Otomatik dizin ve ayar dosyalarını kabul etmez. |
 | `legacies stale` | Kodu değişmiş notları listeler |
 | `legacies index` | Dizini yeniden üretir |
 | `legacies map "<soru>"` | İlgili sembolleri (`dosya:satır`) ve dosyaları bulur. `--deep` ekleyince bulunan sembollerin en yakın çağıranları ve çağırdıkları da gelir |
@@ -494,6 +494,8 @@ legacies rules install     # bu projenin .claude/rules/ klasörüne legacies-*.m
 legacies rules uninstall   # yalnız legacies'in kurduklarını kaldırır
 ```
 
+`rules install` ve `setup`, Git'in takip ettiği bir çekirdek kuralla veya aynı adı taşıyan başka bir dosyayla karşılaşırsa çekirdek kuralların kurulumunu atlar. Daha önce kurulan bir kuralı elle değiştirdiysen o değişikliği de korur. `legacies update` ise Legacies'in yönettiği ve Git'in takip etmediği kopyaları yeniler. Saklamak istediğin düzenlemeleri güncellemeden önce ayrı bir kural dosyasına taşı.
+
 Kuralların neredeyse tamamı **dosya türüne bağlıdır**: TypeScript kuralları yalnızca `.ts`/`.tsx` dosyası okunduğunda yüklenir. Her oturuma eklenen kapsamsız kısım birkaç KB ile sınırlıdır.
 
 ## Codex, OpenCode ve diğer AI'lar
@@ -511,6 +513,8 @@ legacies opencode install
 legacies opencode status
 legacies opencode uninstall
 ```
+
+Git'in takip ettiği `.opencode/plugins/legacies.js` dosyası kurulumda ve kaldırmada korunur.
 
 Kurulumdan sonra OpenCode'u proje klasöründe yeniden başlat. `onboard`, `recall`, `remember` ve `handoff` gibi skill'leri doğal dille veya OpenCode'un skill seçimi üzerinden kullanabilirsin. OpenCode tek başına da desteklenir; Claude Code kurulu değilse kurulum `.claude/` dosyası oluşturmaz.
 

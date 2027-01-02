@@ -44,6 +44,15 @@ test('workspace add keeps a shared memory outside both repositories', () => {
   assert.equal(run(p.b, 'git', ['status', '--porcelain']), '');
 });
 
+test('verify accepts the workspace card but leaves the workspace registry intact', () => {
+  const p = twoProjects();
+  p.run(p.a, ['workspace', 'add', 'hobi', p.a, p.b]);
+  const verify = (name) => p.run(p.a, ['verify', name, '--workspace', 'hobi']);
+  assert.equal(verify('WORKSPACE.md').status, 0);
+  assert.equal(verify('workspace.json').status, 2);
+  assert.match(p.run(p.a, ['workspace', 'list']).stdout, /hobi/);
+});
+
 test('add --workspace writes a shared note that search --workspace finds', () => {
   const p = twoProjects();
   p.run(p.a, ['workspace', 'add', 'hobi', p.a, p.b]);
@@ -299,4 +308,26 @@ test('migrate refresh keeps the status of a page that moved into a locale folder
   write(web, 'app/[locale]/settings/page.tsx', 'export default function Settings() {}\n');
   p.run(web, ['migrate', 'refresh', 'plan', '--workspace', 'plan']);
   assert.deepEqual(planOf(p.config, 'plan').items.map((i) => [i.id, i.source, i.status]), [['route:settings', 'app/[locale]/settings/page.tsx', 'done']]);
+});
+
+test('migrate refresh reserves ids of gone components even when a replacement has the same name', () => {
+  const p = twoProjects();
+  const old = write(p.a, 'components/cart/Button.tsx', 'cart');
+  write(p.a, 'components/form/Button.tsx', 'form');
+  p.run(p.a, ['migrate', 'start', 'plan', '--from', p.a, '--to', p.b]);
+  const items = () => planOf(p.config, 'plan').items;
+  const id = items().find((i) => i.source.includes('cart/')).id;
+  p.run(p.a, ['migrate', 'done', 'plan', id, '--workspace', 'plan', '--note', 'cart only']);
+  fs.rmSync(old);
+  write(p.a, 'components/search/Button.tsx', 'search');
+  const refresh = () => p.run(p.a, ['migrate', 'refresh', 'plan', '--workspace', 'plan']);
+  refresh();
+  const added = items().find((i) => i.source.includes('search/'));
+  assert.deepEqual([added.status, added.note], ['todo', '']);
+  assert.notEqual(added.id, id);
+  assert.equal(items().find((i) => i.id === id).gone, true);
+  fs.writeFileSync(old, 'cart');
+  refresh();
+  assert.equal(items().find((i) => i.id === id).note, 'cart only');
+  assert.equal(items().find((i) => i.id === added.id).status, 'todo');
 });

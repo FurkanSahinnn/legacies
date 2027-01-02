@@ -221,3 +221,23 @@ test('search and the written index keep the mark of a stale note', () => {
   cli(root, ['verify', 'memory/gotcha/session-helper.md']);
   assert.doesNotMatch(index(), /⚠/);
 });
+
+test('verify accepts only the project card and Markdown notes in this memory', () => {
+  const root = gitRepo();
+  const base = initMemory(root);
+  for (const name of ['config.json', 'STATE.md', 'state/log.md', 'memory/INDEX.md', 'memory/data.json', '../.legacies-old/file.md']) {
+    const file = write(base, name, 'unchanged');
+    const r = cli(root, ['verify', file]);
+    assert.equal(r.status, 2, name);
+    assert.equal(fs.readFileSync(file, 'utf8'), 'unchanged');
+  }
+  assert.equal(cli(root, ['verify', 'PROJECT.md']).status, 0);
+  const file = write(base, 'memory/decision/one.md', 'my note');
+  assert.equal(cli(root, ['verify', 'decision/one.md']).status, 0);
+  assert.match(fs.readFileSync(file, 'utf8'), /verified:/);
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(root, path.join(base, 'memory', 'link'), 'dir');
+    assert.equal(cli(root, ['verify', 'memory/link/README.md']).status, 2);
+    assert.equal(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), '# demo\n');
+  }
+});
