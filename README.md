@@ -428,8 +428,11 @@ What legacies adds on top of graphify:
 While the multi-agent setup is on, Claude Code and Codex get the same rules for delegating work at session start.
 
 - The lead agent handles short questions and small jobs itself. It gives subagents separate, independent questions and puts steps that depend on each other in order.
-- For every task it states the area to look at, the write permission and the expected output. Reviewing agents back their findings with file and line, and report what they could not verify.
-- The lead gives agents that edit files separate files or working copies. It checks conflicting findings at the source and presents the user with a single result.
+- For every task it states the goal, the area to look at, what to leave alone, the write permission, the expected output and when the work counts as done. Reviewing agents back their findings with file and line, and report what they could not verify.
+- One agent writes at a time unless the jobs are independent; agents that edit files get separate files or working copies.
+- "Done" is not proof: a writing agent reports the commands it ran and their results, and the lead reads the diff and runs the deciding check itself.
+- When a review is needed, a new agent does it, not the one that wrote the code. It gets the acceptance criteria, the diff and the test result, but not the author's reasons.
+- When a retry is not enough either, the lead stops and tells you instead of adding agents. It checks conflicting findings at the source and presents the user with a single result.
 
 Some of these rules were taken from the orchestration rules of [ruflo](https://github.com/ruvnet/ruflo) and ECC; the fixed agent pipelines and tools that add thousands of tokens to every session in both were not.
 

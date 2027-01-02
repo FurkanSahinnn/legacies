@@ -426,8 +426,11 @@ legacies'in graphify'ın üstüne ekledikleri:
 Çoklu ajan düzeni açıkken Claude Code ve Codex, iş dağıtımı için oturum başında aynı kuralları alır.
 
 - Ana ajan kısa soruları ve küçük işleri kendisi ele alır. Alt ajanlara ayrı ve bağımsız sorular verir, birbirine bağlı adımları sıraya koyar.
-- Her görevde bakılacak alanı, yazma yetkisini ve beklenen çıktıyı belirtir. İnceleme yapan ajanlar bulgularını dosya ve satırla destekler, doğrulayamadıkları noktaları bildirir.
-- Ana ajan, dosya düzenleyen ajanlara ayrı dosyalar veya çalışma kopyaları verir. Çelişen bulguları kaynaktan kontrol eder ve kullanıcıya tek bir sonuç sunar.
+- Her görevde hedefi, bakılacak alanı, dokunulmayacak yeri, yazma yetkisini, beklenen çıktıyı ve işin ne zaman bitmiş sayılacağını belirtir. İnceleme yapan ajanlar bulgularını dosya ve satırla destekler, doğrulayamadıkları noktaları bildirir.
+- İşler birbirinden bağımsız değilse aynı anda tek ajan yazar. Dosya düzenleyen ajanlara ayrı dosyalar veya çalışma kopyaları verilir.
+- "Bitti" sözü kanıt sayılmaz: yazan ajan çalıştırdığı komutları ve sonuçlarını bildirir, ana ajan diff'i okur ve belirleyici kontrolü kendisi çalıştırır.
+- İnceleme gerekiyorsa bunu kodu yazan ajan değil, yeni bir ajan yapar. Ona kabul ölçütleri, diff ve test sonucu verilir, yazanın gerekçeleri verilmez.
+- Yeniden deneme de yetmezse ana ajan yeni ajan eklemez, durup sana bildirir. Çelişen bulguları kaynaktan kontrol eder ve kullanıcıya tek bir sonuç sunar.
 
 Bu kuralların bir kısmı [ruflo](https://github.com/ruvnet/ruflo) ve ECC'nin orkestrasyon kurallarından alındı; ikisinin de her oturuma binlerce token ekleyen sabit ajan hatları ve araçları alınmadı.
 
